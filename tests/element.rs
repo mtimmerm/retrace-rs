@@ -145,7 +145,7 @@ impl Harness {
 
 /// Installs a `ComponentNode<B>` at a site, reusing an existing one.
 fn component<B: ComponentBody>(
-    site: &dyn NodePosition,
+    site: &dyn ChildPosition,
     make: impl FnOnce() -> B,
 ) -> Arc<ComponentNode<B>> {
     site.reuse_or_set(
@@ -159,19 +159,19 @@ fn component<B: ComponentBody>(
 
 /// A root component that captures the root build context's refresh procedure so that
 /// tests can request a full refresh from "outside".
-struct RootWithRefresh<F: Fn(&dyn NodePosition) + Send + Sync> {
+struct RootWithRefresh<F: Fn(&dyn ChildPosition) + Send + Sync> {
     build: F,
     refresh: Arc<Mutex<Option<RefreshProc>>>,
 }
 
-impl<F: Fn(&dyn NodePosition) + Send + Sync> EncapsulatedComponent for RootWithRefresh<F> {
-    fn at(&self, site: &dyn NodePosition) {
+impl<F: Fn(&dyn ChildPosition) + Send + Sync> EncapsulatedComponent for RootWithRefresh<F> {
+    fn at(&self, site: &dyn ChildPosition) {
         *self.refresh.lock().unwrap() = Some(site.context().refresh_proc());
         (self.build)(site);
     }
 }
 
-impl<F: Fn(&dyn NodePosition) + Send + Sync> RootWithRefresh<F> {
+impl<F: Fn(&dyn ChildPosition) + Send + Sync> RootWithRefresh<F> {
     fn new(build: F) -> (Self, Arc<Mutex<Option<RefreshProc>>>) {
         let refresh = Arc::new(Mutex::new(None));
         (
@@ -218,7 +218,7 @@ type ToggleNode = ElementNode<ToggleInput>;
 struct Toggle;
 
 impl Toggle {
-    fn at(&self, site: &dyn NodePosition, label: &str) -> Arc<ToggleNode> {
+    fn at(&self, site: &dyn ChildPosition, label: &str) -> Arc<ToggleNode> {
         let node = site.reuse_or_set(
             |old: &ToggleNode| {
                 old.reset();
@@ -259,7 +259,7 @@ struct Inner {
 }
 
 impl ComponentBody for Inner {
-    fn build(&mut self, target: &dyn NodePosition) -> BuildResult {
+    fn build(&mut self, target: &dyn ChildPosition) -> BuildResult {
         self.counters.inner_builds.fetch_add(1, Ordering::SeqCst);
         let list = target.fragment();
         let toggle = Toggle.at(list.next(), "Enabled?");
@@ -278,7 +278,7 @@ struct Outer {
 }
 
 impl ComponentBody for Outer {
-    fn build(&mut self, target: &dyn NodePosition) -> BuildResult {
+    fn build(&mut self, target: &dyn ChildPosition) -> BuildResult {
         self.counters.outer_builds.fetch_add(1, Ordering::SeqCst);
         let container = target.reuse_or_set(
             |old: &ElementNode| {
@@ -295,7 +295,7 @@ impl ComponentBody for Outer {
 
 fn outer_root(counters: &Arc<Counters>) -> impl EncapsulatedComponent + Send + 'static {
     let counters = counters.clone();
-    move |site: &dyn NodePosition| {
+    move |site: &dyn ChildPosition| {
         let counters = counters.clone();
         component(site, || Outer { counters });
     }
@@ -363,7 +363,7 @@ fn has_event_sees_events_from_the_previous_iteration() {
         seen: Arc<Mutex<Vec<bool>>>,
     }
     impl ComponentBody for Clicker {
-        fn build(&mut self, target: &dyn NodePosition) -> BuildResult {
+        fn build(&mut self, target: &dyn ChildPosition) -> BuildResult {
             let node = target.reuse_or_set(
                 |old: &ElementNode| {
                     old.reset();
@@ -378,7 +378,7 @@ fn has_event_sees_events_from_the_previous_iteration() {
     }
     let seen = Arc::new(Mutex::new(Vec::new()));
     let seen2 = seen.clone();
-    let (root, refresh) = RootWithRefresh::new(move |site: &dyn NodePosition| {
+    let (root, refresh) = RootWithRefresh::new(move |site: &dyn ChildPosition| {
         let seen = seen2.clone();
         component(site, || Clicker { seen });
     });
@@ -407,7 +407,7 @@ fn refresh_proc_from_another_thread_pings_once_and_rebuilds_on_pong() {
         builds: Arc<AtomicUsize>,
     }
     impl ComponentBody for Capture {
-        fn build(&mut self, target: &dyn NodePosition) -> BuildResult {
+        fn build(&mut self, target: &dyn ChildPosition) -> BuildResult {
             *self.refresh.lock().unwrap() = Some(target.context().refresh_proc());
             self.builds.fetch_add(1, Ordering::SeqCst);
             target.text("captured");
@@ -417,7 +417,7 @@ fn refresh_proc_from_another_thread_pings_once_and_rebuilds_on_pong() {
     let captured: Arc<Mutex<Option<RefreshProc>>> = Arc::new(Mutex::new(None));
     let builds = Arc::new(AtomicUsize::new(0));
     let (captured2, builds2) = (captured.clone(), builds.clone());
-    let mut h = Harness::new(move |site: &dyn NodePosition| {
+    let mut h = Harness::new(move |site: &dyn ChildPosition| {
         let (refresh, builds) = (captured2.clone(), builds2.clone());
         component(site, || Capture { refresh, builds });
     });
@@ -445,7 +445,7 @@ fn refresh_proc_from_another_thread_pings_once_and_rebuilds_on_pong() {
 fn root_refresh_recompletes_the_tree_without_rerunning_the_root_component() {
     struct Counter(Arc<AtomicUsize>);
     impl ComponentBody for Counter {
-        fn build(&mut self, target: &dyn NodePosition) -> BuildResult {
+        fn build(&mut self, target: &dyn ChildPosition) -> BuildResult {
             let n = self.0.fetch_add(1, Ordering::SeqCst) + 1;
             target.text(&format!("build {n}"));
             Ok(())
@@ -454,7 +454,7 @@ fn root_refresh_recompletes_the_tree_without_rerunning_the_root_component() {
     let at_runs = Arc::new(AtomicUsize::new(0));
     let builds = Arc::new(AtomicUsize::new(0));
     let (at_runs2, builds2) = (at_runs.clone(), builds.clone());
-    let (root, refresh) = RootWithRefresh::new(move |site: &dyn NodePosition| {
+    let (root, refresh) = RootWithRefresh::new(move |site: &dyn ChildPosition| {
         at_runs2.fetch_add(1, Ordering::SeqCst);
         let builds = builds2.clone();
         component(site, || Counter(builds));
@@ -477,7 +477,7 @@ fn archived_elements_free_their_ids_and_new_ones_reuse_them() {
     /// Shows one of two elements depending on a flag; the other is archived.
     struct Switcher(Arc<Mutex<bool>>);
     impl ComponentBody for Switcher {
-        fn build(&mut self, target: &dyn NodePosition) -> BuildResult {
+        fn build(&mut self, target: &dyn ChildPosition) -> BuildResult {
             let which = if *self.0.lock().unwrap() { "a" } else { "b" };
             target.select(which).reuse_or_set(
                 |old: &ElementNode| {
@@ -491,7 +491,7 @@ fn archived_elements_free_their_ids_and_new_ones_reuse_them() {
     }
     let flag = Arc::new(Mutex::new(true));
     let flag2 = flag.clone();
-    let (root, refresh) = RootWithRefresh::new(move |site: &dyn NodePosition| {
+    let (root, refresh) = RootWithRefresh::new(move |site: &dyn ChildPosition| {
         let flag = flag2.clone();
         component(site, || Switcher(flag));
     });
@@ -516,7 +516,7 @@ fn dropped_element_nodes_release_their_ids() {
     /// is forgotten (dropped) rather than kept.
     struct Switcher(Arc<Mutex<bool>>);
     impl ComponentBody for Switcher {
-        fn build(&mut self, target: &dyn NodePosition) -> BuildResult {
+        fn build(&mut self, target: &dyn ChildPosition) -> BuildResult {
             let which = if *self.0.lock().unwrap() { "a" } else { "b" };
             let site = target.select_weighted(which, 1.0);
             // Put the element inside a list so that the site's node is a list, and the
@@ -533,7 +533,7 @@ fn dropped_element_nodes_release_their_ids() {
     }
     let flag = Arc::new(Mutex::new(true));
     let flag2 = flag.clone();
-    let (root, refresh) = RootWithRefresh::new(move |site: &dyn NodePosition| {
+    let (root, refresh) = RootWithRefresh::new(move |site: &dyn ChildPosition| {
         let flag = flag2.clone();
         component(site, || Switcher(flag));
     });
@@ -557,7 +557,7 @@ fn child_site_shares_a_node_between_caller_and_component() {
         child: ComponentChildSite,
     }
     impl ComponentBody for Card {
-        fn build(&mut self, target: &dyn NodePosition) -> BuildResult {
+        fn build(&mut self, target: &dyn ChildPosition) -> BuildResult {
             let list = target.fragment();
             list.next().text(&self.title);
             self.child.at(list.next());
@@ -569,7 +569,7 @@ fn child_site_shares_a_node_between_caller_and_component() {
     }
     struct CardComponent;
     impl CardComponent {
-        fn at(&self, site: &dyn NodePosition, title: &str) -> Arc<ComponentNode<Card>> {
+        fn at(&self, site: &dyn ChildPosition, title: &str) -> Arc<ComponentNode<Card>> {
             let node = site.reuse_or_set(
                 |old: &ComponentNode<Card>| {
                     old.reset();
@@ -592,7 +592,7 @@ fn child_site_shares_a_node_between_caller_and_component() {
     /// The page that uses the card and fills its body from shared state.
     struct Page(Arc<Mutex<String>>);
     impl ComponentBody for Page {
-        fn build(&mut self, target: &dyn NodePosition) -> BuildResult {
+        fn build(&mut self, target: &dyn ChildPosition) -> BuildResult {
             let card = CardComponent.at(target, "Title");
             card.body().child.site().text(&self.0.lock().unwrap());
             Ok(())
@@ -601,7 +601,7 @@ fn child_site_shares_a_node_between_caller_and_component() {
 
     let body_text = Arc::new(Mutex::new("first".to_owned()));
     let body_text2 = body_text.clone();
-    let (root, refresh) = RootWithRefresh::new(move |site: &dyn NodePosition| {
+    let (root, refresh) = RootWithRefresh::new(move |site: &dyn ChildPosition| {
         let text = body_text2.clone();
         component(site, || Page(text));
     });
@@ -624,12 +624,12 @@ fn child_site_shares_a_node_between_caller_and_component() {
 fn build_errors_are_reported_not_propagated() {
     struct Failing;
     impl ComponentBody for Failing {
-        fn build(&mut self, target: &dyn NodePosition) -> BuildResult {
+        fn build(&mut self, target: &dyn ChildPosition) -> BuildResult {
             target.text("partial");
             Err("kaboom".into())
         }
     }
-    let mut h = Harness::new(|site: &dyn NodePosition| {
+    let mut h = Harness::new(|site: &dyn ChildPosition| {
         component(site, || Failing);
     });
     assert_eq!(h.create(), ["slot #0 \"\" = [\"partial\"]"]);
@@ -638,7 +638,7 @@ fn build_errors_are_reported_not_propagated() {
 
 #[test]
 fn input_before_create_is_reported() {
-    let mut h = Harness::new(|site: &dyn NodePosition| site.text("x"));
+    let mut h = Harness::new(|site: &dyn ChildPosition| site.text("x"));
     assert!(h.input_event(1, INPUT_CLICK).is_empty());
     assert_eq!(
         h.errors(),
@@ -648,7 +648,7 @@ fn input_before_create_is_reported() {
 
 #[test]
 fn panel_context_is_reachable_from_build_contexts() {
-    let mut h = Harness::new(|site: &dyn NodePosition| {
+    let mut h = Harness::new(|site: &dyn ChildPosition| {
         let panel = InterfaceKey::<dyn ElementPanelContext>::get(site.context()).unwrap();
         panel.ping(7);
         panel.close();

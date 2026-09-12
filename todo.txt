@@ -1,0 +1,23 @@
+The three files are ported as components, protocol, and element. All 44 tests pass, and clippy and rustdoc with denied warnings are clean.
+
+New modules
+
+- src/protocol.rs ports elementProtocol.ts: the INPUT_* and SLOT_MAIN constants, ElementId, the ElementUiHost, ElementPanelHandler, ElementPanelConnection, ElementPanelUpdateSink, ElementContentProvider, and ElementContentSink traits. The two TypeScript value unions became one ElementValue enum with From conversions.
+- src/components.rs ports retraceComponents.ts: EncapsulatedComponent (any Fn(&mut NodeSite) closure qualifies), ComponentChildSite, and ComponentNode<B> wrapping a ComponentBody whose build returns a BuildResult. Build errors are reported to the context, as in TypeScript.
+- src/element.rs ports elementRetrace.ts: ElementPanelContext, ElementControl, ElementNode<H>, ElementInputHandler, RetracePanelHandler, and the panel context implementation with ID allocation and the ping-based refresh scheduling.
+- tests/element.rs drives everything through a fake presenter that records protocol calls, including input delivery, has_event, refresh from another thread, ID reuse, child sites, and error reporting.
+
+Three design changes you should review. Each exists because the TypeScript panel registry holds references into the node tree, which uniquely owned nodes cannot support.
+
+1. Input is queued, not pushed. The panel context keeps an inbox per element ID plus the refresh procedure of the context that created the element. Input ient is marked dirty, and the element nodedrains the inbox inside reset(), running the ElementInputHandler hooks then. Builds see input exactly as beforwith one ordering consequence: per-iteratd must be cleared before calling reset(),whereas the TypeScript tryReset methods clear them after. This matters for the standardElements port.         Refresh is a dirty flag on ComponentNode.mponent hands its build carries an atomicflag. Processing a refresh walks the tree from the root, and only dirty or freshly reset components re-run thebuild. This replaces per-slot handleConteefresh with equal or finer granularity. Theroot context's refresh procedure re-runs the root component's at, so it still rebuilds everything.            Updates and content are buffered. Type-idstatic, but presenter sinks are borrowedtrait objects. Rather than force presenters to supply 'static sinks, nodes write into ElementUpdateBuffer and ElementContent, which are replayed into tenclosing complete or render returns.Ordering is preserved. The cost is one copy of strings per update, and the buffers double as a data model of the protocol for wire presenters.
+
+Resume this session with:
+claude --resume 03589589-f6db-45d6-85c3-9d5e378c8448
+
+We should adjust the NodeSite API to make sure nodes aren't hosted at multiple sites.  Remove NodeSite::set_node, and change NodeSite::set to accept any struct that implements NodeSite
+and to take ownership of its argument.  The `make` function passed to `reuse_or_set` should return a struct suitable for set.
+
+
+siteguard.
+
+SiteState

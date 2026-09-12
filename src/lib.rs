@@ -14,7 +14,7 @@
 //!
 //! Retrace keeps a retained tree of [`Node`](core::Node)s, but the tree is populated
 //! by immediate-mode-style *build procedures*.  A build procedure runs against a
-//! [`NodePosition`](core::NodePosition) in the tree and, walking from top to bottom, *inputs*
+//! [`ChildPosition`](core::ChildPosition) in the tree and, walking from top to bottom, *inputs*
 //! what should be at each position: text, fragments of children, a selection between
 //! alternatives, or an application-defined component.  Each site reuses the node that
 //! is already there when it is of the right kind and simply resets it, so state is
@@ -77,7 +77,7 @@
 //!
 //! // ---- A build procedure -----------------------------------------------------
 //!
-//! fn build(site: &dyn NodePosition, items: &[&str], selected: &str) {
+//! fn build(site: &dyn ChildPosition, items: &[&str], selected: &str) {
 //!     let list = site.fragment();
 //!     list.next().text("Items:");
 //!     let by_key = list.next().mapped();
@@ -91,7 +91,7 @@
 //! // ---- Driving it --------------------------------------------------------------
 //!
 //! let ctx: Arc<dyn BuildContext> = Arc::new(Ctx);
-//! let root = NodeSite::new(ctx.clone());
+//! let root = RootSite::new(ctx.clone());
 //! let mut cx = Completion(ctx.clone());
 //!
 //! build(&root, &["a", "b"], "x");

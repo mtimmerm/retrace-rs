@@ -56,7 +56,8 @@ use parking_lot::{Mutex, MutexGuard};
 
 use crate::components::EncapsulatedComponent;
 use crate::core::{
-    BuildContext, CompletionContext, Node, NodePosition, NodeSite, RefreshProc, TextContentSink,
+    BuildContext, ChildPosition, CompletionContext, CurrentChildPosition, HasCurrentChild, Node,
+    NodeSite, RefreshProc, RootSite, TextContentSink,
 };
 use crate::flex::{ErrorReporter, FlexObject, InterfaceKey, InterfaceRequest};
 use crate::protocol::{
@@ -230,9 +231,9 @@ pub trait ElementControl {
     /// If you add nodes to a slot that the element doesn't use, they simply won't be
     /// rendered.  Callers must generally know that the slots they use are supported.
     ///
-    /// The returned position is the element itself, delegating to the slot just named,
+    /// The returned position is a view of the element delegating to the slot just named,
     /// so it is only meaningful until the next call to `slot`.
-    fn slot(&self, name: &str) -> &dyn NodePosition;
+    fn slot(&self, name: &str) -> &dyn ChildPosition;
 
     /// Check to see if this element has received the named event (includes input
     /// events, input values, and resizes) in the previous UI iteration.
@@ -270,13 +271,13 @@ struct ElementSlots {
     /// The slots, by name, in creation order.
     slots: Vec<(String, NodeSite)>,
     /// The slot most recently named through [`ElementControl::slot`], which the node
-    /// delegates to as a [`NodePosition`].
+    /// delegates to as its current child.
     current: Option<usize>,
 }
 
 impl ElementSlots {
-    fn current(&self) -> Option<&NodeSite> {
-        self.slots.get(self.current?).map(|(_, site)| site)
+    fn current_mut(&mut self) -> Option<&mut NodeSite> {
+        self.slots.get_mut(self.current?).map(|(_, site)| site)
     }
 }
 
@@ -451,8 +452,8 @@ impl<S: ElementInputState> ElementNode<S> {
         force: bool,
         sink: &mut dyn ElementPanelUpdateSink,
     ) {
-        let slots = self.slots.lock();
-        for (name, site) in &slots.slots {
+        let mut slots = self.slots.lock();
+        for (name, site) in &mut slots.slots {
             if only.is_some_and(|only| !only.contains(name)) {
                 continue;
             }
@@ -485,7 +486,7 @@ impl<S: ElementInputState> ElementControl for ElementNode<S> {
         }
     }
 
-    fn slot(&self, name: &str) -> &dyn NodePosition {
+    fn slot(&self, name: &str) -> &dyn ChildPosition {
         let mut slots = self.slots.lock();
         let index = match slots.slots.iter().position(|(n, _)| n == name) {
             Some(index) => index,
@@ -497,7 +498,7 @@ impl<S: ElementInputState> ElementControl for ElementNode<S> {
             }
         };
         slots.current = Some(index);
-        self
+        CurrentChildPosition::wrap(self)
     }
 
     fn has_event(&self, name: &str) -> bool {
@@ -513,26 +514,24 @@ impl<S: ElementInputState> ElementControl for ElementNode<S> {
     }
 }
 
-/// An element node is the [`NodePosition`] for the slot most recently named through
-/// [`ElementControl::slot`].  Before any slot has been named it is an inert position.
-impl<S: ElementInputState> NodePosition for ElementNode<S> {
+/// An element node's current child (see [`HasCurrentChild`]) is the slot most recently
+/// named through [`ElementControl::slot`], which hands out a [`CurrentChildPosition`] view
+/// of the node.  Before any slot has been named there is no current child.
+impl<S: ElementInputState> HasCurrentChild for ElementNode<S> {
     fn context(&self) -> &Arc<dyn BuildContext> {
         &self.ctx
     }
 
-    fn node(&self) -> Option<Arc<dyn Node>> {
-        self.slots.lock().current().and_then(NodePosition::node)
+    fn get_current_child(&self) -> Option<Arc<dyn Node>> {
+        self.slots
+            .lock()
+            .current_mut()
+            .and_then(|site| site.get_child())
     }
 
-    fn set_node(&self, node: Arc<dyn Node>) {
-        if let Some(site) = self.slots.lock().current() {
-            site.set_node(node);
-        }
-    }
-
-    fn blank(&self) {
-        if let Some(site) = self.slots.lock().current() {
-            site.blank();
+    fn set_current_child(&self, child: Option<Arc<dyn Node>>) {
+        if let Some(site) = self.slots.lock().current_mut() {
+            site.set_child(child);
         }
     }
 }
@@ -633,7 +632,7 @@ impl<S: ElementInputState> Node for ElementNode<S> {
     }
 
     fn archive(&self) {
-        for (_, site) in &self.slots.lock().slots {
+        for (_, site) in &mut self.slots.lock().slots {
             site.archive();
         }
         {
@@ -678,7 +677,7 @@ pub struct ElementContent {
 
 impl ElementContent {
     /// Render `site` and return its content.
-    pub fn of_site(site: &NodeSite) -> Self {
+    pub fn of_site(site: &mut NodeSite) -> Self {
         let mut content = Self::default();
         site.render(&mut content);
         content
@@ -730,7 +729,7 @@ impl FlexObject for ElementContent {
 
 /// Presents the rendered content of a [`NodeSite`] as an [`ElementContentProvider`],
 /// for [`ElementPanelUpdateSink::set_element_slot`].
-pub struct SiteContent<'a>(pub &'a NodeSite);
+pub struct SiteContent<'a>(pub &'a mut NodeSite);
 
 impl ElementContentProvider for SiteContent<'_> {
     fn get_element_content(&mut self, sink: &mut dyn ElementContentSink) {
@@ -989,7 +988,7 @@ pub struct RetracePanelHandler {
 /// The live state of a created panel.
 struct Panel {
     ctx: Arc<PanelContext>,
-    root_site: NodeSite,
+    root_site: RootSite,
 }
 
 impl RetracePanelHandler {
@@ -1039,13 +1038,16 @@ impl ElementPanelHandler for RetracePanelHandler {
         update_sink: &mut dyn ElementPanelUpdateSink,
     ) {
         let ctx = PanelContext::new(connection, self.error_reporter.clone());
-        let root_site = NodeSite::new(ctx.clone());
+        let root_site = RootSite::new(ctx.clone());
         ctx.set_refresh_pending();
         self.root_component.at(&root_site);
         let mut cx = ElementCompletionContext::new(ctx.clone(), TARGET_ID_ROOT, SLOT_MAIN);
         root_site.complete(&mut cx);
-        cx.updates_mut()
-            .set_element_slot(TARGET_ID_ROOT, SLOT_MAIN, &mut SiteContent(&root_site));
+        cx.updates_mut().set_element_slot(
+            TARGET_ID_ROOT,
+            SLOT_MAIN,
+            &mut SiteContent(&mut root_site.lock()),
+        );
         cx.into_updates().replay_into(update_sink);
         ctx.process_refresh_requests(&root_site, update_sink);
         self.panel = Some(Panel { ctx, root_site });
@@ -1200,7 +1202,7 @@ impl PanelContext {
     /// presenter where it changed.
     fn process_refresh_requests(
         self: &Arc<Self>,
-        root_site: &NodeSite,
+        root_site: &RootSite,
         update_sink: &mut dyn ElementPanelUpdateSink,
     ) {
         self.set_refresh_pending();
@@ -1229,7 +1231,7 @@ impl PanelContext {
                             cx.updates_mut().set_element_slot(
                                 TARGET_ID_ROOT,
                                 SLOT_MAIN,
-                                &mut SiteContent(root_site),
+                                &mut SiteContent(&mut root_site.lock()),
                             );
                         }
                         cx.into_updates().replay_into(update_sink);

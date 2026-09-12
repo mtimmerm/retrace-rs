@@ -10,7 +10,7 @@
 //! values, allocated presenter resources, and so on).  The tree is *built* by ordinary
 //! procedural code, written in the style of an immediate-mode UI: each time a build
 //! procedure runs, it walks its part of the UI from top to bottom and *inputs* what
-//! should be there into the [`NodePosition`]s of the tree, either reusing the node that
+//! should be there into the [`ChildPosition`]s of the tree, either reusing the node that
 //! is already at each position or replacing it.  Hence "immediate input": immediate-mode
 //! code driving a retained tree.
 //!
@@ -31,13 +31,14 @@
 //! `&self`, and nodes keep their mutable state behind atomics or
 //! [`parking_lot::Mutex`]es.
 //!
-//! Sites are plain values owned by the node that contains them, and the tree of sites
-//! and nodes is a strict hierarchy.  A parent therefore holds its lock while it recurses
+//! Sites are plain values owned by the node that contains them (a site that stands on
+//! its own, such as the root of a UI, is wrapped in a [`RootSite`]), and the tree of
+//! sites and nodes is a strict hierarchy.  A parent therefore holds its lock while it recurses
 //! into its children, and locks are only ever taken parent-first, so the standard nodes
 //! cannot deadlock against each other.  A container never lends out a reference to one
-//! of its sites; instead it hands a build procedure a [`NodePosition`] that it implements
-//! itself and that delegates to the child site most recently indicated (see
-//! [`Fragment::next`]).  This is the TypeScript rule that a site obtained from a parent
+//! of its sites; instead it hands a build procedure a [`ChildPosition`] view of itself
+//! ([`CurrentChildPosition`]) that delegates to the child site most recently indicated
+//! (see [`Fragment::next`] and [`HasCurrentChild`]).  This is the TypeScript rule that a site obtained from a parent
 //! "is only valid until the next call into that parent", made concrete without guards.
 //!
 //! Build procedures are not required to run on any particular thread, although a tree
@@ -52,7 +53,7 @@ use std::ops::Deref;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use parking_lot::Mutex;
+use parking_lot::{Mutex, MutexGuard};
 
 use crate::flex::{ErrorReporter, FlexObject, InterfaceKey};
 
@@ -72,7 +73,7 @@ pub type RefreshProc = Arc<dyn Fn() + Send + Sync>;
 /// during a UI build procedure.
 ///
 /// During a UI build procedure, one of these contexts is available to every node that
-/// is used, via the [`NodePosition`] that it's placed in ([`NodePosition::context`]).
+/// is used, via the [`ChildPosition`] that it's placed in ([`ChildPosition::context`]).
 ///
 /// It provides access to a "refresh procedure" callback, which can be called at any
 /// time in any thread to request a rebuilding of the UI at that site.
@@ -247,8 +248,8 @@ pub trait TextContentSink {
 /// get context objects that they can query for UI-specific interfaces.
 ///
 /// `Node` requires [`Any`] so that components can recognize their own node type at a
-/// position and reuse it (see `NodePosition::node_as` and
-/// `NodePosition::reuse_or_set`), and `Send + Sync` so that nodes can be reached from
+/// position and reuse it (see `ChildPosition::node_as` and
+/// `ChildPosition::reuse_or_set`), and `Send + Sync` so that nodes can be reached from
 /// any thread.
 pub trait Node: Any + Send + Sync {
     /// This is called to complete the UI-building process for a node that was started
@@ -307,44 +308,47 @@ impl dyn Node {
 }
 
 //=============================================================================
-// NodePosition
+// ChildPosition
 //=============================================================================
 
 /// A position in the UI where a node can be placed.  This is what a build procedure
 /// works with: it is the type passed to a component's `at` method, and the type returned
 /// when a container is asked for a child position.
 ///
-/// [`NodeSite`] is the position that actually owns a node.  Container nodes also
-/// implement `NodePosition` themselves: the position a container returns from
-/// [`Fragment::next`], [`MappedFragment::next`], or an element's slot accessor is the
-/// container, and its methods delegate to the child site that was most recently
-/// indicated by such a call.  A position obtained from a container is therefore only
-/// meaningful until the next call into that container.  Using it afterwards acts on the
-/// newly indicated child, and using a container as a position before any child has been
-/// indicated does nothing: [`set_node`](Self::set_node) and [`blank`](Self::blank) are
-/// ignored and [`node`](Self::node) returns `None`.
+/// [`NodeSite`] is the value that actually owns a node, and [`RootSite`] is the position
+/// for a site that stands on its own.  Container nodes provide positions for their
+/// children without exposing anything else: the position a container returns from
+/// [`Fragment::next`], [`MappedFragment::next`], or an element's slot accessor is a
+/// [`CurrentChildPosition`] view of the container, whose methods delegate to the child
+/// site that was most recently indicated by such a call (see [`HasCurrentChild`]).  A
+/// position obtained from a container is therefore only meaningful until the next call
+/// into that container.  Using it afterwards acts on the newly indicated child, and using
+/// it before any child has been indicated does nothing: [`set_child`](Self::set_child) is
+/// ignored and [`get_child`](Self::get_child) returns `None`.
 ///
 /// The object-safe methods here are the primitives.  The convenient building methods
 /// (`text`, `fragment`, `reuse_or_set`,
-/// and so on) are implemented once for `dyn NodePosition`, and are available on any
-/// `&dyn NodePosition` as well as on a `NodeSite`.
-pub trait NodePosition: Send + Sync {
+/// and so on) are implemented once for `dyn ChildPosition`, and are available on any
+/// `&dyn ChildPosition` as well as on a `NodeSite`.
+pub trait ChildPosition: Send + Sync {
     /// The build context of this position.  The context does not change during the
     /// lifetime of the position.
     fn context(&self) -> &Arc<dyn BuildContext>;
 
-    /// Get the node that is currently at this position, or `None` if there isn't one.
+    /// Get the child node that is currently at this position, or `None` if there isn't
+    /// one.
     ///
     /// Components that need to fill a position should check the previous node to see
     /// if it can be reused or not.  If so, then they must reset it into the BUILDING
     /// state before it can be returned to a build procedure.
     /// `node_as` and `reuse_or_set` are usually
     /// more convenient.
-    fn node(&self) -> Option<Arc<dyn Node>>;
+    fn get_child(&self) -> Option<Arc<dyn Node>>;
 
-    /// Set the node that will be used at this position in the next iteration of the UI.
-    /// When a component calls this during a build procedure, the node must be in the
-    /// BUILDING state if it is to be reused in a build procedure.
+    /// Set the child node that will be used at this position in the next iteration of
+    /// the UI, or make the position blank with `None`.  When a component calls this
+    /// during a build procedure, the node must be in the BUILDING state if it is to be
+    /// reused in a build procedure.
     ///
     /// A node that is at a position may have `complete` (followed by `render`) and
     /// `archive` called on it at any time.
@@ -352,35 +356,40 @@ pub trait NodePosition: Send + Sync {
     /// If there is already a node at this position when this is called, then the
     /// previous node will be archived and released.  This happens *even if the new node
     /// is the same as the previous one*, so it's not usually a good idea to call this
-    /// with the node that is already there.
+    /// with the node that is already there.  Setting `None` on an empty position is not
+    /// a change.
     ///
     /// A node must not be placed at a second position while it is at this one: the
     /// position's site becomes the node's owner.  Other references to the node (such as
     /// the `Arc` the caller keeps) are for accessing and modifying its state.
     ///
-    /// `set` does the same thing and preserves the concrete type.
-    fn set_node(&self, node: Arc<dyn Node>);
+    /// `set` does the same thing for a new node and preserves the concrete type;
+    /// `blank` is the same as `set_child(None)`.
+    fn set_child(&self, child: Option<Arc<dyn Node>>);
+}
+
+impl dyn ChildPosition + '_ {
+    /// Get the child node at this position if it is of type `N`.
+    pub fn node_as<N: Node>(&self) -> Option<Arc<N>> {
+        self.get_child()?.downcast_arc::<N>().ok()
+    }
+
+    /// Set a new child node at this position, returning it with its concrete type.
+    ///
+    /// `node` may be given by value or already wrapped in an `Arc` (some nodes must be
+    /// constructed inside an `Arc`).  See [`set_child`](ChildPosition::set_child).
+    pub fn set<N: Node>(&self, node: impl Into<Arc<N>>) -> Arc<N> {
+        let node: Arc<N> = node.into();
+        self.set_child(Some(node.clone()));
+        node
+    }
 
     /// Make this position blank.
     ///
-    /// Any node at the position will be archived and released.
-    fn blank(&self);
-}
-
-impl dyn NodePosition + '_ {
-    /// Get the node at this position if it is of type `N`.
-    pub fn node_as<N: Node>(&self) -> Option<Arc<N>> {
-        self.node()?.downcast_arc::<N>().ok()
-    }
-
-    /// Set a new node at this position, returning it with its concrete type.
-    ///
-    /// `node` may be given by value or already wrapped in an `Arc` (some nodes must be
-    /// constructed inside an `Arc`).  See [`set_node`](NodePosition::set_node).
-    pub fn set<N: Node>(&self, node: impl Into<Arc<N>>) -> Arc<N> {
-        let node: Arc<N> = node.into();
-        self.set_node(node.clone());
-        node
+    /// Any node at the position will be archived and released.  This is
+    /// `set_child(None)`.
+    pub fn blank(&self) {
+        self.set_child(None);
     }
 
     /// Reuse the node at this position if it is an `N` that `reuse` accepts, otherwise
@@ -429,7 +438,7 @@ impl dyn NodePosition + '_ {
     /// /// A component: a node factory with no per-node state.
     /// struct LabelComponent;
     /// impl LabelComponent {
-    ///     fn at(&self, position: &dyn NodePosition, text: &str) -> Arc<Label> {
+    ///     fn at(&self, position: &dyn ChildPosition, text: &str) -> Arc<Label> {
     ///         position.reuse_or_set(
     ///             |old: &Label| { old.reset(text); true },
     ///             |_ctx| Label { text: Mutex::new(text.to_owned()), changed: AtomicBool::new(true) },
@@ -468,7 +477,10 @@ impl dyn NodePosition + '_ {
     ///
     /// Any previous node at this position will be archived and released unless it can
     /// be reused as a fragment node.
-    pub fn fragment(&self) -> Arc<ListNode> {
+    ///
+    /// The returned handle exposes only the building interface of the fragment, not the
+    /// lifecycle of the node behind it.
+    pub fn fragment(&self) -> Arc<dyn Fragment> {
         self.reuse_or_set(
             |old: &ListNode| {
                 old.reset();
@@ -483,7 +495,10 @@ impl dyn NodePosition + '_ {
     ///
     /// Any previous node at this position will be archived and released unless it can
     /// be reused as a mapped fragment node.
-    pub fn mapped(&self) -> Arc<MapNode> {
+    ///
+    /// The returned handle exposes only the building interface of the fragment, not the
+    /// lifecycle of the node behind it.
+    pub fn mapped(&self) -> Arc<dyn MappedFragment> {
         self.reuse_or_set(
             |old: &MapNode| {
                 old.reset();
@@ -507,7 +522,7 @@ impl dyn NodePosition + '_ {
     ///
     /// The returned position is the selection node, delegating to the currently selected
     /// child site; it stays meaningful until the next selection at this position.
-    pub fn select(&self, value: &str) -> Arc<dyn NodePosition> {
+    pub fn select(&self, value: &str) -> Arc<dyn ChildPosition> {
         self.select_weighted(value, 0.0)
     }
 
@@ -519,14 +534,97 @@ impl dyn NodePosition + '_ {
     /// the current selection) is at most 1.0.  A weight of 0.0 (as used by
     /// `select`) therefore never causes anything to be dropped, and a
     /// weight of 1.0 remembers only the current selection.
-    pub fn select_weighted(&self, value: &str, weight: f64) -> Arc<dyn NodePosition> {
-        self.reuse_or_set(
+    pub fn select_weighted(&self, value: &str, weight: f64) -> Arc<dyn ChildPosition> {
+        CurrentChildPosition::into_position(self.reuse_or_set(
             |old: &SelectNode| {
                 old.reset(value, weight);
                 true
             },
             |ctx| SelectNode::new(ctx.clone(), value, weight),
-        )
+        ))
+    }
+}
+
+//=============================================================================
+// HasCurrentChild / CurrentChildPosition
+//=============================================================================
+
+/// Implemented by container nodes that keep a notion of a *current* child site: the one
+/// most recently indicated to a build procedure (by [`Fragment::next`], for example).
+///
+/// This is the container's half of a [`ChildPosition`].  A container does not implement
+/// `ChildPosition` itself, so that its control handle does not expose child placement;
+/// instead it hands out a [`CurrentChildPosition`] view of itself, which forwards
+/// [`ChildPosition::get_child`] and [`ChildPosition::set_child`] to these methods.
+///
+/// Before any child has been indicated, `get_current_child` should return `None` and
+/// `set_current_child` should do nothing.
+pub trait HasCurrentChild: Send + Sync {
+    /// The build context of the container's children.
+    fn context(&self) -> &Arc<dyn BuildContext>;
+
+    /// The node at the current child site, if there is a current child and it holds a
+    /// node.
+    fn get_current_child(&self) -> Option<Arc<dyn Node>>;
+
+    /// Set (or, with `None`, blank) the node at the current child site.  Ignored if no
+    /// child is current.
+    fn set_current_child(&self, child: Option<Arc<dyn Node>>);
+}
+
+/// A [`ChildPosition`] view of a container's current child.
+///
+/// This is a transparent, zero-cost wrapper around a [`HasCurrentChild`] container:
+/// [`wrap`](Self::wrap) reinterprets a `&T` as a `&CurrentChildPosition<T>` and
+/// [`into_position`](Self::into_position) reinterprets an `Arc<T>` as an
+/// `Arc<dyn ChildPosition>`.  Containers use it to lend positions to build procedures
+/// without exposing their own interface.
+#[repr(transparent)]
+pub struct CurrentChildPosition<T: HasCurrentChild>(T);
+
+impl<T: HasCurrentChild> CurrentChildPosition<T> {
+    /// View a container as the position of its current child.
+    pub fn wrap(container: &T) -> &Self {
+        // SAFETY: `CurrentChildPosition<T>` is `#[repr(transparent)]` over `T`, so the two
+        // types have identical layout, and the shared borrow and its lifetime carry over
+        // unchanged.
+        unsafe { &*(container as *const T as *const Self) }
+    }
+
+    /// View a shared container as the position of its current child.
+    pub fn wrap_arc(container: Arc<T>) -> Arc<Self> {
+        // SAFETY: `CurrentChildPosition<T>` is `#[repr(transparent)]` over `T`, so it has
+        // the same size and alignment, which is what `Arc::from_raw` requires of a pointer
+        // obtained from `Arc<T>::into_raw`.  Ownership of the one strong count moves from
+        // the input to the output.
+        unsafe { Arc::from_raw(Arc::into_raw(container) as *const Self) }
+    }
+
+    /// Translate a shared container into a shared position for its current child.
+    pub fn into_position(container: Arc<T>) -> Arc<dyn ChildPosition>
+    where
+        T: 'static,
+    {
+        Self::wrap_arc(container)
+    }
+
+    /// The wrapped container.
+    pub fn container(&self) -> &T {
+        &self.0
+    }
+}
+
+impl<T: HasCurrentChild> ChildPosition for CurrentChildPosition<T> {
+    fn context(&self) -> &Arc<dyn BuildContext> {
+        self.0.context()
+    }
+
+    fn get_child(&self) -> Option<Arc<dyn Node>> {
+        self.0.get_current_child()
+    }
+
+    fn set_child(&self, child: Option<Arc<dyn Node>>) {
+        self.0.set_current_child(child)
     }
 }
 
@@ -534,14 +632,15 @@ impl dyn NodePosition + '_ {
 // NodeSite
 //=============================================================================
 
-/// A `NodeSite` is the [`NodePosition`] that owns a node: a "position" in the UI where a
-/// node occurs.  Sites link child nodes to their parents.
+/// A `NodeSite` is a "position" in the UI where a node occurs: the value that owns a
+/// node.  Sites link child nodes to their parents.
 ///
-/// A site is owned by the node that contains it (or by whatever hosts the root of a UI).
-/// Container nodes never lend out their sites; build procedures reach a site through the
-/// [`NodePosition`] that the container implements.  A site does, however, dereference
-/// to `dyn NodePosition`, so the building methods can be called on it directly wherever
-/// a site itself is available (for example the root site of a UI).
+/// A site is a plain value owned by the node that contains it, kept behind that node's
+/// lock.  Containers never lend out their sites; a build procedure reaches a site through
+/// the [`ChildPosition`] that the container implements, and the container delegates to
+/// the site's [`get_child`](Self::get_child) and [`set_child`](Self::set_child).  A site
+/// that is not inside a container (the root of a UI, or a site a component lends to its
+/// caller) is wrapped in a [`RootSite`], which is the `ChildPosition` for it.
 ///
 /// The lifecycle methods on this type, [`complete`](Self::complete),
 /// [`render`](Self::render), and [`archive`](Self::archive), should be called when the
@@ -551,10 +650,6 @@ impl dyn NodePosition + '_ {
 pub struct NodeSite {
     /// The build context shared by this site and everything built at it.
     ctx: Arc<dyn BuildContext>,
-    state: Mutex<SiteState>,
-}
-
-struct SiteState {
     /// Has the node been replaced, archived, or reported a change since the last render?
     node_changed: bool,
     /// The node at this site, if any.
@@ -566,10 +661,34 @@ impl NodeSite {
     pub fn new(ctx: Arc<dyn BuildContext>) -> Self {
         Self {
             ctx,
-            state: Mutex::new(SiteState {
-                node_changed: true,
-                node: None,
-            }),
+            node_changed: true,
+            node: None,
+        }
+    }
+
+    /// The build context of this site.  It does not change during the lifetime of the
+    /// site.
+    pub fn context(&self) -> &Arc<dyn BuildContext> {
+        &self.ctx
+    }
+
+    /// Get the child node that is currently at this site, or `None` if there isn't one.
+    pub fn get_child(&self) -> Option<Arc<dyn Node>> {
+        self.node.clone()
+    }
+
+    /// Set the child node at this site, or make the site blank with `None`.  A previous
+    /// node is archived and released; setting `None` on an empty site is not a change.
+    ///
+    /// This is what a container's [`ChildPosition::set_child`] delegates to.
+    pub fn set_child(&mut self, child: Option<Arc<dyn Node>>) {
+        let placing = child.is_some();
+        match std::mem::replace(&mut self.node, child) {
+            Some(old) => {
+                old.archive();
+                self.node_changed = true;
+            }
+            None => self.node_changed |= placing,
         }
     }
 
@@ -578,68 +697,100 @@ impl NodeSite {
     /// `cx` is passed to the [`complete`](Node::complete) method of the node.
     ///
     /// Returns `true` if the node is new or changed and should be rendered.
-    pub fn complete(&self, cx: &mut dyn CompletionContext) -> bool {
-        let mut state = self.state.lock();
-        if let Some(node) = &state.node
+    pub fn complete(&mut self, cx: &mut dyn CompletionContext) -> bool {
+        if let Some(node) = &self.node
             && node.complete(cx)
         {
-            state.node_changed = true;
+            self.node_changed = true;
         }
-        state.node_changed
+        self.node_changed
     }
 
     /// Render the node at this site, if there is one, and mark the site as rendered.
-    pub fn render(&self, target: &mut dyn FlexObject) {
-        let mut state = self.state.lock();
-        if let Some(node) = &state.node {
+    pub fn render(&mut self, target: &mut dyn FlexObject) {
+        if let Some(node) = &self.node {
             node.render(target);
         }
-        state.node_changed = false;
+        self.node_changed = false;
     }
 
     /// Archive the node at this site, if there is one.  The node is kept, and will be
     /// rendered again if the site is completed and rendered again.
-    pub fn archive(&self) {
-        let mut state = self.state.lock();
-        if let Some(node) = &state.node {
+    pub fn archive(&mut self) {
+        if let Some(node) = &self.node {
             node.archive();
         }
-        state.node_changed = true;
+        self.node_changed = true;
     }
 }
 
-impl NodePosition for NodeSite {
+//=============================================================================
+// RootSite
+//=============================================================================
+
+/// A [`NodeSite`] that stands on its own rather than inside a container node: the root
+/// of a UI, or a site that a component lends to its caller.
+///
+/// It is the [`ChildPosition`] for that site, so it can be handed to a build procedure,
+/// and it carries the site's lifecycle methods so that its host can drive the subtree.
+/// The site lives behind a mutex, which is held while the lifecycle methods recurse into
+/// the subtree, like any container's lock.
+pub struct RootSite {
+    ctx: Arc<dyn BuildContext>,
+    site: Mutex<NodeSite>,
+}
+
+impl RootSite {
+    /// Create an empty root site with the given build context.
+    pub fn new(ctx: Arc<dyn BuildContext>) -> Self {
+        Self {
+            site: Mutex::new(NodeSite::new(ctx.clone())),
+            ctx,
+        }
+    }
+
+    /// Lock and borrow the site itself, for hosts that need more than the lifecycle
+    /// methods (for example to render it into a presenter-specific target).
+    pub fn lock(&self) -> MutexGuard<'_, NodeSite> {
+        self.site.lock()
+    }
+
+    /// Complete the node at this site.  See [`NodeSite::complete`].
+    pub fn complete(&self, cx: &mut dyn CompletionContext) -> bool {
+        self.site.lock().complete(cx)
+    }
+
+    /// Render the node at this site.  See [`NodeSite::render`].
+    pub fn render(&self, target: &mut dyn FlexObject) {
+        self.site.lock().render(target);
+    }
+
+    /// Archive the node at this site.  See [`NodeSite::archive`].
+    pub fn archive(&self) {
+        self.site.lock().archive();
+    }
+}
+
+impl ChildPosition for RootSite {
     fn context(&self) -> &Arc<dyn BuildContext> {
         &self.ctx
     }
 
-    fn node(&self) -> Option<Arc<dyn Node>> {
-        self.state.lock().node.clone()
+    fn get_child(&self) -> Option<Arc<dyn Node>> {
+        self.site.lock().get_child()
     }
 
-    fn set_node(&self, node: Arc<dyn Node>) {
-        let mut state = self.state.lock();
-        if let Some(old) = state.node.replace(node) {
-            old.archive();
-        }
-        state.node_changed = true;
-    }
-
-    fn blank(&self) {
-        let mut state = self.state.lock();
-        if let Some(old) = state.node.take() {
-            old.archive();
-            state.node_changed = true;
-        }
+    fn set_child(&self, child: Option<Arc<dyn Node>>) {
+        self.site.lock().set_child(child);
     }
 }
 
-/// A site can be used directly as a position, with all the building methods of
-/// `dyn NodePosition`.
-impl Deref for NodeSite {
-    type Target = dyn NodePosition + 'static;
+/// A root site can be used directly as a position, with all the building methods of
+/// `dyn ChildPosition`.
+impl Deref for RootSite {
+    type Target = dyn ChildPosition + 'static;
 
-    fn deref(&self) -> &(dyn NodePosition + 'static) {
+    fn deref(&self) -> &(dyn ChildPosition + 'static) {
         self
     }
 }
@@ -651,35 +802,42 @@ impl Deref for NodeSite {
 /// This is the standard building interface for a sequence of nodes.
 ///
 /// The fragment has a "current position" that starts at 0 in every iteration of the UI
-/// and advances when [`next`](Self::next) is called to access the [`NodePosition`] at
+/// and advances when [`next`](Self::next) is called to access the [`ChildPosition`] at
 /// the current position.  Children are matched to the previous iteration by position, so
 /// inserting a child in the middle of a fragment changes every child after it; use a
 /// [`MappedFragment`] when children move around.
-pub trait Fragment {
-    /// Advance the current position and get the [`NodePosition`] for the child there.
+///
+/// Build procedures receive fragments as `Arc<dyn Fragment>`, which deliberately hides
+/// the lifecycle methods of the node that implements the fragment.
+pub trait Fragment: Send + Sync {
+    /// Advance the current position and get the [`ChildPosition`] for the child there.
     ///
     /// The returned position should be used to add a new node at the current position,
-    /// or to reuse the old one.  It is the fragment itself, delegating to the child just
-    /// indicated, so it is only meaningful until the next call to `next`.
-    fn next(&self) -> &dyn NodePosition;
+    /// or to reuse the old one.  It is a view of the fragment delegating to the child just
+    /// indicated (see [`CurrentChildPosition`]), so it is only meaningful until the next
+    /// call to `next`.
+    fn next(&self) -> &dyn ChildPosition;
 }
 
 /// This is the standard building interface for a sequence of nodes identified by key.
-pub trait MappedFragment {
-    /// Get the [`NodePosition`] for the given key.
+///
+/// Build procedures receive mapped fragments as `Arc<dyn MappedFragment>`, which
+/// deliberately hides the lifecycle methods of the node that implements the fragment.
+pub trait MappedFragment: Send + Sync {
+    /// Get the [`ChildPosition`] for the given key.
     ///
     /// If the node sites within this fragment are rendered in sequence, they will be
-    /// rendered in the order in which `next` was called.  The returned position is the
-    /// fragment itself, delegating to the child just indicated, so it is only meaningful
-    /// until the next call to `next`.
-    fn next(&self, key: &str) -> &dyn NodePosition;
+    /// rendered in the order in which `next` was called.  The returned position is a view
+    /// of the fragment delegating to the child just indicated (see
+    /// [`CurrentChildPosition`]), so it is only meaningful until the next call to `next`.
+    fn next(&self, key: &str) -> &dyn ChildPosition;
 }
 
 //=============================================================================
 // TextNode
 //=============================================================================
 
-/// The standard node for a run of text.  Installed by `NodePosition::text`.
+/// The standard node for a run of text.  Installed by `ChildPosition::text`.
 ///
 /// It renders through the [`TextContentSink`] interface of the render target, and
 /// reports a change only when its text actually differs from what was last rendered.
@@ -738,14 +896,14 @@ impl Node for TextNode {
 
 /// This is the standard [`Fragment`] implementation that is used by most parent nodes
 /// to maintain their children.  It also implements [`Node`] and is used as the standard
-/// node implementation for fragment positions (`NodePosition::fragment`).
+/// node implementation for fragment positions (`ChildPosition::fragment`).
 ///
 /// Children are kept in a `Vec` of sites.  Each build iteration walks the sites from
 /// the start; sites beyond the last one used are archived and dropped at completion.
 ///
-/// As a [`NodePosition`], a list delegates to the child most recently returned by
-/// [`next`](Fragment::next); before the first `next` of an iteration, it is an inert
-/// position.
+/// As a [`HasCurrentChild`] container, a list's current child is the one most recently
+/// returned by [`next`](Fragment::next); before the first `next` of an iteration there is
+/// none.
 pub struct ListNode {
     /// The build context for this list, shared with every child site.
     ctx: Arc<dyn BuildContext>,
@@ -765,8 +923,10 @@ struct ListState {
 
 impl ListState {
     /// The child indicated by the last `next`, if any.
-    fn current(&self) -> Option<&NodeSite> {
-        self.pos.checked_sub(1).and_then(|i| self.children.get(i))
+    fn current_mut(&mut self) -> Option<&mut NodeSite> {
+        self.pos
+            .checked_sub(1)
+            .and_then(|i| self.children.get_mut(i))
     }
 }
 
@@ -800,34 +960,31 @@ impl ListNode {
 }
 
 impl Fragment for ListNode {
-    fn next(&self) -> &dyn NodePosition {
+    fn next(&self) -> &dyn ChildPosition {
         let mut state = self.state.lock();
         if state.children.len() <= state.pos {
             state.children.push(NodeSite::new(self.ctx.clone()));
         }
         state.pos += 1;
-        self
+        CurrentChildPosition::wrap(self)
     }
 }
 
-impl NodePosition for ListNode {
+impl HasCurrentChild for ListNode {
     fn context(&self) -> &Arc<dyn BuildContext> {
         &self.ctx
     }
 
-    fn node(&self) -> Option<Arc<dyn Node>> {
-        self.state.lock().current().and_then(NodePosition::node)
+    fn get_current_child(&self) -> Option<Arc<dyn Node>> {
+        self.state
+            .lock()
+            .current_mut()
+            .and_then(|site| site.get_child())
     }
 
-    fn set_node(&self, node: Arc<dyn Node>) {
-        if let Some(site) = self.state.lock().current() {
-            site.set_node(node);
-        }
-    }
-
-    fn blank(&self) {
-        if let Some(site) = self.state.lock().current() {
-            site.blank();
+    fn set_current_child(&self, child: Option<Arc<dyn Node>>) {
+        if let Some(site) = self.state.lock().current_mut() {
+            site.set_child(child);
         }
     }
 }
@@ -838,11 +995,11 @@ impl Node for ListNode {
         let mut changed = false;
         // Children beyond the current position were not used in this iteration.
         let pos = state.pos;
-        for site in state.children.drain(pos..) {
+        for mut site in state.children.drain(pos..) {
             site.archive();
             changed = true;
         }
-        for child in &state.children {
+        for child in &mut state.children {
             if child.complete(cx) {
                 changed = true;
             }
@@ -853,7 +1010,7 @@ impl Node for ListNode {
     fn render(&self, target: &mut dyn FlexObject) {
         let mut state = self.state.lock();
         state.rendered_len = Some(state.pos);
-        for child in &state.children {
+        for child in &mut state.children {
             child.render(target);
         }
     }
@@ -862,7 +1019,7 @@ impl Node for ListNode {
         let mut state = self.state.lock();
         state.pos = 0;
         state.rendered_len = None;
-        for child in &state.children {
+        for child in &mut state.children {
             child.archive();
         }
     }
@@ -879,7 +1036,7 @@ struct SelectEntry {
     site: NodeSite,
 }
 
-/// The node implementation that backs `NodePosition::select`.
+/// The node implementation that backs `ChildPosition::select`.
 ///
 /// Alternatives are kept in most-recently-used order, with the current selection last.
 /// Reselecting a remembered value moves it to the end and archives the previously
@@ -887,7 +1044,8 @@ struct SelectEntry {
 /// least recently used alternatives are forgotten while the total remembered weight
 /// exceeds 1.0.
 ///
-/// As a [`NodePosition`], the node delegates to the currently selected site.
+/// As a [`HasCurrentChild`] container, the node's current child is the currently
+/// selected site; `select` hands out a [`CurrentChildPosition`] view of it.
 struct SelectNode {
     ctx: Arc<dyn BuildContext>,
     /// Least recently used first; the current selection is the last element.  Never
@@ -898,9 +1056,9 @@ struct SelectNode {
 }
 
 /// The selected site of a non-empty use order.
-fn selected(use_order: &[SelectEntry]) -> &NodeSite {
-    &use_order
-        .last()
+fn selected(use_order: &mut [SelectEntry]) -> &mut NodeSite {
+    &mut use_order
+        .last_mut()
         .expect("a select node always has a selected entry")
         .site
 }
@@ -960,36 +1118,33 @@ impl SelectNode {
     }
 }
 
-impl NodePosition for SelectNode {
+impl HasCurrentChild for SelectNode {
     fn context(&self) -> &Arc<dyn BuildContext> {
         &self.ctx
     }
 
-    fn node(&self) -> Option<Arc<dyn Node>> {
-        selected(&self.use_order.lock()).node()
+    fn get_current_child(&self) -> Option<Arc<dyn Node>> {
+        selected(&mut self.use_order.lock()).get_child()
     }
 
-    fn set_node(&self, node: Arc<dyn Node>) {
-        selected(&self.use_order.lock()).set_node(node);
-    }
-
-    fn blank(&self) {
-        selected(&self.use_order.lock()).blank();
+    fn set_current_child(&self, child: Option<Arc<dyn Node>>) {
+        selected(&mut self.use_order.lock()).set_child(child);
     }
 }
 
 impl Node for SelectNode {
     fn complete(&self, cx: &mut dyn CompletionContext) -> bool {
-        selected(&self.use_order.lock()).complete(cx) || self.value_changed.load(Ordering::Acquire)
+        selected(&mut self.use_order.lock()).complete(cx)
+            || self.value_changed.load(Ordering::Acquire)
     }
 
     fn render(&self, target: &mut dyn FlexObject) {
-        selected(&self.use_order.lock()).render(target);
+        selected(&mut self.use_order.lock()).render(target);
         self.value_changed.store(false, Ordering::Release);
     }
 
     fn archive(&self) {
-        selected(&self.use_order.lock()).archive();
+        selected(&mut self.use_order.lock()).archive();
     }
 }
 
@@ -1005,16 +1160,16 @@ struct MapEntry {
 }
 
 /// This is a generic [`MappedFragment`] implementation.  It is also the [`Node`]
-/// implementation for mapped fragment positions (`NodePosition::mapped`).
+/// implementation for mapped fragment positions (`ChildPosition::mapped`).
 ///
 /// Children are stored by key, so a child keeps its node (and state) when the children
 /// are reordered or others are inserted or removed.  Children are rendered in the order
 /// their keys were used in the build iteration.  Keys that were not used in an iteration
 /// are archived and dropped at completion.
 ///
-/// As a [`NodePosition`], a map delegates to the child most recently returned by
-/// [`next`](MappedFragment::next); before the first `next` of an iteration, it is an
-/// inert position.
+/// As a [`HasCurrentChild`] container, a map's current child is the one most recently
+/// returned by [`next`](MappedFragment::next); before the first `next` of an iteration
+/// there is none.
 pub struct MapNode {
     ctx: Arc<dyn BuildContext>,
     state: Mutex<MapState>,
@@ -1036,9 +1191,9 @@ struct MapState {
 
 impl MapState {
     /// The child indicated by the last `next`, if any.
-    fn current(&self) -> Option<&NodeSite> {
+    fn current_mut(&mut self) -> Option<&mut NodeSite> {
         let key = self.keys.get(self.key_pos.checked_sub(1)?)?;
-        self.sites.get(key).map(|entry| &entry.site)
+        self.sites.get_mut(key).map(|entry| &mut entry.site)
     }
 }
 
@@ -1079,7 +1234,7 @@ impl MapNode {
 }
 
 impl MappedFragment for MapNode {
-    fn next(&self, key: &str) -> &dyn NodePosition {
+    fn next(&self, key: &str) -> &dyn ChildPosition {
         let mut state = self.state.lock();
         // Record the key at the current position, noting whether the key sequence
         // differs from what was rendered.
@@ -1112,28 +1267,25 @@ impl MappedFragment for MapNode {
                 );
             }
         }
-        self
+        CurrentChildPosition::wrap(self)
     }
 }
 
-impl NodePosition for MapNode {
+impl HasCurrentChild for MapNode {
     fn context(&self) -> &Arc<dyn BuildContext> {
         &self.ctx
     }
 
-    fn node(&self) -> Option<Arc<dyn Node>> {
-        self.state.lock().current().and_then(NodePosition::node)
+    fn get_current_child(&self) -> Option<Arc<dyn Node>> {
+        self.state
+            .lock()
+            .current_mut()
+            .and_then(|site| site.get_child())
     }
 
-    fn set_node(&self, node: Arc<dyn Node>) {
-        if let Some(site) = self.state.lock().current() {
-            site.set_node(node);
-        }
-    }
-
-    fn blank(&self) {
-        if let Some(site) = self.state.lock().current() {
-            site.blank();
+    fn set_current_child(&self, child: Option<Arc<dyn Node>>) {
+        if let Some(site) = self.state.lock().current_mut() {
+            site.set_child(child);
         }
     }
 }
@@ -1151,9 +1303,9 @@ impl Node for MapNode {
             }
             entry.used
         });
-        let MapState { sites, keys, .. } = &*state;
-        for key in keys {
-            if let Some(entry) = sites.get(key)
+        let MapState { sites, keys, .. } = &mut *state;
+        for key in keys.iter() {
+            if let Some(entry) = sites.get_mut(key)
                 && entry.site.complete(cx)
             {
                 changed = true;
@@ -1164,18 +1316,23 @@ impl Node for MapNode {
 
     fn render(&self, target: &mut dyn FlexObject) {
         let mut state = self.state.lock();
-        let MapState { sites, keys, .. } = &*state;
-        for key in keys {
-            if let Some(entry) = sites.get(key) {
+        let MapState {
+            sites,
+            keys,
+            rendered_keys,
+            ..
+        } = &mut *state;
+        for key in keys.iter() {
+            if let Some(entry) = sites.get_mut(key) {
                 entry.site.render(target);
             }
         }
-        state.rendered_keys = Some(state.keys.len());
+        *rendered_keys = Some(keys.len());
     }
 
     fn archive(&self) {
-        let state = self.state.lock();
-        for entry in state.sites.values() {
+        let mut state = self.state.lock();
+        for entry in state.sites.values_mut() {
             entry.site.archive();
         }
     }

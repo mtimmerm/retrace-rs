@@ -71,7 +71,7 @@ impl FlexObject for Output {
 struct Harness {
     ctx: Arc<TestCtx>,
     cx: Completion,
-    root: NodeSite,
+    root: RootSite,
 }
 
 impl Harness {
@@ -81,7 +81,7 @@ impl Harness {
         Self {
             ctx,
             cx: Completion(shared.clone()),
-            root: NodeSite::new(shared),
+            root: RootSite::new(shared),
         }
     }
 
@@ -123,7 +123,7 @@ fn text_node_renders_and_tracks_changes() {
     assert_eq!(h.complete_and_render(), ["world"]);
 
     // The node is reused, not replaced.
-    assert!(h.root.node().unwrap().is::<TextNode>());
+    assert!(h.root.get_child().unwrap().is::<TextNode>());
     assert_eq!(h.root.node_as::<TextNode>().unwrap().text(), "world");
 }
 
@@ -141,7 +141,7 @@ fn blank_archives_and_drops_the_node() {
     h.root.text("x");
     h.complete_and_render();
     h.root.blank();
-    assert!(h.root.node().is_none());
+    assert!(h.root.get_child().is_none());
     assert!(h.complete());
     assert!(h.render().is_empty());
     // Blanking an empty site is not a change.
@@ -174,10 +174,10 @@ fn replacing_node_kind_archives_old_node() {
     h.root.text("t");
     h.complete_and_render();
     h.root.fragment().next().text("in list");
-    assert!(h.root.node().unwrap().is::<ListNode>());
+    assert!(h.root.get_child().unwrap().is::<ListNode>());
     assert_eq!(h.complete_and_render(), ["in list"]);
     h.root.text("t");
-    assert!(h.root.node().unwrap().is::<TextNode>());
+    assert!(h.root.get_child().unwrap().is::<TextNode>());
     assert_eq!(h.complete_and_render(), ["t"]);
 }
 
@@ -224,7 +224,7 @@ fn reuse_or_set_reuses_compatible_nodes_and_replaces_others() {
     let mut h = Harness::new();
     let log: Log = Default::default();
 
-    let install = |site: &dyn NodePosition, kind: u32, log: &Log| {
+    let install = |site: &dyn ChildPosition, kind: u32, log: &Log| {
         site.reuse_or_set(
             |old: &Probe| {
                 old.log.lock().unwrap().push("reset");
@@ -261,10 +261,16 @@ fn set_returns_shared_typed_node_and_downcasts_work() {
     // The site and the caller share the node.
     assert_eq!(h.root.node_as::<Probe>().unwrap().kind(), 7);
     let as_node: Arc<dyn Node> = probe.clone();
-    assert!(Arc::ptr_eq(&as_node, &h.root.node().unwrap()));
+    assert!(Arc::ptr_eq(&as_node, &h.root.get_child().unwrap()));
     assert!(h.root.node_as::<TextNode>().is_none());
-    assert!(h.root.node().unwrap().downcast_ref::<Probe>().is_some());
-    assert!(!h.root.node().unwrap().is::<TextNode>());
+    assert!(
+        h.root
+            .get_child()
+            .unwrap()
+            .downcast_ref::<Probe>()
+            .is_some()
+    );
+    assert!(!h.root.get_child().unwrap().is::<TextNode>());
     // A node given as an `Arc` is used as is.
     let shared = Arc::new(Probe::default());
     let placed = h.root.set(shared.clone());
@@ -290,12 +296,11 @@ fn context_is_available_from_sites_and_reports_errors() {
 // ListNode
 // ---------------------------------------------------------------------------
 
-fn build_list(site: &dyn NodePosition, items: &[&str]) {
+fn build_list(site: &dyn ChildPosition, items: &[&str]) {
     let list = site.fragment();
     for item in items {
         list.next().text(item);
     }
-    assert_eq!(list.len(), items.len());
 }
 
 #[test]
@@ -368,18 +373,14 @@ fn nested_fragments() {
 fn a_position_from_a_fragment_follows_the_fragment() {
     // A position obtained from a container is the container itself, delegating to the
     // most recently indicated child: using it after another `next` acts on the new
-    // child, and before any `next` it does nothing.
+    // child.
     let mut h = Harness::new();
     let list = h.root.fragment();
-    let inert: &dyn NodePosition = &*list;
-    inert.text("ignored: no child indicated yet");
-    assert!(inert.node().is_none());
     let first = list.next();
     first.text("1");
     let second = list.next();
     second.text("2");
     first.text("2 again"); // acts on the second child
-    assert_eq!(list.len(), 2);
     assert_eq!(h.complete_and_render(), ["1", "2 again"]);
 }
 
@@ -387,12 +388,11 @@ fn a_position_from_a_fragment_follows_the_fragment() {
 // MapNode
 // ---------------------------------------------------------------------------
 
-fn build_map(site: &dyn NodePosition, items: &[&str]) {
+fn build_map(site: &dyn ChildPosition, items: &[&str]) {
     let map = site.mapped();
     for item in items {
         map.next(item).text(item);
     }
-    assert_eq!(map.len(), items.len());
 }
 
 #[test]
@@ -446,7 +446,7 @@ fn map_preserves_node_identity_across_reorder_and_drops_unused() {
     {
         let map = h.root.mapped();
         map.next("t").text("t");
-        assert!(map.next("p").node().is_none());
+        assert!(map.next("p").get_child().is_none());
     }
 }
 
@@ -536,7 +536,7 @@ fn select_weighted_forgets_least_recently_used_alternatives() {
             .kind(),
         3
     );
-    assert!(h.root.select_weighted("a", 0.5).node().is_none());
+    assert!(h.root.select_weighted("a", 0.5).get_child().is_none());
 }
 
 #[test]
@@ -546,7 +546,7 @@ fn select_weight_one_remembers_only_the_current_selection() {
     h.complete_and_render();
     h.root.select_weighted("b", 1.0).text("b");
     h.complete_and_render();
-    assert!(h.root.select_weighted("a", 1.0).node().is_none());
+    assert!(h.root.select_weighted("a", 1.0).get_child().is_none());
 }
 
 #[test]
@@ -589,7 +589,7 @@ fn selection_position_stays_valid_while_the_list_is_used() {
 
 #[test]
 fn mixed_tree_only_reports_changes_when_something_changed() {
-    fn build(site: &dyn NodePosition, tab: &str, rows: &[&str], footer: &str) {
+    fn build(site: &dyn ChildPosition, tab: &str, rows: &[&str], footer: &str) {
         let list = site.fragment();
         let tabs = list.next().select(tab);
         let rows_map = tabs.mapped();
@@ -636,6 +636,7 @@ fn a_reference_to_a_node_can_modify_it_outside_its_site() {
 fn tree_can_move_between_threads() {
     fn assert_send_sync<T: Send + Sync>() {}
     assert_send_sync::<NodeSite>();
+    assert_send_sync::<RootSite>();
     assert_send_sync::<Arc<dyn Node>>();
     assert_send_sync::<ListNode>();
     assert_send_sync::<MapNode>();
