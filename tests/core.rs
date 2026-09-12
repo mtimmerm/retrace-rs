@@ -1,0 +1,654 @@
+//! Behavioural tests for the `retrace::core` module, exercised through a miniature
+//! presenter: a build context that counts refresh requests and collects reported
+//! errors, a completion context, and a render target that collects text.
+
+use std::error::Error;
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
+use retrace::core::*;
+use retrace::flex::*;
+
+// ---------------------------------------------------------------------------
+// Test presenter
+// ---------------------------------------------------------------------------
+
+#[derive(Default)]
+struct TestCtx {
+    refreshes: Arc<AtomicUsize>,
+    errors: Mutex<Vec<String>>,
+}
+
+impl ErrorReporter for TestCtx {
+    fn report(&self, context_message: &str, error: &dyn Error) {
+        self.errors
+            .lock()
+            .unwrap()
+            .push(format!("{context_message}: {error}"));
+    }
+}
+
+impl FlexObject for TestCtx {}
+
+impl BuildContext for TestCtx {
+    fn refresh_proc(&self) -> RefreshProc {
+        let counter = self.refreshes.clone();
+        Arc::new(move || {
+            counter.fetch_add(1, Ordering::SeqCst);
+        })
+    }
+    fn error_reporter(&self) -> &dyn ErrorReporter {
+        self
+    }
+}
+
+struct Completion(Arc<dyn BuildContext>);
+
+impl FlexObject for Completion {}
+
+impl CompletionContext for Completion {
+    fn child_build_context(&self) -> Arc<dyn BuildContext> {
+        self.0.clone()
+    }
+}
+
+/// Collects rendered text, one entry per `add_text` call.
+#[derive(Default)]
+struct Output(Vec<String>);
+
+impl TextContentSink for Output {
+    fn add_text(&mut self, text: &str) {
+        self.0.push(text.to_owned());
+    }
+}
+
+impl FlexObject for Output {
+    fn provide_mut<'a>(&'a mut self, request: &mut InterfaceRequest<'a, '_>) {
+        request.provide_mut::<dyn TextContentSink>(self);
+    }
+}
+
+struct Harness {
+    ctx: Arc<TestCtx>,
+    cx: Completion,
+    root: NodeSite,
+}
+
+impl Harness {
+    fn new() -> Self {
+        let ctx = Arc::new(TestCtx::default());
+        let shared: Arc<dyn BuildContext> = ctx.clone();
+        Self {
+            ctx,
+            cx: Completion(shared.clone()),
+            root: NodeSite::new(shared),
+        }
+    }
+
+    /// Complete the root and return whether it needs rendering.
+    fn complete(&mut self) -> bool {
+        self.root.complete(&mut self.cx)
+    }
+
+    /// Render the root and return everything that was written.
+    fn render(&mut self) -> Vec<String> {
+        let mut out = Output::default();
+        self.root.render(&mut out);
+        out.0
+    }
+
+    /// Complete, assert a change was reported, and render.
+    fn complete_and_render(&mut self) -> Vec<String> {
+        assert!(self.complete(), "expected complete() to report a change");
+        self.render()
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Text nodes and sites
+// ---------------------------------------------------------------------------
+
+#[test]
+fn text_node_renders_and_tracks_changes() {
+    let mut h = Harness::new();
+    h.root.text("hello");
+    assert_eq!(h.complete_and_render(), ["hello"]);
+
+    // Unchanged text: nothing to render.
+    h.root.text("hello");
+    assert!(!h.complete());
+
+    // Changed text: re-render.
+    h.root.text("world");
+    assert_eq!(h.complete_and_render(), ["world"]);
+
+    // The node is reused, not replaced.
+    assert!(h.root.node().unwrap().is::<TextNode>());
+    assert_eq!(h.root.node_as::<TextNode>().unwrap().text(), "world");
+}
+
+#[test]
+fn empty_site_renders_nothing_but_is_initially_changed() {
+    let mut h = Harness::new();
+    assert!(h.complete());
+    assert!(h.render().is_empty());
+    assert!(!h.complete());
+}
+
+#[test]
+fn blank_archives_and_drops_the_node() {
+    let mut h = Harness::new();
+    h.root.text("x");
+    h.complete_and_render();
+    h.root.blank();
+    assert!(h.root.node().is_none());
+    assert!(h.complete());
+    assert!(h.render().is_empty());
+    // Blanking an empty site is not a change.
+    h.root.blank();
+    assert!(!h.complete());
+}
+
+#[test]
+fn archive_forces_rerender_on_next_complete() {
+    let mut h = Harness::new();
+    h.root.text("x");
+    h.complete_and_render();
+    assert!(!h.complete());
+    h.root.archive();
+    assert_eq!(h.complete_and_render(), ["x"]);
+}
+
+#[test]
+fn render_target_without_text_sink_ignores_text() {
+    let mut h = Harness::new();
+    h.root.text("invisible");
+    assert!(h.complete());
+    h.root.render(&mut ());
+    assert!(!h.complete());
+}
+
+#[test]
+fn replacing_node_kind_archives_old_node() {
+    let mut h = Harness::new();
+    h.root.text("t");
+    h.complete_and_render();
+    h.root.fragment().next().text("in list");
+    assert!(h.root.node().unwrap().is::<ListNode>());
+    assert_eq!(h.complete_and_render(), ["in list"]);
+    h.root.text("t");
+    assert!(h.root.node().unwrap().is::<TextNode>());
+    assert_eq!(h.complete_and_render(), ["t"]);
+}
+
+// ---------------------------------------------------------------------------
+// Custom nodes / components
+// ---------------------------------------------------------------------------
+
+type Log = Arc<Mutex<Vec<&'static str>>>;
+
+/// A node that records its lifecycle calls.
+#[derive(Default)]
+struct Probe {
+    log: Log,
+    kind: AtomicU32,
+}
+
+impl Probe {
+    fn with_kind(log: &Log, kind: u32) -> Self {
+        Self {
+            log: log.clone(),
+            kind: AtomicU32::new(kind),
+        }
+    }
+    fn kind(&self) -> u32 {
+        self.kind.load(Ordering::SeqCst)
+    }
+}
+
+impl Node for Probe {
+    fn complete(&self, _cx: &mut dyn CompletionContext) -> bool {
+        self.log.lock().unwrap().push("complete");
+        true
+    }
+    fn render(&self, _target: &mut dyn FlexObject) {
+        self.log.lock().unwrap().push("render");
+    }
+    fn archive(&self) {
+        self.log.lock().unwrap().push("archive");
+    }
+}
+
+#[test]
+fn reuse_or_set_reuses_compatible_nodes_and_replaces_others() {
+    let mut h = Harness::new();
+    let log: Log = Default::default();
+
+    let install = |site: &dyn NodePosition, kind: u32, log: &Log| {
+        site.reuse_or_set(
+            |old: &Probe| {
+                old.log.lock().unwrap().push("reset");
+                old.kind() == kind
+            },
+            |_ctx| {
+                log.lock().unwrap().push("make");
+                Probe::with_kind(log, kind)
+            },
+        );
+    };
+
+    install(&h.root, 1, &log);
+    h.complete_and_render();
+    assert_eq!(*log.lock().unwrap(), ["make", "complete", "render"]);
+    log.lock().unwrap().clear();
+
+    // Same kind: reused.
+    install(&h.root, 1, &log);
+    assert_eq!(*log.lock().unwrap(), ["reset"]);
+    log.lock().unwrap().clear();
+
+    // Different kind: a new node is made and the old one is archived when it is
+    // replaced (the same order as `new X(); site.setNode(x)` in TypeScript).
+    install(&h.root, 2, &log);
+    assert_eq!(*log.lock().unwrap(), ["reset", "make", "archive"]);
+}
+
+#[test]
+fn set_returns_shared_typed_node_and_downcasts_work() {
+    let h = Harness::new();
+    let probe = h.root.set(Probe::default());
+    probe.kind.store(7, Ordering::SeqCst);
+    // The site and the caller share the node.
+    assert_eq!(h.root.node_as::<Probe>().unwrap().kind(), 7);
+    let as_node: Arc<dyn Node> = probe.clone();
+    assert!(Arc::ptr_eq(&as_node, &h.root.node().unwrap()));
+    assert!(h.root.node_as::<TextNode>().is_none());
+    assert!(h.root.node().unwrap().downcast_ref::<Probe>().is_some());
+    assert!(!h.root.node().unwrap().is::<TextNode>());
+    // A node given as an `Arc` is used as is.
+    let shared = Arc::new(Probe::default());
+    let placed = h.root.set(shared.clone());
+    assert!(Arc::ptr_eq(&shared, &placed));
+}
+
+#[test]
+fn context_is_available_from_sites_and_reports_errors() {
+    let h = Harness::new();
+    let list = h.root.fragment();
+    let child = list.next();
+    // Child sites share their parent's context.
+    assert!(Arc::ptr_eq(child.context(), &h.cx.0));
+    child.context().refresh_proc()();
+    child
+        .context()
+        .report_error("building", &std::io::Error::other("boom"));
+    assert_eq!(h.ctx.refreshes.load(Ordering::SeqCst), 1);
+    assert_eq!(*h.ctx.errors.lock().unwrap(), ["building: boom"]);
+}
+
+// ---------------------------------------------------------------------------
+// ListNode
+// ---------------------------------------------------------------------------
+
+fn build_list(site: &dyn NodePosition, items: &[&str]) {
+    let list = site.fragment();
+    for item in items {
+        list.next().text(item);
+    }
+    assert_eq!(list.len(), items.len());
+}
+
+#[test]
+fn list_renders_children_in_order() {
+    let mut h = Harness::new();
+    build_list(&h.root, &["a", "b", "c"]);
+    assert_eq!(h.complete_and_render(), ["a", "b", "c"]);
+    build_list(&h.root, &["a", "b", "c"]);
+    assert!(!h.complete());
+}
+
+#[test]
+fn list_detects_growth_and_shrinkage() {
+    let mut h = Harness::new();
+    build_list(&h.root, &["a"]);
+    assert_eq!(h.complete_and_render(), ["a"]);
+    build_list(&h.root, &["a", "b"]);
+    assert_eq!(h.complete_and_render(), ["a", "b"]);
+    build_list(&h.root, &["a"]);
+    assert_eq!(h.complete_and_render(), ["a"]);
+    build_list(&h.root, &[]);
+    assert_eq!(h.complete_and_render(), Vec::<String>::new());
+    build_list(&h.root, &[]);
+    assert!(!h.complete());
+}
+
+#[test]
+fn list_change_in_one_child_rerenders_the_list() {
+    let mut h = Harness::new();
+    build_list(&h.root, &["a", "b"]);
+    h.complete_and_render();
+    build_list(&h.root, &["a", "B"]);
+    assert_eq!(h.complete_and_render(), ["a", "B"]);
+}
+
+#[test]
+fn list_children_are_matched_by_position() {
+    let mut h = Harness::new();
+    {
+        let list = h.root.fragment();
+        list.next().set(Probe::default());
+        list.next().text("t");
+    }
+    h.complete_and_render();
+    {
+        // Positions shift: the probe is now at index 1, where a text node lives, so
+        // it is replaced, and the text at index 0 replaces the probe.
+        let list = h.root.fragment();
+        list.next().text("t");
+        assert!(list.next().node_as::<Probe>().is_none());
+    }
+}
+
+#[test]
+fn nested_fragments() {
+    let mut h = Harness::new();
+    {
+        let outer = h.root.fragment();
+        // The child site guard is a temporary here; the inner list is returned as a
+        // node reference, so it stays usable after the guard is gone.
+        let inner = outer.next().fragment();
+        inner.next().text("1");
+        inner.next().text("2");
+        outer.next().text("3");
+    }
+    assert_eq!(h.complete_and_render(), ["1", "2", "3"]);
+}
+
+#[test]
+fn a_position_from_a_fragment_follows_the_fragment() {
+    // A position obtained from a container is the container itself, delegating to the
+    // most recently indicated child: using it after another `next` acts on the new
+    // child, and before any `next` it does nothing.
+    let mut h = Harness::new();
+    let list = h.root.fragment();
+    let inert: &dyn NodePosition = &*list;
+    inert.text("ignored: no child indicated yet");
+    assert!(inert.node().is_none());
+    let first = list.next();
+    first.text("1");
+    let second = list.next();
+    second.text("2");
+    first.text("2 again"); // acts on the second child
+    assert_eq!(list.len(), 2);
+    assert_eq!(h.complete_and_render(), ["1", "2 again"]);
+}
+
+// ---------------------------------------------------------------------------
+// MapNode
+// ---------------------------------------------------------------------------
+
+fn build_map(site: &dyn NodePosition, items: &[&str]) {
+    let map = site.mapped();
+    for item in items {
+        map.next(item).text(item);
+    }
+    assert_eq!(map.len(), items.len());
+}
+
+#[test]
+fn map_renders_in_use_order_and_detects_no_change() {
+    let mut h = Harness::new();
+    build_map(&h.root, &["a", "b", "c"]);
+    assert_eq!(h.complete_and_render(), ["a", "b", "c"]);
+    build_map(&h.root, &["a", "b", "c"]);
+    assert!(!h.complete());
+}
+
+#[test]
+fn map_detects_reorder_insert_and_removal() {
+    let mut h = Harness::new();
+    build_map(&h.root, &["a", "b", "c"]);
+    h.complete_and_render();
+    build_map(&h.root, &["c", "b", "a"]);
+    assert_eq!(h.complete_and_render(), ["c", "b", "a"]);
+    build_map(&h.root, &["c", "x", "b", "a"]);
+    assert_eq!(h.complete_and_render(), ["c", "x", "b", "a"]);
+    build_map(&h.root, &["c", "a"]);
+    assert_eq!(h.complete_and_render(), ["c", "a"]);
+}
+
+#[test]
+fn map_preserves_node_identity_across_reorder_and_drops_unused() {
+    let mut h = Harness::new();
+    let log: Log = Default::default();
+    {
+        let map = h.root.mapped();
+        map.next("p").set(Probe::with_kind(&log, 42));
+        map.next("t").text("t");
+    }
+    h.complete_and_render();
+    log.lock().unwrap().clear();
+    {
+        // Reordered: the probe keeps its state.
+        let map = h.root.mapped();
+        map.next("t").text("t");
+        assert_eq!(map.next("p").node_as::<Probe>().unwrap().kind(), 42);
+    }
+    h.complete_and_render();
+    log.lock().unwrap().clear();
+    {
+        // Unused: the probe is archived at completion and then forgotten.
+        let map = h.root.mapped();
+        map.next("t").text("t");
+    }
+    assert!(h.complete());
+    assert_eq!(*log.lock().unwrap(), ["archive"]);
+    {
+        let map = h.root.mapped();
+        map.next("t").text("t");
+        assert!(map.next("p").node().is_none());
+    }
+}
+
+// ---------------------------------------------------------------------------
+// SelectNode
+// ---------------------------------------------------------------------------
+
+#[test]
+fn select_keeps_a_site_per_value() {
+    let mut h = Harness::new();
+    let log: Log = Default::default();
+    h.root.select("a").set(Probe::with_kind(&log, 1));
+    h.complete_and_render();
+    h.root.select("b").set(Probe::with_kind(&log, 2));
+    h.complete_and_render();
+    // Switching back finds the original node, with its state.
+    assert_eq!(h.root.select("a").node_as::<Probe>().unwrap().kind(), 1);
+    assert!(h.complete());
+    // And forward again.
+    assert_eq!(h.root.select("b").node_as::<Probe>().unwrap().kind(), 2);
+    assert!(h.complete());
+}
+
+#[test]
+fn select_reports_change_only_when_selection_or_content_changes() {
+    let mut h = Harness::new();
+    h.root.select("a").text("A");
+    assert_eq!(h.complete_and_render(), ["A"]);
+    h.root.select("a").text("A");
+    assert!(!h.complete());
+    h.root.select("b").text("B");
+    assert_eq!(h.complete_and_render(), ["B"]);
+    h.root.select("a").text("A");
+    assert_eq!(h.complete_and_render(), ["A"]);
+    // Reselecting a value whose content changes.
+    h.root.select("a").text("A2");
+    assert_eq!(h.complete_and_render(), ["A2"]);
+}
+
+#[test]
+fn select_archives_the_previous_selection() {
+    let mut h = Harness::new();
+    let log: Log = Default::default();
+    h.root.select("a").set(Probe::with_kind(&log, 0));
+    h.complete_and_render();
+    log.lock().unwrap().clear();
+    h.root.select("b").text("b");
+    assert_eq!(*log.lock().unwrap(), ["archive"]);
+    h.complete_and_render();
+    // Archiving the select node archives only the selected child.
+    log.lock().unwrap().clear();
+    h.root.archive();
+    assert!(log.lock().unwrap().is_empty());
+}
+
+#[test]
+fn select_weighted_forgets_least_recently_used_alternatives() {
+    let mut h = Harness::new();
+    let log: Log = Default::default();
+    // Each alternative weighs 0.5, so at most two are remembered.
+    h.root
+        .select_weighted("a", 0.5)
+        .set(Probe::with_kind(&log, 1));
+    h.complete_and_render();
+    h.root
+        .select_weighted("b", 0.5)
+        .set(Probe::with_kind(&log, 2));
+    h.complete_and_render();
+    h.root
+        .select_weighted("c", 0.5)
+        .set(Probe::with_kind(&log, 3));
+    h.complete_and_render();
+    // "b" and "c" are remembered; "a" was forgotten.
+    assert_eq!(
+        h.root
+            .select_weighted("b", 0.5)
+            .node_as::<Probe>()
+            .unwrap()
+            .kind(),
+        2
+    );
+    assert_eq!(
+        h.root
+            .select_weighted("c", 0.5)
+            .node_as::<Probe>()
+            .unwrap()
+            .kind(),
+        3
+    );
+    assert!(h.root.select_weighted("a", 0.5).node().is_none());
+}
+
+#[test]
+fn select_weight_one_remembers_only_the_current_selection() {
+    let mut h = Harness::new();
+    h.root.select_weighted("a", 1.0).set(Probe::default());
+    h.complete_and_render();
+    h.root.select_weighted("b", 1.0).text("b");
+    h.complete_and_render();
+    assert!(h.root.select_weighted("a", 1.0).node().is_none());
+}
+
+#[test]
+fn select_with_zero_weight_remembers_everything() {
+    let mut h = Harness::new();
+    let log: Log = Default::default();
+    for i in 0..20 {
+        h.root.select(&i.to_string()).set(Probe::with_kind(&log, i));
+        h.complete_and_render();
+    }
+    for i in 0..20 {
+        assert_eq!(
+            h.root
+                .select(&i.to_string())
+                .node_as::<Probe>()
+                .unwrap()
+                .kind(),
+            i
+        );
+    }
+}
+
+#[test]
+fn selection_position_stays_valid_while_the_list_is_used() {
+    // `select` returns the selection node as a position, so the selection can be kept
+    // while the list that holds the selection node is used further.
+    let mut h = Harness::new();
+    {
+        let list = h.root.fragment();
+        let tab = list.next().select("one");
+        list.next().text("after");
+        tab.text("tab one");
+    }
+    assert_eq!(h.complete_and_render(), ["tab one", "after"]);
+}
+
+// ---------------------------------------------------------------------------
+// Putting it together
+// ---------------------------------------------------------------------------
+
+#[test]
+fn mixed_tree_only_reports_changes_when_something_changed() {
+    fn build(site: &dyn NodePosition, tab: &str, rows: &[&str], footer: &str) {
+        let list = site.fragment();
+        let tabs = list.next().select(tab);
+        let rows_map = tabs.mapped();
+        for row in rows {
+            rows_map.next(row).text(row);
+        }
+        list.next().text(footer);
+    }
+
+    let mut h = Harness::new();
+    build(&h.root, "one", &["r1", "r2"], "end");
+    assert_eq!(h.complete_and_render(), ["r1", "r2", "end"]);
+    build(&h.root, "one", &["r1", "r2"], "end");
+    assert!(!h.complete());
+    build(&h.root, "two", &["x"], "end");
+    assert_eq!(h.complete_and_render(), ["x", "end"]);
+    build(&h.root, "one", &["r1", "r2"], "end");
+    assert_eq!(h.complete_and_render(), ["r1", "r2", "end"]);
+    build(&h.root, "one", &["r1", "r2"], "fin");
+    assert_eq!(h.complete_and_render(), ["r1", "r2", "fin"]);
+}
+
+#[test]
+fn a_reference_to_a_node_can_modify_it_outside_its_site() {
+    // The site owns the node; the `Arc` the caller keeps is a reference for accessing
+    // and modifying the node's state.
+    let mut h = Harness::new();
+    let node = h.root.fragment().next().set(TextNode::new("first"));
+    assert_eq!(h.complete_and_render(), ["first"]);
+    node.reset("changed");
+    h.root.fragment().next();
+    assert_eq!(h.complete_and_render(), ["changed"]);
+    // Removing the node from the UI does not invalidate the reference.
+    h.root.blank();
+    h.complete_and_render();
+    assert_eq!(node.text(), "changed");
+}
+
+// ---------------------------------------------------------------------------
+// Thread safety
+// ---------------------------------------------------------------------------
+
+#[test]
+fn tree_can_move_between_threads() {
+    fn assert_send_sync<T: Send + Sync>() {}
+    assert_send_sync::<NodeSite>();
+    assert_send_sync::<Arc<dyn Node>>();
+    assert_send_sync::<ListNode>();
+    assert_send_sync::<MapNode>();
+    assert_send_sync::<TextNode>();
+
+    let mut h = Harness::new();
+    h.root.fragment().next().text("built on thread 1");
+    let mut h = std::thread::spawn(move || {
+        assert_eq!(h.complete_and_render(), ["built on thread 1"]);
+        h.root.fragment().next().text("built on thread 2");
+        h
+    })
+    .join()
+    .unwrap();
+    assert_eq!(h.complete_and_render(), ["built on thread 2"]);
+}

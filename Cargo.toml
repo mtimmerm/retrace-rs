@@ -1,0 +1,20 @@
+[package]
+name = "retrace"
+version = "0.1.0"
+edition = "2024"
+# Trait upcasting (`&dyn Node` -> `&dyn Any`) and `if let` chains are used.
+rust-version = "1.88"
+description = "Retrace: an \"immediate input\" UI framework core, combining immediate-mode and retained-mode UI"
+keywords = ["ui", "gui", "immediate-mode", "retained-mode", "framework"]
+categories = ["gui"]
+
+[dependencies]
+# Small, non-poisoning mutexes for the interior mutability of nodes and sites.
+parking_lot = "0.12"
+
+[lints.rust]
+missing_docs = "warn"
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"
