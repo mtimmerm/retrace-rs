@@ -19,33 +19,42 @@
 //! As part of its implementation, a component will have:
 //! - A [`Node`] implementation that represents instances of the component in
 //!   [`ChildPosition`]s.
-//! - A control interface that is returned when the component is used in a UI.
-//!   Components that really offer no control interface should return nothing.  This
-//!   interface is used by the build procedure that uses the component, to set properties
-//!   and children.  It is usually the node itself, returned as an `Arc`.
+//! - A control interface that is returned when the component is used in a UI. The
+//!   control interface is returned by the component's `at` method, and is usually a
+//!   an `Arc<dyn ...>` reference to the node itself.
+//!   Components that really offer no control interface should return nothing.
+//!   The control interface is used by the build procedure that uses the component,
+//!   to set properties and children.
 //! - Often, some per-instance state.  This should also be stored in the node.
 //! - A component struct that implements the component itself.  This is like a factory
 //!   that populates [`ChildPosition`]s with instances of the component node.
 //!
 //! This module provides some common traits and types to facilitate component
-//! development.  Components are defined with build procedures in the same way that
-//! root-level Retrace UIs are.  These procedures are the [`ComponentBody::build`]
-//! method of a body type, and run during the [`Node::complete`] method of the
-//! component's node, [`ComponentNode`].
+//! development.  To implement a component using these facilities, define the component's
+//! instance struct and implement [`ComponentInstance`] for it.  The struct must have a
+//! [`ComponentDelegate`] that the `delegate` method returns.  A blanket implementation
+//! of [`Node`] for all `ComponentInstance`s delegates to the delegate, and the delegate
+//! will call the [`ComponentInstance`] methods as necessary.
+//!
+//! If the component's at method returns a control interface, it should be an `Arc` that
+//! contains either the instance struct itself or a trait object that the instance struct
+//! implements.
 
 use std::error::Error;
+use std::ops::Deref;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use parking_lot::{Mutex, MutexGuard};
 
-use crate::core::{BuildContext, ChildPosition, CompletionContext, Node, RootSite};
+use crate::core::{BuildContext, ChildPosition, CompletionContext, Node, NodeSite, RootSite};
 use crate::flex::FlexObject;
 
 /// The result of a component build procedure.
 ///
 /// A build procedure that fails is reported to the build context's error reporter by
-/// [`ComponentNode`], and the component's subtree is left as the build left it.
+/// [`ComponentDelegate::complete`], and the component's subtree is left as the build
+/// left it.
 pub type BuildResult = Result<(), Box<dyn Error + Send + Sync>>;
 
 //=============================================================================
@@ -72,53 +81,97 @@ impl<F: Fn(&dyn ChildPosition)> EncapsulatedComponent for F {
 // ComponentChildSite
 //=============================================================================
 
-/// This type allows a component to provide sites for child components that can be
-/// populated by its caller.  It holds a site that can be used by the calling
-/// build procedure, and is an [`EncapsulatedComponent`] that the component can use in
-/// its own build procedure to incorporate the child node into a target site.  Note that
-/// the child node can only be used in *one* target site per build.  Undefined (but
-/// memory-safe) behaviour results if it is used in more.
+/// This struct implements [`ChildPosition`] for a child of a Component.  Component
+/// positions exposed by a component's control interface will typically be one of these.
 ///
-/// The target site is the node's owner: it is where the node is active, completed, and
-/// rendered.  The child site keeps a reference to the node on the caller's behalf, so
-/// that the caller's build procedure can find, reset, and refill it on the next
-/// iteration.
+/// It also implements [`EncapsulatedComponent`] so that a component can use it to place its
+/// caller's content in its own build procedure.
 ///
-/// **Important:** the component that owns a `ComponentChildSite` must call
-/// [`archive`](Self::archive) on it when the corresponding component node is archived.
-/// [`ComponentBody::archive`] is the natural place.
+/// IMPORTANT: A component MUST archive its child sites when it is archived.
 pub struct ComponentChildSite {
-    site: RootSite,
+    site: Mutex<NodeSite>,
 }
 
 impl ComponentChildSite {
-    /// Create an empty child site with the given build context (normally the context of
-    /// the site the owning component node was placed in).
+    /// Create an empty site with the given build context.
     pub fn new(ctx: Arc<dyn BuildContext>) -> Self {
         Self {
-            site: RootSite::new(ctx),
+            site: Mutex::new(NodeSite::new(ctx)),
         }
     }
 
-    /// The position for the caller's build procedure to fill.
-    pub fn site(&self) -> &dyn ChildPosition {
-        &self.site
+    /// Lock and borrow the site itself, for hosts that need more than the lifecycle
+    /// methods (for example to render it into a presenter-specific target).
+    pub fn lock(&self) -> MutexGuard<'_, NodeSite> {
+        self.site.lock()
     }
 
-    /// Archive the node in the child site.  Must be called when the owning component
-    /// node is archived.
+    /// Complete the node at this site.  See [`NodeSite::complete`].
+    pub fn complete(&self, cx: &mut dyn CompletionContext) -> bool {
+        self.site.lock().complete(cx)
+    }
+
+    /// Render the node at this site.  See [`NodeSite::render`].
+    pub fn render(&self, target: &mut dyn FlexObject) {
+        self.site.lock().render(target);
+    }
+
+    /// Archive the node at this site.  See [`NodeSite::archive`].
     pub fn archive(&self) {
-        self.site.archive();
+        self.site.lock().archive();
     }
 }
 
+impl ChildPosition for ComponentChildSite {
+    fn context(&self) -> &Arc<dyn BuildContext> {
+        // SAFETY: the context of a `NodeSite` is set at construction and never written
+        // again, and `NodeSite` offers no way to obtain a `&mut` to that field, so reading
+        // it through the mutex's data pointer without taking the lock cannot race with a
+        // holder of the lock.  The site is owned by `self`, so the reference is valid for
+        // as long as `self` is borrowed.
+        unsafe { (*self.site.data_ptr()).context() }
+    }
+
+    fn get_child(&self) -> Option<Arc<dyn Node>> {
+        self.site.lock().get_child()
+    }
+
+    fn set_child(&self, child: Option<Arc<dyn Node>>) {
+        self.site.lock().set_child(child);
+    }
+}
+
+/// A `ComponentChildSite` can be used directly as a child position, with all the building methods of
+/// `dyn ChildPosition`.
+impl Deref for ComponentChildSite {
+    type Target = dyn ChildPosition + 'static;
+
+    fn deref(&self) -> &(dyn ChildPosition + 'static) {
+        self
+    }
+}
+
+/// A [`ComponentChildSite`] owned by a component instance is how the component lets its caller
+/// supply child content.  The component exposes the site to the caller's build procedure
+/// (as a `&dyn ChildPosition`, which the site dereferences to), and uses it as an
+/// `EncapsulatedComponent` in its own build procedure to place the caller's node at a
+/// target position.  Note that the node can only be used in *one* target position per
+/// build.  Undefined (but memory-safe) behaviour results if it is used in more.
+///
+/// The target site is the node's owner: it is where the node is active, completed, and
+/// rendered.  The `ComponentChildSite` keeps a reference to the node on the caller's
+/// behalf, so that the caller's build procedure can find, reset, and refill it on the
+/// next iteration.
+///
+/// **Important:** the component must [archive](ComponentChildSite::archive) such a site
+/// when its own node is archived.  [`ComponentInstance::archive`] is the natural place.
 impl EncapsulatedComponent for ComponentChildSite {
-    /// Place the child site's node at `target`.
+    /// Place this site's node at `target`.
     ///
-    /// If the child site is empty, `target` is blanked.  If `target` already holds the
-    /// same node, it is left alone; otherwise the node at `target` is replaced.
+    /// If this site is empty, `target` is blanked.  If `target` already holds the same
+    /// node, it is left alone; otherwise the node at `target` is replaced.
     fn at(&self, target: &dyn ChildPosition) {
-        match self.site.get_child() {
+        match self.get_child() {
             None => target.blank(),
             Some(node) => {
                 let already_there = target
@@ -133,132 +186,173 @@ impl EncapsulatedComponent for ComponentChildSite {
 }
 
 //=============================================================================
-// ComponentNode
+// ComponentInstance / ComponentDelegate
 //=============================================================================
 
-/// The body of a component node: its per-instance state together with its build
-/// procedure.  A body is wrapped in a [`ComponentNode`] to become a [`Node`].
+/// An instance of a component: the struct that holds the component's per-instance state
+/// and defines its build procedure.
 ///
-/// The body is kept behind a mutex in the node, so its methods take `&mut self` and
-/// callers reach it through [`ComponentNode::body`].
-pub trait ComponentBody: Send + 'static {
-    /// The build procedure.  Fill `target` with the component's UI, reusing what is
-    /// already there wherever possible.
-    ///
-    /// This is called from every [`Node::complete`] of the component node.
-    fn build(&mut self, target: &dyn ChildPosition) -> BuildResult;
-
-    /// Called when the component node is archived.  Bodies that own
-    /// [`ComponentChildSite`]s must archive them here.
-    fn archive(&mut self) {}
-}
-
-/// The standard [`Node`] implementation for components.
+/// The instance struct owns a [`ComponentDelegate`] and returns it from
+/// [`delegate`](Self::delegate).  In exchange, every `ComponentInstance` is a [`Node`]
+/// (through a blanket implementation) whose `complete`, `render`, and `archive` call the
+/// corresponding methods of the delegate, which in turn runs [`build`](Self::build).
+/// Because the instance struct is the node, a component's `at` method can return it as
+/// an `Arc` of any user-defined control trait the struct implements.
 ///
-/// A component node owns a [`ComponentBody`] and an internal [`RootSite`] into which the
-/// body's build procedure builds on every completion.  The internal site's build
-/// context is the one supplied by [`CompletionContext::child_build_context`], whose
-/// refresh procedure re-completes exactly this component's slot of the UI.
-///
-/// The typical component `at` method looks like this:
+/// Like every node, an instance is used through `&self`; state that changes between
+/// builds needs interior mutability (atomics or mutexes).
 ///
 /// ```
 /// # use std::sync::Arc;
+/// # use parking_lot::Mutex;
 /// # use retrace::core::*;
 /// # use retrace::components::*;
-/// struct Greeting { name: String }
-/// impl ComponentBody for Greeting {
-///     fn build(&mut self, target: &dyn ChildPosition) -> BuildResult {
-///         target.text(&format!("Hello, {}!", self.name));
+/// struct Greeting {
+///     delegate: ComponentDelegate,
+///     name: Mutex<String>,
+/// }
+/// impl ComponentInstance for Greeting {
+///     fn delegate(&self) -> &ComponentDelegate {
+///         &self.delegate
+///     }
+///     fn build(&self, target: &dyn ChildPosition) -> BuildResult {
+///         target.text(&format!("Hello, {}!", self.name.lock()));
 ///         Ok(())
 ///     }
 /// }
 ///
+/// /// The component: a node factory with no per-node state.
 /// struct GreetingComponent;
 /// impl GreetingComponent {
-///     fn at(&self, position: &dyn ChildPosition, name: &str) -> Arc<ComponentNode<Greeting>> {
+///     fn at(&self, position: &dyn ChildPosition, name: &str) -> Arc<Greeting> {
 ///         position.reuse_or_set(
-///             |old: &ComponentNode<Greeting>| {
-///                 old.reset();
-///                 let mut body = old.body();
-///                 body.name.clear();
-///                 body.name.push_str(name);
+///             |old: &Greeting| {
+///                 old.delegate().reset();
+///                 *old.name.lock() = name.to_owned();
 ///                 true
 ///             },
-///             |ctx| ComponentNode::new(ctx.clone(), Greeting { name: name.to_owned() }),
+///             |ctx| Greeting {
+///                 delegate: ComponentDelegate::new(ctx.clone()),
+///                 name: Mutex::new(name.to_owned()),
+///             },
 ///         )
 ///     }
 /// }
 /// ```
-pub struct ComponentNode<B> {
-    /// The context of the position this node was placed in.
-    caller_ctx: Arc<dyn BuildContext>,
-    /// The site the body builds into.  Created on the first `complete`.
-    internal: OnceLock<RootSite>,
-    /// Is the node in the BUILDING state (new or reset since the last `complete`)?
-    building: AtomicBool,
-    body: Mutex<B>,
+pub trait ComponentInstance: Send + Sync + 'static {
+    /// The delegate that supplies this instance's node machinery.
+    fn delegate(&self) -> &ComponentDelegate;
+
+    /// The build procedure.  Fill `target` with the component's UI, reusing what is
+    /// already there wherever possible.
+    ///
+    /// This is called from every [`Node::complete`] of the instance.
+    fn build(&self, target: &dyn ChildPosition) -> BuildResult;
+
+    /// Called when the instance is archived, after its internal site.  Instances that
+    /// own [`ComponentChildSite`]s lent to their caller must archive them here.
+    fn archive(&self) {}
 }
 
-impl<B> ComponentNode<B> {
-    /// Create a component node in the BUILDING state.
+/// Every component instance is a node.  The lifecycle methods delegate to the
+/// instance's [`ComponentDelegate`], passing the instance along so that the delegate can
+/// run its build procedure and hooks.
+impl<T: ComponentInstance> Node for T {
+    fn complete(&self, cx: &mut dyn CompletionContext) -> bool {
+        self.delegate().complete(self, cx)
+    }
+
+    fn render(&self, target: &mut dyn FlexObject) {
+        self.delegate().render(self, target)
+    }
+
+    fn archive(&self) {
+        self.delegate().archive(self)
+    }
+}
+
+/// The node machinery of a component instance: the internal site the instance builds
+/// into, and the BUILDING state flag.
+///
+/// A delegate is owned by a [`ComponentInstance`], which returns it from
+/// [`ComponentInstance::delegate`].  Its [`complete`](Self::complete),
+/// [`render`](Self::render), and [`archive`](Self::archive) are the instance's [`Node`]
+/// methods, with the instance passed in so that `complete` can run the instance's build
+/// procedure.  The internal site's build context is the one supplied by
+/// [`CompletionContext::child_build_context`], whose refresh procedure re-completes
+/// exactly this component's slot of the UI.
+pub struct ComponentDelegate {
+    /// The context of the position the instance was placed in.
+    caller_ctx: Arc<dyn BuildContext>,
+    /// The site the instance builds into.  Created on the first `complete`.
+    internal: OnceLock<RootSite>,
+    /// Is the instance in the BUILDING state (new or reset since the last `complete`)?
+    building: AtomicBool,
+}
+
+impl ComponentDelegate {
+    /// Create a delegate for a new instance in the BUILDING state.
     ///
-    /// `ctx` is the context of the position the node is being placed in.
-    pub fn new(ctx: Arc<dyn BuildContext>, body: B) -> Self {
+    /// `ctx` is the context of the position the instance is being placed in.
+    pub fn new(ctx: Arc<dyn BuildContext>) -> Self {
         Self {
             caller_ctx: ctx,
             internal: OnceLock::new(),
             building: AtomicBool::new(true),
-            body: Mutex::new(body),
         }
     }
 
-    /// Reuse this node in a new iteration of the UI.
+    /// Reuse the instance in a new iteration of the UI.  A component's `at` method calls
+    /// this when it reuses an existing instance.
     pub fn reset(&self) {
         self.building.store(true, Ordering::Release);
     }
 
-    /// Is the node in the BUILDING state, i.e. new or reset since it was last
-    /// completed?
+    /// Is the instance in the BUILDING state, i.e. new or reset since it was last
+    /// completed?  If this is `true` in [`ComponentInstance::build`], it means that there might
+    /// have been changes to properties or children of the component instance since the previous build.
     pub fn is_building(&self) -> bool {
         self.building.load(Ordering::Acquire)
     }
 
-    /// The context of the position this node was placed in.
+    /// The context of the position the instance was placed in.
     pub fn context(&self) -> &Arc<dyn BuildContext> {
         &self.caller_ctx
     }
 
-    /// Lock and borrow the component's body, for example to set properties from the
-    /// caller's build procedure.  Do not hold the guard across calls into the node.
-    pub fn body(&self) -> MutexGuard<'_, B> {
-        self.body.lock()
-    }
-}
-
-impl<B: ComponentBody> Node for ComponentNode<B> {
-    fn complete(&self, cx: &mut dyn CompletionContext) -> bool {
-        self.building.store(false, Ordering::Release);
+    /// [`Node::complete`] for `instance`: run its build procedure into the internal
+    /// site, reporting a failed build to the site's context, then complete the site.
+    pub fn complete(
+        &self,
+        instance: &dyn ComponentInstance,
+        cx: &mut dyn CompletionContext,
+    ) -> bool {
         let site = self
             .internal
             .get_or_init(|| RootSite::new(cx.child_build_context()));
-        if let Err(error) = self.body.lock().build(site) {
+        let build_result = instance.build(site);
+        self.building.store(false, Ordering::Release);
+        if let Err(error) = build_result {
             site.context()
                 .report_error("Error building component", &*error);
         }
         site.complete(cx)
     }
 
-    fn render(&self, target: &mut dyn FlexObject) {
+    /// [`Node::render`] for `instance`: render the internal site.  The instance is not
+    /// consulted, but is taken for uniformity with the other lifecycle methods.
+    pub fn render(&self, _instance: &dyn ComponentInstance, target: &mut dyn FlexObject) {
         if let Some(site) = self.internal.get() {
             site.render(target);
         }
     }
 
-    fn archive(&self) {
+    /// [`Node::archive`] for `instance`: archive the internal site, then call the
+    /// instance's [`archive`](ComponentInstance::archive) hook.
+    pub fn archive(&self, instance: &dyn ComponentInstance) {
         if let Some(site) = self.internal.get() {
             site.archive();
         }
-        self.body.lock().archive();
+        instance.archive();
     }
 }

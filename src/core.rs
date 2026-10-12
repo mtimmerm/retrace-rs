@@ -728,15 +728,14 @@ impl NodeSite {
 // RootSite
 //=============================================================================
 
-/// A [`NodeSite`] that stands on its own rather than inside a container node: the root
-/// of a UI, or a site that a component lends to its caller.
+/// A [`NodeSite`] that stands on its own rather than inside a container node: the site of
+/// a UI root.
 ///
 /// It is the [`ChildPosition`] for that site, so it can be handed to a build procedure,
 /// and it carries the site's lifecycle methods so that its host can drive the subtree.
 /// The site lives behind a mutex, which is held while the lifecycle methods recurse into
 /// the subtree, like any container's lock.
 pub struct RootSite {
-    ctx: Arc<dyn BuildContext>,
     site: Mutex<NodeSite>,
 }
 
@@ -744,8 +743,7 @@ impl RootSite {
     /// Create an empty root site with the given build context.
     pub fn new(ctx: Arc<dyn BuildContext>) -> Self {
         Self {
-            site: Mutex::new(NodeSite::new(ctx.clone())),
-            ctx,
+            site: Mutex::new(NodeSite::new(ctx)),
         }
     }
 
@@ -773,7 +771,12 @@ impl RootSite {
 
 impl ChildPosition for RootSite {
     fn context(&self) -> &Arc<dyn BuildContext> {
-        &self.ctx
+        // SAFETY: the context of a `NodeSite` is set at construction and never written
+        // again, and `NodeSite` offers no way to obtain a `&mut` to that field, so reading
+        // it through the mutex's data pointer without taking the lock cannot race with a
+        // holder of the lock.  The site is owned by `self`, so the reference is valid for
+        // as long as `self` is borrowed.
+        unsafe { (*self.site.data_ptr()).context() }
     }
 
     fn get_child(&self) -> Option<Arc<dyn Node>> {

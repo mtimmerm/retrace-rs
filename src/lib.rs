@@ -29,9 +29,10 @@
 //!   standard text, list, map, and select nodes.
 //! - [`flex`] holds the small run-time interface discovery protocol through which nodes
 //!   obtain presenter-specific services from their contexts.
-//! - [`components`] provides the standard way to define components: a
-//!   [`ComponentBody`](components::ComponentBody) with a build procedure, wrapped in a
-//!   [`ComponentNode`](components::ComponentNode).
+//! - [`components`] provides the standard way to define components: an instance struct
+//!   implementing [`ComponentInstance`](components::ComponentInstance) with a build
+//!   procedure, which owns a [`ComponentDelegate`](components::ComponentDelegate) that
+//!   supplies the node machinery.
 //! - [`protocol`] defines the element-based UI protocol, a native-language contract
 //!   between an application and a *presenter* that owns windows and element trees.
 //! - [`element`] links the protocol to the core: [`ElementNode`](element::ElementNode)
