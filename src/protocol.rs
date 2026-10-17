@@ -190,7 +190,7 @@ pub trait ElementUiHost {
     /// driving `main_panel_handler` with the panel lifecycle and input.  Whether this
     /// call blocks until the application is done, or returns immediately and processes
     /// the UI elsewhere, depends on the host.
-    fn run(&self, main_panel_handler: Box<dyn ElementPanelHandler>);
+    fn run(&self, main_panel_handler: Arc<dyn ElementPanelHandler>);
 }
 
 /// A panel handler defines the user interface in a panel (like the content area of a
@@ -233,7 +233,7 @@ pub trait ElementPanelHandler: Send {
         let _ = (target_id, update_sink, name);
     }
 
-    /// Called when a value related to the element is changed via the UI (*not* when it
+    /// Called when a value related to an element is changed via the UI (*not* when it
     /// is changed by the application).
     ///
     /// * `update_sink` should be used to make changes to the UI in response to the
@@ -285,8 +285,9 @@ pub trait ElementPanelConnection: Send + Sync {
     /// to close the main window will have no effect.
     fn close(&self);
 
-    /// Ping the identified element.  An event with name [`INPUT_PONG`] will be sent to
-    /// the targeted element as soon as possible after this call.
+    /// Ping the identified element.  An event with name [`INPUT_PONG`] will be sent back
+    /// from the targeted element as soon as possible after this call.  This is used to
+    /// asynchronously trigger updates to the UI.
     ///
     /// If multiple pings are sent to the same element before a pong is dispatched, then a
     /// single pong will be sent to respond to all of them at once.
