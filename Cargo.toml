@@ -9,6 +9,7 @@ keywords = ["ui", "gui", "immediate-mode", "retained-mode", "framework"]
 categories = ["gui"]
 
 [dependencies]
+delegate-trait = "0.1.0"
 # Small, non-poisoning mutexes for the interior mutability of nodes and sites.
 parking_lot = "0.12"
 

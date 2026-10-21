@@ -5,6 +5,7 @@ use std::error::Error;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
+use delegate_trait::delegate_trait;
 use retrace::components::*;
 use retrace::core::*;
 use retrace::element::*;
@@ -144,7 +145,7 @@ impl Harness {
 }
 
 /// Installs a component instance at a site, reusing an existing one of the same type.
-fn component<I: ComponentInstance>(
+fn component<I: ComponentInstance + Node>(
     site: &dyn ChildPosition,
     make: impl FnOnce(ComponentDelegate) -> I,
 ) -> Arc<I> {
@@ -254,11 +255,11 @@ struct Counters {
 
 /// A component with one toggle and a status line that reflects the toggle's value and
 /// whether the value event was received since the previous iteration.
+#[delegate_trait(ComponentInstance)]
 struct Inner {
     delegate: ComponentDelegate,
     counters: Arc<Counters>,
 }
-
 impl ComponentInstance for Inner {
     fn delegate(&self) -> &ComponentDelegate {
         &self.delegate
@@ -276,12 +277,12 @@ impl ComponentInstance for Inner {
     }
 }
 
-/// A component with a container element whose main slot holds an `Inner`.
+/// A component with a container element whose main slot holds an `Inner`.#[delegate_trait(ComponentInstance)]
+#[delegate_trait(ComponentInstance)]
 struct Outer {
     delegate: ComponentDelegate,
     counters: Arc<Counters>,
 }
-
 impl ComponentInstance for Outer {
     fn delegate(&self) -> &ComponentDelegate {
         &self.delegate
@@ -370,6 +371,7 @@ fn input_is_pushed_to_the_node_and_refreshes_only_the_enclosing_slot() {
 
 #[test]
 fn has_event_sees_events_from_the_previous_iteration() {
+    #[delegate_trait(ComponentInstance)]
     struct Clicker {
         delegate: ComponentDelegate,
         seen: Arc<Mutex<Vec<bool>>>,
@@ -417,6 +419,7 @@ fn has_event_sees_events_from_the_previous_iteration() {
 
 #[test]
 fn refresh_proc_from_another_thread_pings_once_and_rebuilds_on_pong() {
+    #[delegate_trait(ComponentInstance)]
     struct Capture {
         delegate: ComponentDelegate,
         refresh: Arc<Mutex<Option<RefreshProc>>>,
@@ -466,6 +469,7 @@ fn refresh_proc_from_another_thread_pings_once_and_rebuilds_on_pong() {
 
 #[test]
 fn root_refresh_recompletes_the_tree_without_rerunning_the_root_component() {
+    #[delegate_trait(ComponentInstance)]
     struct Counter(ComponentDelegate, Arc<AtomicUsize>);
     impl ComponentInstance for Counter {
         fn delegate(&self) -> &ComponentDelegate {
@@ -501,6 +505,7 @@ fn root_refresh_recompletes_the_tree_without_rerunning_the_root_component() {
 #[test]
 fn archived_elements_free_their_ids_and_new_ones_reuse_them() {
     /// Shows one of two elements depending on a flag; the other is archived.
+    #[delegate_trait(ComponentInstance)]
     struct Switcher(ComponentDelegate, Arc<Mutex<bool>>);
     impl ComponentInstance for Switcher {
         fn delegate(&self) -> &ComponentDelegate {
@@ -543,6 +548,7 @@ fn archived_elements_free_their_ids_and_new_ones_reuse_them() {
 fn dropped_element_nodes_release_their_ids() {
     /// Alternates between two elements with weight 1.0, so the deselected alternative
     /// is forgotten (dropped) rather than kept.
+    #[delegate_trait(ComponentInstance)]
     struct Switcher(ComponentDelegate, Arc<Mutex<bool>>);
     impl ComponentInstance for Switcher {
         fn delegate(&self) -> &ComponentDelegate {
@@ -584,11 +590,13 @@ fn dropped_element_nodes_release_their_ids() {
 #[test]
 fn child_site_shares_a_node_between_caller_and_component() {
     /// A card component whose caller fills its body.
+    #[delegate_trait(ComponentInstance)]
     struct Card {
         delegate: ComponentDelegate,
         title: Mutex<String>,
         child: ComponentChildSite,
     }
+
     impl ComponentInstance for Card {
         fn delegate(&self) -> &ComponentDelegate {
             &self.delegate
@@ -622,6 +630,7 @@ fn child_site_shares_a_node_between_caller_and_component() {
         }
     }
     /// The page that uses the card and fills its body from shared state.
+    #[delegate_trait(ComponentInstance)]
     struct Page(ComponentDelegate, Arc<Mutex<String>>);
     impl ComponentInstance for Page {
         fn delegate(&self) -> &ComponentDelegate {
@@ -657,6 +666,7 @@ fn child_site_shares_a_node_between_caller_and_component() {
 
 #[test]
 fn build_errors_are_reported_not_propagated() {
+    #[delegate_trait(ComponentInstance)]
     struct Failing(ComponentDelegate);
     impl ComponentInstance for Failing {
         fn delegate(&self) -> &ComponentDelegate {

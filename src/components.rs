@@ -47,8 +47,11 @@ use std::sync::{Arc, OnceLock};
 
 use parking_lot::{Mutex, MutexGuard};
 
-use crate::core::{BuildContext, ChildPosition, CompletionContext, Node, NodeSite, RootSite};
+use crate::core::{
+    BuildContext, ChildPosition, CompletionContext, Node, NodeDelegate, NodeSite, RootSite,
+};
 use crate::flex::FlexObject;
+use delegate_trait::DelegateRef;
 
 /// The result of a component build procedure.
 ///
@@ -189,6 +192,10 @@ impl EncapsulatedComponent for ComponentChildSite {
 // ComponentInstance / ComponentDelegate
 //=============================================================================
 
+/// A mode selector used to select blanket implementations for components.
+/// A component instance struct need to implement [`DelegateNode`] with this mode.
+pub struct ComponentDelegateMode {}
+
 /// An instance of a component: the struct that holds the component's per-instance state
 /// and defines its build procedure.
 ///
@@ -207,6 +214,8 @@ impl EncapsulatedComponent for ComponentChildSite {
 /// # use parking_lot::Mutex;
 /// # use retrace::core::*;
 /// # use retrace::components::*;
+/// # use delegate_trait::delegate_trait;
+/// #[delegate_trait(ComponentInstance)]
 /// struct Greeting {
 ///     delegate: ComponentDelegate,
 ///     name: Mutex<String>,
@@ -239,7 +248,7 @@ impl EncapsulatedComponent for ComponentChildSite {
 ///     }
 /// }
 /// ```
-pub trait ComponentInstance: Send + Sync + 'static {
+pub trait ComponentInstance {
     /// The delegate that supplies this instance's node machinery.
     fn delegate(&self) -> &ComponentDelegate;
 
@@ -254,20 +263,17 @@ pub trait ComponentInstance: Send + Sync + 'static {
     fn archive(&self) {}
 }
 
-/// Every component instance is a node.  The lifecycle methods delegate to the
-/// instance's [`ComponentDelegate`], passing the instance along so that the delegate can
-/// run its build procedure and hooks.
-impl<T: ComponentInstance> Node for T {
+impl NodeDelegate for DelegateRef<'_, dyn ComponentInstance> {
     fn complete(&self, cx: &mut dyn CompletionContext) -> bool {
-        self.delegate().complete(self, cx)
+        self.target.delegate().complete(self.target, cx)
     }
 
     fn render(&self, target: &mut dyn FlexObject) {
-        self.delegate().render(self, target)
+        self.target.delegate().render(self.target, target)
     }
 
     fn archive(&self) {
-        self.delegate().archive(self)
+        self.target.delegate().archive(self.target)
     }
 }
 

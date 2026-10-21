@@ -56,6 +56,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use parking_lot::{Mutex, MutexGuard};
 
 use crate::flex::{ErrorReporter, FlexObject, InterfaceKey};
+use delegate_trait::{DelegateProvider, DelegateRef};
 
 //=============================================================================
 // Contexts
@@ -1338,5 +1339,38 @@ impl Node for MapNode {
         for entry in state.sites.values_mut() {
             entry.site.archive();
         }
+    }
+}
+
+//=============================================================================
+// Delegation support for node
+//=============================================================================
+
+/// A blanket implementation of Node covers all instances of DelegateProvider<DelegateRef = T>,
+/// where T has NodeDelegate + Any + Send + Sync
+pub trait NodeDelegate {
+    /// The delegate's implementation of Node::complete
+    fn complete(&self, cx: &mut dyn CompletionContext) -> bool;
+    /// The delegate's implementation of Node::render
+    fn render(&self, target: &mut dyn FlexObject);
+    /// The delegate's implementation of Node::archive
+    fn archive(&self);
+}
+
+impl<T> Node for T
+where
+    T: DelegateProvider + Send + Sync + Any,
+    for<'a> DelegateRef<'a, T::Target>: NodeDelegate,
+{
+    fn complete(&self, cx: &mut dyn CompletionContext) -> bool {
+        self.delegate_ref().complete(cx)
+    }
+
+    fn render(&self, target: &mut dyn FlexObject) {
+        self.delegate_ref().render(target)
+    }
+
+    fn archive(&self) {
+        self.delegate_ref().archive()
     }
 }
