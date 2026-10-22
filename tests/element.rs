@@ -3,7 +3,7 @@
 
 use std::error::Error;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 
 use delegate_trait::delegate_trait;
 use retrace::components::*;
@@ -231,14 +231,12 @@ impl Toggle {
                 true
             },
             |ctx| {
-                let node =
-                    ElementNodeBase::new_instance(ctx.clone(), "booleanInput", "switch", |base| {
-                        ToggleNode {
-                            base,
-                            value: AtomicBool::new(false),
-                            changed: AtomicBool::new(false),
-                        }
-                    });
+                let node = Arc::new_cyclic(|weak: &Weak<ToggleNode>| ToggleNode {
+                    base: ElementNodeBase::new(ctx.clone(), "booleanInput", "switch", weak.clone()),
+                    value: AtomicBool::new(false),
+                    changed: AtomicBool::new(false),
+                });
+
                 node.init_prop("value", false.into());
                 node
             },

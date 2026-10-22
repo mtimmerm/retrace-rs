@@ -174,7 +174,7 @@ where
 /// mutability (atomics or mutexes).
 ///
 /// ```
-/// # use std::sync::Arc;
+/// # use std::sync::{Arc, Weak};
 /// # use std::sync::atomic::{AtomicBool, Ordering};
 /// # use delegate_trait::delegate_trait;
 /// # use retrace::core::*;
@@ -199,8 +199,9 @@ where
 /// }
 ///
 /// fn make_toggle(ctx: &Arc<dyn BuildContext>) -> Arc<Toggle> {
-///     let toggle = ElementNodeBase::new_instance(ctx.clone(), "booleanInput", "switch", |base| {
-///         Toggle { base, value: AtomicBool::new(false) }
+///     let toggle = Arc::new_cyclic(|weak: &Weak<Toggle>| Toggle {
+///         base: ElementNodeBase::new(ctx.clone(), "booleanInput", "switch", weak.clone()),
+///         value: AtomicBool::new(false),
 ///     });
 ///     toggle.init_prop("value", false.into());
 ///     toggle
@@ -433,9 +434,9 @@ impl ElementState {
 /// position, valid for as long as the node lives.
 ///
 /// The base registers the *instance* with the panel as the element's
-/// [`ElementInputHandler`], so it needs a weak reference to the instance: create
-/// instances with [`new_instance`](Self::new_instance), or build the `Arc` yourself with
-/// [`Arc::new_cyclic`] and [`new`](Self::new).  The element is created in the presenter
+/// [`ElementInputHandler`], so it needs a weak reference to the instance, which the
+/// instance's constructor obtains by building its `Arc` with [`Arc::new_cyclic`] (see
+/// [`DisplayOnlyElementNode::new`]).  The element is created in the presenter
 /// when the node is first completed, and freed when it is archived or dropped; a node
 /// that is archived and later reused gets a fresh element.
 pub struct ElementNodeBase {
@@ -455,8 +456,8 @@ impl ElementNodeBase {
     ///
     /// `ctx` is the context of the site the node is being placed in; it must provide
     /// [`ElementPanelContext`] or the node will never be completed.  `handler` is a weak
-    /// reference to the instance that will own the base (see
-    /// [`new_instance`](Self::new_instance) for the usual way to obtain it).
+    /// reference to the instance that will own the base, as supplied by
+    /// [`Arc::new_cyclic`].
     pub fn new(
         ctx: Arc<dyn BuildContext>,
         iface: &str,
@@ -475,22 +476,6 @@ impl ElementNodeBase {
             }),
             slots: ElementSlots::new(),
         }
-    }
-
-    /// Create an element node instance in the BUILDING state.
-    ///
-    /// `make` receives the base, with the weak self-reference already in place, and
-    /// returns the instance that owns it.  See [`ElementInstance`] for an example.
-    pub fn new_instance<I: ElementInputHandler + 'static>(
-        ctx: Arc<dyn BuildContext>,
-        iface: &str,
-        style: &str,
-        make: impl FnOnce(ElementNodeBase) -> I,
-    ) -> Arc<I> {
-        Arc::new_cyclic(|weak: &Weak<I>| {
-            let handler: Weak<dyn ElementInputHandler> = weak.clone();
-            make(Self::new(ctx, iface, style, handler))
-        })
     }
 
     /// Reuse the node in a new iteration of the UI.  A component's `at` method calls
@@ -746,7 +731,9 @@ impl DisplayOnlyElementNode {
     /// `ctx` is the context of the site the node is being placed in; it must provide
     /// [`ElementPanelContext`] or the node will never be completed.
     pub fn new(ctx: Arc<dyn BuildContext>, iface: &str, style: &str) -> Arc<Self> {
-        ElementNodeBase::new_instance(ctx, iface, style, |base| Self { base })
+        Arc::new_cyclic(|weak: &Weak<Self>| Self {
+            base: ElementNodeBase::new(ctx, iface, style, weak.clone()),
+        })
     }
 }
 
