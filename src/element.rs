@@ -31,8 +31,9 @@
 //! context and registers itself (as an [`ElementInputHandler`]) for that ID.  The
 //! presenter delivers input to the panel handler by element ID, and the handler passes
 //! it straight to the node, which runs the [`ElementInstance`] hook, records the event
-//! for [`has_event`](ElementControl::has_event), and calls the refresh procedure of its
-//! build context so that the build that owns the element runs again.
+//! for [`has_event`](ElementControl::has_event) if it is being listened for, and then
+//! calls the refresh procedure of its build context so that the build that owns the
+//! element runs again.
 //!
 //! A build context inside an element slot refreshes by asking the panel context to
 //! refresh that element's slot.  Refresh requests are collected and processed at the end
@@ -76,6 +77,9 @@ use crate::protocol::{
 /// An object that handles input directed to an element.  Element nodes register
 /// themselves with the panel context under their element ID (see
 /// [`ElementPanelContext::alloc_id`]), and the panel handler dispatches to them.
+///
+/// Event names arrive from the presenter as plain strings; a handler only reacts to
+/// those it is listening for (see [`ElementNodeBase::mark_event_received`]).
 ///
 /// All methods but [`handle_content_refresh`](Self::handle_content_refresh) have default
 /// no-op implementations, so that backward compatibility can be maintained when new
@@ -271,14 +275,14 @@ pub trait ElementControl {
     /// unnecessarily by comparing the new value of the property to the old one.  If this
     /// method is called, then the prop will be set on the underlying element when the
     /// node is completed.
-    fn set_prop(&self, name: &str, value: ElementValue);
+    fn set_prop(&self, name: &'static str, value: ElementValue);
 
     /// Set a default property value on the element.
     ///
     /// This is equivalent to [`set_prop`](Self::set_prop), but it only takes effect if
     /// the element is being newly added to the UI: if it was just created or it's being
     /// reused after being archived.
-    fn init_prop(&self, name: &str, value: ElementValue);
+    fn init_prop(&self, name: &'static str, value: ElementValue);
 
     /// Get the [`NodeSite`] corresponding to a slot of the element.  Use [`SLOT_MAIN`]
     /// (the empty string) for the default/main slot.
@@ -298,7 +302,7 @@ pub trait ElementControl {
     /// Calling this method in one iteration activates the listener for the event, so
     /// that it can be received in the next iteration.  When the event is then received,
     /// the UI that set the listener will be refreshed.
-    fn has_event(&self, name: &str) -> bool;
+    fn has_event(&self, name: &'static str) -> bool;
 }
 
 /// Implement [`ElementControl`] for any ElementInstance implementation that uses
@@ -307,11 +311,11 @@ impl<T> ElementControl for T
 where
     T: DelegateProvider<Target = dyn ElementInstance>,
 {
-    fn set_prop(&self, name: &str, value: ElementValue) {
+    fn set_prop(&self, name: &'static str, value: ElementValue) {
         self.delegate_ref().delegate().set_prop(name, value)
     }
 
-    fn init_prop(&self, name: &str, value: ElementValue) {
+    fn init_prop(&self, name: &'static str, value: ElementValue) {
         self.delegate_ref().delegate().init_prop(name, value)
     }
 
@@ -319,7 +323,7 @@ where
         self.delegate_ref().target.delegate().slot(name)
     }
 
-    fn has_event(&self, name: &str) -> bool {
+    fn has_event(&self, name: &'static str) -> bool {
         self.delegate_ref().delegate().has_event(name)
     }
 }
@@ -404,16 +408,16 @@ struct ElementState {
     /// The element's ID in the presenter, once created.
     id: Option<ElementId>,
     /// Properties set since the last `complete`, in order, without duplicate names.
-    props: Vec<(String, ElementValue)>,
+    props: Vec<(&'static str, ElementValue)>,
     /// Listener flags per event name; see the `LF_*` constants.
-    listener_flags: Vec<(String, u8)>,
+    listener_flags: Vec<(&'static str, u8)>,
 }
 
 impl ElementState {
     fn flags_mut(&mut self, name: &str) -> Option<&mut u8> {
         self.listener_flags
             .iter_mut()
-            .find(|(n, _)| n == name)
+            .find(|(n, _)| *n == name)
             .map(|(_, f)| f)
     }
 }
@@ -527,26 +531,29 @@ impl ElementNodeBase {
         InterfaceKey::<dyn ElementPanelContext>::get(&self.ctx)
     }
 
-    /// Record that the named event was received.  Returns `true` if the UI that set the
-    /// listener should be refreshed: the event is being listened for and this is the
-    /// first time it has been received in this iteration.
-    fn mark_event_received(&self, name: &str) -> bool {
+    /// Record that the named event was received.  The name is matched against the
+    /// listeners registered through [`has_event`](ElementControl::has_event); if the
+    /// event is being listened for and this is the first time it has been received in
+    /// this iteration, the listener's static name is returned and the UI that set the
+    /// listener should be refreshed.  Otherwise `None`: the event is not listened for,
+    /// or was already received.
+    pub fn mark_event_received(&self, name: &str) -> Option<&'static str> {
         let mut state = self.state.lock();
-        match state.flags_mut(name) {
-            Some(flags) if *flags & LF_RECEIVED == 0 && *flags & (LF_SET | LF_SET_LAST) != 0 => {
-                *flags |= LF_RECEIVED;
-                true
-            }
-            _ => false,
+        let (registered, flags) = state.listener_flags.iter_mut().find(|(n, _)| *n == name)?;
+        if *flags & LF_RECEIVED == 0 && *flags & (LF_SET | LF_SET_LAST) != 0 {
+            *flags |= LF_RECEIVED;
+            Some(registered)
+        } else {
+            None
         }
     }
 
     /// The base behaviour for every item of input: record that the event was received
     /// and, if it is being listened for, refresh the build that owns the element.  The
-    /// instance's [`ElementInputHandler`] implementation calls this after the instance's
-    /// own hook.
+    /// default [`ElementInstance`] hooks consist of this call; hooks that override them
+    /// call it themselves.
     pub fn input_received(&self, name: &str) {
-        if self.mark_event_received(name) {
+        if self.mark_event_received(name).is_some() {
             (self.ctx.refresh_proc())();
         }
     }
@@ -602,16 +609,16 @@ impl ElementNodeBase {
 }
 
 impl ElementControl for ElementNodeBase {
-    fn set_prop(&self, name: &str, value: ElementValue) {
+    fn set_prop(&self, name: &'static str, value: ElementValue) {
         let mut state = self.state.lock();
-        if let Some((_, v)) = state.props.iter_mut().find(|(n, _)| n == name) {
+        if let Some((_, v)) = state.props.iter_mut().find(|(n, _)| *n == name) {
             *v = value;
         } else {
-            state.props.push((name.to_owned(), value));
+            state.props.push((name, value));
         }
     }
 
-    fn init_prop(&self, name: &str, value: ElementValue) {
+    fn init_prop(&self, name: &'static str, value: ElementValue) {
         if self.state.lock().id.is_none() {
             self.set_prop(name, value);
         }
@@ -621,11 +628,11 @@ impl ElementControl for ElementNodeBase {
         &self.slots.get_or_add(name, &self.ctx).site
     }
 
-    fn has_event(&self, name: &str) -> bool {
+    fn has_event(&self, name: &'static str) -> bool {
         // Add the event to the listener set so that it will be monitored.
         let mut state = self.state.lock();
         if state.flags_mut(name).is_none() {
-            state.listener_flags.push((name.to_owned(), 0));
+            state.listener_flags.push((name, 0));
         }
         let flags = state.flags_mut(name).expect("present or just pushed");
         let received = *flags & LF_RECEIVED_LAST != 0;
@@ -655,7 +662,7 @@ impl NodeDelegate for ElementNodeBase {
         // Gather everything to send while holding the lock, then send it without.
         let (props, listeners) = {
             let mut state = self.state.lock();
-            let props: Vec<(String, ElementValue)> = state.props.drain(..).collect();
+            let props: Vec<(&'static str, ElementValue)> = state.props.drain(..).collect();
             let mut changes = false;
             for (_, flags) in &mut state.listener_flags {
                 if ((*flags ^ (*flags >> 6)) & LF_SET) != 0 {
@@ -664,12 +671,12 @@ impl NodeDelegate for ElementNodeBase {
                     changes = true;
                 }
             }
-            let listeners: Option<Vec<String>> = changes.then(|| {
+            let listeners: Option<Vec<&'static str>> = changes.then(|| {
                 state
                     .listener_flags
                     .iter()
                     .filter(|(_, flags)| flags & LF_SET != 0)
-                    .map(|(name, _)| name.clone())
+                    .map(|(name, _)| *name)
                     .collect()
             });
             (props, listeners)
@@ -688,8 +695,7 @@ impl NodeDelegate for ElementNodeBase {
             sink.set_element_prop(id, name, value);
         }
         if let Some(listeners) = &listeners {
-            let listeners: Vec<&str> = listeners.iter().map(String::as_str).collect();
-            sink.set_element_listeners(id, &listeners);
+            sink.set_element_listeners(id, listeners);
         }
         self.complete_slots(id, None, is_new, sink);
 
@@ -905,14 +911,14 @@ pub enum ElementUpdate {
         /// The element.
         id: ElementId,
         /// The complete set of event names to listen for.
-        events: Vec<String>,
+        events: Vec<&'static str>,
     },
     /// [`ElementPanelUpdateSink::set_element_prop`].
     SetProp {
         /// The element.
         id: ElementId,
         /// The property name.
-        name: String,
+        name: &'static str,
         /// The property value.
         value: ElementValue,
     },
@@ -958,11 +964,10 @@ impl ElementUpdateBuffer {
                     sink.create_element(id, &iface, &style)
                 }
                 ElementUpdate::SetListeners { id, events } => {
-                    let events: Vec<&str> = events.iter().map(String::as_str).collect();
                     sink.set_element_listeners(id, &events)
                 }
                 ElementUpdate::SetProp { id, name, value } => {
-                    sink.set_element_prop(id, &name, &value)
+                    sink.set_element_prop(id, name, &value)
                 }
                 ElementUpdate::SetSlot {
                     id,
@@ -983,17 +988,17 @@ impl ElementPanelUpdateSink for ElementUpdateBuffer {
         });
     }
 
-    fn set_element_listeners(&mut self, target_id: ElementId, events: &[&str]) {
+    fn set_element_listeners(&mut self, target_id: ElementId, events: &[&'static str]) {
         self.updates.push(ElementUpdate::SetListeners {
             id: target_id,
-            events: events.iter().map(|e| (*e).to_owned()).collect(),
+            events: events.to_vec(),
         });
     }
 
-    fn set_element_prop(&mut self, target_id: ElementId, name: &str, value: &ElementValue) {
+    fn set_element_prop(&mut self, target_id: ElementId, name: &'static str, value: &ElementValue) {
         self.updates.push(ElementUpdate::SetProp {
             id: target_id,
-            name: name.to_owned(),
+            name,
             value: value.clone(),
         });
     }

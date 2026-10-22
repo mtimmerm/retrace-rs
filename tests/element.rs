@@ -58,11 +58,11 @@ impl ElementPanelUpdateSink for RecordingSink {
         self.log
             .push(format!("create #{target_id} {iface}/{style}"));
     }
-    fn set_element_listeners(&mut self, target_id: ElementId, events: &[&str]) {
+    fn set_element_listeners(&mut self, target_id: ElementId, events: &[&'static str]) {
         self.log
             .push(format!("listeners #{target_id} {}", events.join(",")));
     }
-    fn set_element_prop(&mut self, target_id: ElementId, name: &str, value: &ElementValue) {
+    fn set_element_prop(&mut self, target_id: ElementId, name: &'static str, value: &ElementValue) {
         self.log.push(format!("prop #{target_id} {name}={value:?}"));
     }
     fn set_element_slot(
