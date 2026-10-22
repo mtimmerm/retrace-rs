@@ -13,7 +13,7 @@
 //!   element-based UI provides (`InterfaceKey::<dyn ElementPanelContext>::get(ctx)`),
 //!   through which element nodes allocate IDs, register for input, and request
 //!   refreshes.
-//! - [`ElementNodeBase`] and [`ElementInstance`]: the [`Node`] implementation for
+//! - [`ElementNodeBase`] and [`ElementInstance`]: the [`Node`](crate::core::Node) implementation for
 //!   elements, in the same delegation shape as the [`components`](crate::components)
 //!   module.  An element node is a struct that owns an `ElementNodeBase`, implements
 //!   `ElementInstance`, and declares `#[delegate_trait(ElementInstance)]`; blanket
@@ -53,15 +53,15 @@
 //! presenters can use.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Weak};
+use std::sync::{Arc, OnceLock, Weak};
 
 use delegate_trait::{DelegateProvider, DelegateRef, delegate_trait};
 use parking_lot::Mutex;
 
 use crate::components::EncapsulatedComponent;
 use crate::core::{
-    BuildContext, ChildPosition, CompletionContext, CurrentChildPosition, HasCurrentChild, Node,
-    NodeDelegate, NodeSite, RefreshProc, RootSite, TextContentSink,
+    BuildContext, ChildPosition, CompletionContext, NodeDelegate, NodeSite, RefreshProc, RootSite,
+    TextContentSink,
 };
 use crate::flex::{ErrorReporter, FlexObject, InterfaceKey, InterfaceRequest};
 use crate::protocol::{
@@ -151,7 +151,7 @@ where
 /// An implementation should normally declare `#[delegate_trait(ElementInstance)]`, to pick
 /// up some blanket implementations:
 ///
-/// - a [`Node`] whose lifecycle is run by the base;
+/// - a [`Node`](crate::core::Node) whose lifecycle is run by the base;
 /// - an [`ElementControl`], the base control interface returned when the element is added to
 ///   the UI, forwarding to the base;
 /// - the [`ElementInputHandler`] for the element, which forwards input to the hooks
@@ -231,7 +231,7 @@ pub trait ElementInstance: Send + Sync {
     }
 }
 
-/// The [`Node`] lifecycle of an element instance is that of its base.
+/// The [`Node`](crate::core::Node) lifecycle of an element instance is that of its base.
 impl NodeDelegate for DelegateRef<'_, dyn ElementInstance> {
     fn complete(&self, cx: &mut dyn CompletionContext) -> bool {
         self.target.delegate().complete(cx)
@@ -286,8 +286,8 @@ pub trait ElementControl {
     /// If you add nodes to a slot that the element doesn't use, they simply won't be
     /// rendered.  Callers must generally know that the slots they use are supported.
     ///
-    /// The returned position is a view of the element delegating to the slot just named,
-    /// so it is only meaningful until the next call to `slot`.
+    /// The returned position belongs to the element node and stays valid for as long as
+    /// the node does; it may be used alongside the positions of other slots.
     fn slot(&self, name: &'static str) -> &dyn ChildPosition;
 
     /// Check to see if this element has received the named event (includes input
@@ -348,18 +348,54 @@ const LF_RESERVED_STATIC: u8 = 128;
 /// Mask of the bits that survive a reset.
 const LF_PERSISTENT: u8 = LF_ON_ELEMENT | LF_RESERVED_STATIC;
 
-/// The slots of an element node.
+/// The slots of an element node: an append-only singly linked list.
+///
+/// Very few elements have more than one slot, slots are never removed, and each slot is
+/// boxed with its link set once, so no lock is needed to walk the list, and a slot's
+/// position can be handed out for as long as the node lives.
 struct ElementSlots {
-    /// The slots, by name, in creation order.
-    slots: Vec<(&'static str, NodeSite)>,
-    /// The slot most recently named through [`ElementControl::slot`], which the node
-    /// delegates to as its current child.
-    current: Option<usize>,
+    head: OnceLock<Box<ElementSlot>>,
+}
+
+/// One slot of an element node: a named [`RootSite`], which is the slot's
+/// [`ChildPosition`] and carries its lifecycle.
+struct ElementSlot {
+    name: &'static str,
+    site: RootSite,
+    next: OnceLock<Box<ElementSlot>>,
 }
 
 impl ElementSlots {
-    fn current_mut(&mut self) -> Option<&mut NodeSite> {
-        self.slots.get_mut(self.current?).map(|(_, site)| site)
+    const fn new() -> Self {
+        Self {
+            head: OnceLock::new(),
+        }
+    }
+
+    /// The slot named `name`, appended with a site in context `ctx` if it does not exist
+    /// yet.
+    fn get_or_add(&self, name: &'static str, ctx: &Arc<dyn BuildContext>) -> &ElementSlot {
+        let mut link = &self.head;
+        loop {
+            // Append here if the list ends; if another thread appended first, keep
+            // walking from what it appended.
+            let slot = link.get_or_init(|| {
+                Box::new(ElementSlot {
+                    name,
+                    site: RootSite::new(ctx.clone()),
+                    next: OnceLock::new(),
+                })
+            });
+            if slot.name == name {
+                return slot;
+            }
+            link = &slot.next;
+        }
+    }
+
+    /// The slots in creation order.
+    fn iter(&self) -> impl Iterator<Item = &ElementSlot> {
+        std::iter::successors(self.head.get(), |slot| slot.next.get()).map(|slot| &**slot)
     }
 }
 
@@ -383,14 +419,14 @@ impl ElementState {
 }
 
 /// The element and node machinery of an element instance: the element's identity,
-/// pending properties, listener flags, and slots, together with the [`Node`] lifecycle
+/// pending properties, listener flags, and slots, together with the [`Node`](crate::core::Node) lifecycle
 /// that creates, updates, and releases the element in the presenter.
 ///
 /// A base is owned by an [`ElementInstance`], which returns it from
 /// [`ElementInstance::delegate`].  The base implements [`NodeDelegate`] (the instance's
 /// `Node` lifecycle) and [`ElementControl`] (the instance's control interface).  Its
-/// slots are reached through [`ElementControl::slot`], which hands out a
-/// [`CurrentChildPosition`] view of the base.
+/// slots are reached through [`ElementControl::slot`], which hands out the slot's own
+/// position, valid for as long as the node lives.
 ///
 /// The base registers the *instance* with the panel as the element's
 /// [`ElementInputHandler`], so it needs a weak reference to the instance: create
@@ -406,9 +442,8 @@ pub struct ElementNodeBase {
     /// The instance, as the input handler to register with the panel.
     handler: Weak<dyn ElementInputHandler>,
     state: Mutex<ElementState>,
-    /// The element's slots.  Kept apart from `state` so that a slot position can be in
-    /// use (see [`ElementControl::slot`]) while properties and events are accessed.
-    slots: Mutex<ElementSlots>,
+    /// The element's slots.
+    slots: ElementSlots,
 }
 
 impl ElementNodeBase {
@@ -434,10 +469,7 @@ impl ElementNodeBase {
                 props: Vec::new(),
                 listener_flags: Vec::new(),
             }),
-            slots: Mutex::new(ElementSlots {
-                slots: Vec::new(),
-                current: None,
-            }),
+            slots: ElementSlots::new(),
         }
     }
 
@@ -530,8 +562,7 @@ impl ElementNodeBase {
 
     /// Complete the element's slots (all of them, or only those named in `only`), and
     /// send the content of each to `sink` where it changed (or unconditionally, if
-    /// `force`).  The slot lock is held throughout, as the slots are this node's
-    /// children.
+    /// `force`).
     fn complete_slots(
         &self,
         id: ElementId,
@@ -539,18 +570,19 @@ impl ElementNodeBase {
         force: bool,
         sink: &mut dyn ElementPanelUpdateSink,
     ) {
-        let mut slots = self.slots.lock();
-        for (name, site) in &mut slots.slots {
-            if only.is_some_and(|only| !only.contains(name)) {
+        for slot in self.slots.iter() {
+            if only.is_some_and(|only| !only.contains(&slot.name)) {
                 continue;
             }
             // Children complete into a fresh buffer, which is then replayed into the
             // sink we were given (which is itself normally a buffer).
-            let mut slot_cx = ElementCompletionContext::new(self.ctx.clone(), id, name);
-            if site.complete(&mut slot_cx) || force {
-                slot_cx
-                    .updates_mut()
-                    .set_element_slot(id, name, &mut SiteContent(site));
+            let mut slot_cx = ElementCompletionContext::new(self.ctx.clone(), id, slot.name);
+            if slot.site.complete(&mut slot_cx) || force {
+                slot_cx.updates_mut().set_element_slot(
+                    id,
+                    slot.name,
+                    &mut SiteContent(&mut slot.site.lock()),
+                );
             }
             slot_cx.into_updates().replay_into(sink);
         }
@@ -586,16 +618,7 @@ impl ElementControl for ElementNodeBase {
     }
 
     fn slot(&self, name: &'static str) -> &dyn ChildPosition {
-        let mut slots = self.slots.lock();
-        let index = match slots.slots.iter().position(|(n, _)| *n == name) {
-            Some(index) => index,
-            None => {
-                slots.slots.push((name, NodeSite::new(self.ctx.clone())));
-                slots.slots.len() - 1
-            }
-        };
-        slots.current = Some(index);
-        CurrentChildPosition::wrap(self)
+        &self.slots.get_or_add(name, &self.ctx).site
     }
 
     fn has_event(&self, name: &str) -> bool {
@@ -608,28 +631,6 @@ impl ElementControl for ElementNodeBase {
         let received = *flags & LF_RECEIVED_LAST != 0;
         *flags |= LF_SET;
         received
-    }
-}
-
-/// An element's current child (see [`HasCurrentChild`]) is the slot most recently named
-/// through [`ElementControl::slot`], which hands out a [`CurrentChildPosition`] view of
-/// the base.  Before any slot has been named there is no current child.
-impl HasCurrentChild for ElementNodeBase {
-    fn context(&self) -> &Arc<dyn BuildContext> {
-        &self.ctx
-    }
-
-    fn get_current_child(&self) -> Option<Arc<dyn Node>> {
-        self.slots
-            .lock()
-            .current_mut()
-            .and_then(|site| site.get_child())
-    }
-
-    fn set_current_child(&self, child: Option<Arc<dyn Node>>) {
-        if let Some(site) = self.slots.lock().current_mut() {
-            site.set_child(child);
-        }
     }
 }
 
@@ -706,8 +707,8 @@ impl NodeDelegate for ElementNodeBase {
 
     /// Archive the slots and release the element.
     fn archive(&self) {
-        for (_, site) in &mut self.slots.lock().slots {
-            site.archive();
+        for slot in self.slots.iter() {
+            slot.site.archive();
         }
         {
             let mut state = self.state.lock();
@@ -779,7 +780,7 @@ pub trait ElementPanelContext {
     /// Allocate a new element ID.  This must be freed by calling
     /// [`free_id`](Self::free_id).
     ///
-    /// Typically an ID will be allocated when a [`Node`] representing an element is added
+    /// Typically an ID will be allocated when a [`Node`](crate::core::Node) representing an element is added
     /// to a UI, and freed when the node is archived.
     ///
     /// Element IDs are used as array indexes, so they must be > 0 (the root panel has ID
@@ -816,7 +817,7 @@ pub enum ContentItem {
 
 /// Recorded element content.
 ///
-/// This is the render target passed to [`Node::render`] in an element-based UI: it
+/// This is the render target passed to [`Node::render`](crate::core::Node::render) in an element-based UI: it
 /// provides [`ElementContentSink`] and [`TextContentSink`] (both by `get_mut`) and
 /// records what nodes write.  It is also an [`ElementContentProvider`] that replays the
 /// recorded content into any sink.
@@ -1017,7 +1018,7 @@ impl ElementPanelUpdateSink for ElementUpdateBuffer {
 // Contexts
 //=============================================================================
 
-/// The [`CompletionContext`] passed to [`Node::complete`] for nodes inside an element
+/// The [`CompletionContext`] passed to [`Node::complete`](crate::core::Node::complete) for nodes inside an element
 /// slot (or the panel root).  It provides [`ElementPanelUpdateSink`] by `get_mut`
 /// (backed by an [`ElementUpdateBuffer`]), and its child build contexts refresh the
 /// slot it was created for.

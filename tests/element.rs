@@ -671,6 +671,46 @@ fn child_site_shares_a_node_between_caller_and_component() {
 }
 
 #[test]
+fn slot_positions_stay_valid_and_can_be_held_together() {
+    /// A card element with two slots, filled while both positions are held.
+    #[delegate_trait(ComponentInstance)]
+    struct Card(ComponentDelegate);
+    impl ComponentInstance for Card {
+        fn delegate(&self) -> &ComponentDelegate {
+            &self.0
+        }
+        fn build(&self, target: &dyn ChildPosition) -> BuildResult {
+            let card = target.reuse_or_set(
+                |old: &DisplayOnlyElementNode| {
+                    old.delegate().reset();
+                    true
+                },
+                |ctx| DisplayOnlyElementNode::new(ctx.clone(), "card", "plain"),
+            );
+            let title = card.slot("title");
+            let body = card.slot("body");
+            title.text("Title");
+            body.text("Body");
+            // Asking again yields the same slot, not a new one.
+            card.slot("title").text("Title!");
+            Ok(())
+        }
+    }
+    let mut h = Harness::new(|site: &dyn ChildPosition| {
+        component(site, Card);
+    });
+    assert_eq!(
+        h.create(),
+        [
+            "create #1 card/plain",
+            "slot #1 \"title\" = [\"Title!\"]",
+            "slot #1 \"body\" = [\"Body\"]",
+            "slot #0 \"\" = [#1]",
+        ]
+    );
+}
+
+#[test]
 fn build_errors_are_reported_not_propagated() {
     #[delegate_trait(ComponentInstance)]
     struct Failing(ComponentDelegate);
