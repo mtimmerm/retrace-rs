@@ -212,7 +212,7 @@ pub trait ElementPanelHandler: Send {
     fn handle_create(
         &mut self,
         connection: Arc<dyn ElementPanelConnection>,
-        update_sink: &mut dyn ElementPanelUpdateSink,
+        update_sink: &dyn ElementPanelUpdateSink,
     );
 
     /// Called when the panel is removed from the UI.
@@ -227,7 +227,7 @@ pub trait ElementPanelHandler: Send {
     fn handle_input_event(
         &mut self,
         target_id: ElementId,
-        update_sink: &mut dyn ElementPanelUpdateSink,
+        update_sink: &dyn ElementPanelUpdateSink,
         name: &str,
     ) {
         let _ = (target_id, update_sink, name);
@@ -243,7 +243,7 @@ pub trait ElementPanelHandler: Send {
     fn handle_input_value(
         &mut self,
         target_id: ElementId,
-        update_sink: &mut dyn ElementPanelUpdateSink,
+        update_sink: &dyn ElementPanelUpdateSink,
         name: &str,
         value: &ElementValue,
     ) {
@@ -258,7 +258,7 @@ pub trait ElementPanelHandler: Send {
     fn handle_resize(
         &mut self,
         target_id: ElementId,
-        update_sink: &mut dyn ElementPanelUpdateSink,
+        update_sink: &dyn ElementPanelUpdateSink,
         name: &str,
         width: f64,
         height: f64,
@@ -295,7 +295,10 @@ pub trait ElementPanelConnection: Send + Sync {
 }
 
 /// This interface is used to update the UI content in a panel.  It is a short-lived
-/// interface that is only valid during the handler method that it's passed to.
+/// interface that is only valid during the handler method that it's passed to.  Its
+/// methods take `&self`, so one reference to it can be shared by everything that
+/// completes during that call; an implementation that needs to mutate state uses
+/// interior mutability.
 ///
 /// Each element in the tree is identified by an integer `target_id`.  Target `0`
 /// ([`TARGET_ID_ROOT`]) always refers to the panel itself.
@@ -318,17 +321,17 @@ pub trait ElementPanelUpdateSink {
     ///   among all of the types of element that support `iface`.  The set of supported
     ///   styles is independent of this protocol.  Applications should know which kinds of
     ///   styles their targeted presenter supports for each interface.
-    fn create_element(&mut self, target_id: ElementId, iface: &str, style: &str);
+    fn create_element(&self, target_id: ElementId, iface: &str, style: &str);
 
     /// Set the listeners for the element at `target_id`.
     ///
     /// `events` are the event/value names to listen for.  These can be any of the
     /// `INPUT_*` constants or other names.  It is not an error to set listeners for
     /// undefined events.  Those events will simply not be sent.
-    fn set_element_listeners(&mut self, target_id: ElementId, events: &[&str]);
+    fn set_element_listeners(&self, target_id: ElementId, events: &[&str]);
 
     /// Set a property of the element at `target_id`.
-    fn set_element_prop(&mut self, target_id: ElementId, name: &str, value: &ElementValue);
+    fn set_element_prop(&self, target_id: ElementId, name: &str, value: &ElementValue);
 
     /// Update the content of the element at `target_id`.  Use [`TARGET_ID_ROOT`] to
     /// update the panel root content.
@@ -337,7 +340,7 @@ pub trait ElementPanelUpdateSink {
     ///   slot, which most container elements support, is [`SLOT_MAIN`].
     /// * `content`: the provider for the new content.  It is only used inside this call.
     fn set_element_slot(
-        &mut self,
+        &self,
         target_id: ElementId,
         slot_name: &str,
         content: &mut dyn ElementContentProvider,
