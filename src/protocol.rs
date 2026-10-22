@@ -325,10 +325,10 @@ pub trait ElementPanelUpdateSink {
     /// `events` are the event/value names to listen for.  These can be any of the
     /// `INPUT_*` constants or other names.  It is not an error to set listeners for
     /// undefined events.  Those events will simply not be sent.
-    fn set_element_listeners(&mut self, target_id: ElementId, events: &[&'static str]);
+    fn set_element_listeners(&mut self, target_id: ElementId, events: &[&str]);
 
     /// Set a property of the element at `target_id`.
-    fn set_element_prop(&mut self, target_id: ElementId, name: &'static str, value: &ElementValue);
+    fn set_element_prop(&mut self, target_id: ElementId, name: &str, value: &ElementValue);
 
     /// Update the content of the element at `target_id`.  Use [`TARGET_ID_ROOT`] to
     /// update the panel root content.
@@ -339,7 +339,7 @@ pub trait ElementPanelUpdateSink {
     fn set_element_slot(
         &mut self,
         target_id: ElementId,
-        slot_name: &'static str,
+        slot_name: &str,
         content: &mut dyn ElementContentProvider,
     );
 }

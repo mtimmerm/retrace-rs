@@ -340,7 +340,8 @@ const LF_SET: u8 = 1;
 const LF_RECEIVED: u8 = 2;
 /// Reserved this build iteration.
 const LF_RESERVED: u8 = 4;
-/// Mask of the per-iteration bits.
+/// Mask of the per-iteration bits.  This flags are shifted left by 3 bits
+/// during `reset`, which moves them into the "last iteration" bits.
 const LF_ITERATION: u8 = LF_SET | LF_RECEIVED | LF_RESERVED;
 /// Listener set last build iteration.
 const LF_SET_LAST: u8 = LF_SET << 3;
@@ -442,8 +443,8 @@ impl ElementState {
 pub struct ElementNodeBase {
     /// The context of the site the node was placed in.
     ctx: Arc<dyn BuildContext>,
-    iface: String,
-    style: String,
+    iface: &'static str,
+    style: &'static str,
     /// The instance, as the input handler to register with the panel.
     handler: Weak<dyn ElementInputHandler>,
     state: Mutex<ElementState>,
@@ -456,18 +457,19 @@ impl ElementNodeBase {
     ///
     /// `ctx` is the context of the site the node is being placed in; it must provide
     /// [`ElementPanelContext`] or the node will never be completed.  `handler` is a weak
-    /// reference to the instance that will own the base, as supplied by
+    /// reference to the input handler that can be registered to direct input to the element;
+    /// this is normally the instance that owns the base, and is obtained with
     /// [`Arc::new_cyclic`].
     pub fn new(
         ctx: Arc<dyn BuildContext>,
-        iface: &str,
-        style: &str,
+        iface: &'static str,
+        style: &'static str,
         handler: Weak<dyn ElementInputHandler>,
     ) -> Self {
         Self {
             ctx,
-            iface: iface.to_owned(),
-            style: style.to_owned(),
+            iface,
+            style,
             handler,
             state: Mutex::new(ElementState {
                 id: None,
@@ -492,13 +494,13 @@ impl ElementNodeBase {
     }
 
     /// The element's interface name.
-    pub fn iface(&self) -> &str {
-        &self.iface
+    pub fn iface(&self) -> &'static str {
+        self.iface
     }
 
     /// The element's style name.
-    pub fn style(&self) -> &str {
-        &self.style
+    pub fn style(&self) -> &'static str {
+        self.style
     }
 
     /// The element's ID in the presenter, if it has been created and not archived.
@@ -674,7 +676,7 @@ impl NodeDelegate for ElementNodeBase {
         };
 
         if is_new {
-            sink.create_element(id, &self.iface, &self.style);
+            sink.create_element(id, self.iface, self.style);
         }
         for (name, value) in &props {
             sink.set_element_prop(id, name, value);
@@ -730,7 +732,7 @@ impl DisplayOnlyElementNode {
     ///
     /// `ctx` is the context of the site the node is being placed in; it must provide
     /// [`ElementPanelContext`] or the node will never be completed.
-    pub fn new(ctx: Arc<dyn BuildContext>, iface: &str, style: &str) -> Arc<Self> {
+    pub fn new(ctx: Arc<dyn BuildContext>, iface: &'static str, style: &'static str) -> Arc<Self> {
         Arc::new_cyclic(|weak: &Weak<Self>| Self {
             base: ElementNodeBase::new(ctx, iface, style, weak.clone()),
         })
@@ -898,14 +900,14 @@ pub enum ElementUpdate {
         /// The element.
         id: ElementId,
         /// The complete set of event names to listen for.
-        events: Vec<&'static str>,
+        events: Vec<String>,
     },
     /// [`ElementPanelUpdateSink::set_element_prop`].
     SetProp {
         /// The element.
         id: ElementId,
         /// The property name.
-        name: &'static str,
+        name: String,
         /// The property value.
         value: ElementValue,
     },
@@ -914,7 +916,7 @@ pub enum ElementUpdate {
         /// The element (or [`TARGET_ID_ROOT`]).
         id: ElementId,
         /// The slot name.
-        slot: &'static str,
+        slot: String,
         /// The new content of the slot.
         content: ElementContent,
     },
@@ -951,16 +953,17 @@ impl ElementUpdateBuffer {
                     sink.create_element(id, &iface, &style)
                 }
                 ElementUpdate::SetListeners { id, events } => {
+                    let events: Vec<&str> = events.iter().map(String::as_str).collect();
                     sink.set_element_listeners(id, &events)
                 }
                 ElementUpdate::SetProp { id, name, value } => {
-                    sink.set_element_prop(id, name, &value)
+                    sink.set_element_prop(id, &name, &value)
                 }
                 ElementUpdate::SetSlot {
                     id,
                     slot,
                     mut content,
-                } => sink.set_element_slot(id, slot, &mut content),
+                } => sink.set_element_slot(id, &slot, &mut content),
             }
         }
     }
@@ -975,17 +978,17 @@ impl ElementPanelUpdateSink for ElementUpdateBuffer {
         });
     }
 
-    fn set_element_listeners(&mut self, target_id: ElementId, events: &[&'static str]) {
+    fn set_element_listeners(&mut self, target_id: ElementId, events: &[&str]) {
         self.updates.push(ElementUpdate::SetListeners {
             id: target_id,
-            events: events.to_vec(),
+            events: events.iter().map(|e| (*e).to_owned()).collect(),
         });
     }
 
-    fn set_element_prop(&mut self, target_id: ElementId, name: &'static str, value: &ElementValue) {
+    fn set_element_prop(&mut self, target_id: ElementId, name: &str, value: &ElementValue) {
         self.updates.push(ElementUpdate::SetProp {
             id: target_id,
-            name,
+            name: name.to_owned(),
             value: value.clone(),
         });
     }
@@ -993,14 +996,14 @@ impl ElementPanelUpdateSink for ElementUpdateBuffer {
     fn set_element_slot(
         &mut self,
         target_id: ElementId,
-        slot_name: &'static str,
+        slot_name: &str,
         content: &mut dyn ElementContentProvider,
     ) {
         let mut recorded = ElementContent::default();
         content.get_element_content(&mut recorded);
         self.updates.push(ElementUpdate::SetSlot {
             id: target_id,
-            slot: slot_name,
+            slot: slot_name.to_owned(),
             content: recorded,
         });
     }
