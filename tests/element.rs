@@ -2,7 +2,7 @@
 //! presenter that records every protocol call.
 
 use std::error::Error;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use delegate_trait::delegate_trait;
@@ -68,7 +68,7 @@ impl ElementPanelUpdateSink for RecordingSink {
     fn set_element_slot(
         &mut self,
         target_id: ElementId,
-        slot_name: &str,
+        slot_name: &'static str,
         content: &mut dyn ElementContentProvider,
     ) {
         let mut collector = ContentCollector::default();
@@ -190,30 +190,34 @@ fn refresh_root(refresh: &Arc<Mutex<Option<RefreshProc>>>) {
 }
 
 // ---------------------------------------------------------------------------
-// A toggle input control built on ElementNode
+// A toggle input control built on ElementNodeBase
 // ---------------------------------------------------------------------------
 
-/// Input state for a boolean input element.
-#[derive(Default)]
-struct ToggleInput {
-    value: bool,
-    /// Set when the value changes through input; cleared when the node is reused.
-    changed: bool,
+/// A boolean input element that keeps the value the user chose and whether it changed
+/// through input since the node was last reused.
+#[delegate_trait(ElementInstance)]
+struct ToggleNode {
+    base: ElementNodeBase,
+    value: AtomicBool,
+    changed: AtomicBool,
 }
 
-impl ElementInputState for ToggleInput {
-    fn handle_input_value(&mut self, name: &str, value: &ElementValue) {
+impl ElementInstance for ToggleNode {
+    fn delegate(&self) -> &ElementNodeBase {
+        &self.base
+    }
+    fn handle_input_value(&self, name: &str, value: &ElementValue) {
         if name == INPUT_VALUE
             && let Some(v) = value.as_bool()
-            && v != self.value
+            && v != self.value.load(Ordering::SeqCst)
         {
-            self.value = v;
-            self.changed = true;
+            self.value.store(v, Ordering::SeqCst);
+            self.changed.store(true, Ordering::SeqCst);
         }
+        // Like calling `super` in TypeScript: record the event and refresh the owner.
+        self.delegate().input_received(name);
     }
 }
-
-type ToggleNode = ElementNode<ToggleInput>;
 
 /// The component: a factory with no per-node state.
 struct Toggle;
@@ -222,17 +226,19 @@ impl Toggle {
     fn at(&self, site: &dyn ChildPosition, label: &str) -> Arc<ToggleNode> {
         let node = site.reuse_or_set(
             |old: &ToggleNode| {
-                old.reset();
-                old.input_state().changed = false;
+                old.delegate().reset();
+                old.changed.store(false, Ordering::SeqCst);
                 true
             },
             |ctx| {
-                let node = ToggleNode::with_input_state(
-                    ctx.clone(),
-                    "booleanInput",
-                    "switch",
-                    ToggleInput::default(),
-                );
+                let node =
+                    ElementNodeBase::new_instance(ctx.clone(), "booleanInput", "switch", |base| {
+                        ToggleNode {
+                            base,
+                            value: AtomicBool::new(false),
+                            changed: AtomicBool::new(false),
+                        }
+                    });
                 node.init_prop("value", false.into());
                 node
             },
@@ -268,7 +274,7 @@ impl ComponentInstance for Inner {
         self.counters.inner_builds.fetch_add(1, Ordering::SeqCst);
         let list = target.fragment();
         let toggle = Toggle.at(list.next(), "Enabled?");
-        let value = toggle.input_state().value;
+        let value = toggle.value.load(Ordering::SeqCst);
         // Listening for the value makes the presenter send it.
         let changed = toggle.has_event(INPUT_VALUE);
         list.next()
@@ -277,7 +283,7 @@ impl ComponentInstance for Inner {
     }
 }
 
-/// A component with a container element whose main slot holds an `Inner`.#[delegate_trait(ComponentInstance)]
+/// A component with a container element whose main slot holds an `Inner`.
 #[delegate_trait(ComponentInstance)]
 struct Outer {
     delegate: ComponentDelegate,
@@ -290,11 +296,11 @@ impl ComponentInstance for Outer {
     fn build(&self, target: &dyn ChildPosition) -> BuildResult {
         self.counters.outer_builds.fetch_add(1, Ordering::SeqCst);
         let container = target.reuse_or_set(
-            |old: &ElementNode| {
-                old.reset();
+            |old: &DisplayOnlyElementNode| {
+                old.delegate().reset();
                 true
             },
-            |ctx| ElementNode::new(ctx.clone(), "container", "panel"),
+            |ctx| DisplayOnlyElementNode::new(ctx.clone(), "container", "panel"),
         );
         let counters = self.counters.clone();
         component(container.slot(SLOT_MAIN), |delegate| Inner {
@@ -382,11 +388,11 @@ fn has_event_sees_events_from_the_previous_iteration() {
         }
         fn build(&self, target: &dyn ChildPosition) -> BuildResult {
             let node = target.reuse_or_set(
-                |old: &ElementNode| {
-                    old.reset();
+                |old: &DisplayOnlyElementNode| {
+                    old.delegate().reset();
                     true
                 },
-                |ctx| ElementNode::new(ctx.clone(), "display", "button"),
+                |ctx| DisplayOnlyElementNode::new(ctx.clone(), "display", "button"),
             );
             let clicked = node.has_event(INPUT_CLICK);
             self.seen.lock().unwrap().push(clicked);
@@ -514,11 +520,11 @@ fn archived_elements_free_their_ids_and_new_ones_reuse_them() {
         fn build(&self, target: &dyn ChildPosition) -> BuildResult {
             let which = if *self.1.lock().unwrap() { "a" } else { "b" };
             target.select(which).reuse_or_set(
-                |old: &ElementNode| {
-                    old.reset();
+                |old: &DisplayOnlyElementNode| {
+                    old.delegate().reset();
                     true
                 },
-                |ctx| ElementNode::new(ctx.clone(), "display", which),
+                |ctx| DisplayOnlyElementNode::new(ctx.clone(), "display", which),
             );
             Ok(())
         }
@@ -560,11 +566,11 @@ fn dropped_element_nodes_release_their_ids() {
             // Put the element inside a list so that the site's node is a list, and the
             // element is only reachable through it (and thus dropped with it).
             site.fragment().next().reuse_or_set(
-                |old: &ElementNode| {
-                    old.reset();
+                |old: &DisplayOnlyElementNode| {
+                    old.delegate().reset();
                     true
                 },
-                |ctx| ElementNode::new(ctx.clone(), "display", which),
+                |ctx| DisplayOnlyElementNode::new(ctx.clone(), "display", which),
             );
             Ok(())
         }
@@ -712,7 +718,8 @@ fn handler_and_nodes_are_thread_safe() {
     fn assert_send<T: Send>() {}
     fn assert_send_sync<T: Send + Sync>() {}
     assert_send::<RetracePanelHandler>();
-    assert_send_sync::<ElementNode<ToggleInput>>();
+    assert_send_sync::<ToggleNode>();
+    assert_send_sync::<DisplayOnlyElementNode>();
     assert_send_sync::<Inner>();
     assert_send_sync::<RootSite>();
     assert_send_sync::<ComponentChildSite>();

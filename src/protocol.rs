@@ -339,7 +339,7 @@ pub trait ElementPanelUpdateSink {
     fn set_element_slot(
         &mut self,
         target_id: ElementId,
-        slot_name: &str,
+        slot_name: &'static str,
         content: &mut dyn ElementContentProvider,
     );
 }

@@ -35,8 +35,8 @@
 //!   supplies the node machinery.
 //! - [`protocol`] defines the element-based UI protocol, a native-language contract
 //!   between an application and a *presenter* that owns windows and element trees.
-//! - [`element`] links the protocol to the core: [`ElementNode`](element::ElementNode)
-//!   represents an element, and [`RetracePanelHandler`](element::RetracePanelHandler)
+//! - [`element`] links the protocol to the core: [`ElementNodeBase`](element::ElementNodeBase)
+//!   underlies every element node, and [`RetracePanelHandler`](element::RetracePanelHandler)
 //!   runs a component as the contents of a panel.
 //!
 //! # Example

@@ -192,10 +192,6 @@ impl EncapsulatedComponent for ComponentChildSite {
 // ComponentInstance / ComponentDelegate
 //=============================================================================
 
-/// A mode selector used to select blanket implementations for components.
-/// A component instance struct need to implement [`DelegateNode`] with this mode.
-pub struct ComponentDelegateMode {}
-
 /// An instance of a component: the struct that holds the component's per-instance state
 /// and defines its build procedure.
 ///
