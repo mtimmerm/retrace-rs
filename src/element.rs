@@ -968,7 +968,7 @@ impl BuildContext for ElementSlotBuildContext {
 /// [`ElementPanelUpdateSink`], and [`ElementContentSink`] (usually through
 /// [`DisplayOnlyElementNode`]).
 pub struct RetracePanelHandler {
-    root_component: Box<dyn EncapsulatedComponent + Send>,
+    root_component: Arc<dyn EncapsulatedComponent + Send + Sync>,
     error_reporter: Arc<dyn ErrorReporter + Send + Sync>,
     /// Created by `handle_create`.
     panel: Option<Panel>,
@@ -984,7 +984,7 @@ impl RetracePanelHandler {
     /// Create a handler that presents `root_component`, reporting errors to
     /// `error_reporter`.
     pub fn new(
-        root_component: Box<dyn EncapsulatedComponent + Send>,
+        root_component: Arc<dyn EncapsulatedComponent + Send + Sync>,
         error_reporter: Arc<dyn ErrorReporter + Send + Sync>,
     ) -> Self {
         Self {

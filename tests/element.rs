@@ -105,10 +105,10 @@ struct Harness {
 }
 
 impl Harness {
-    fn new(root: impl EncapsulatedComponent + Send + 'static) -> Self {
+    fn new(root: impl EncapsulatedComponent + Send + Sync + 'static) -> Self {
         let errors = Arc::new(Errors::default());
         Self {
-            handler: RetracePanelHandler::new(Box::new(root), errors.clone()),
+            handler: RetracePanelHandler::new(Arc::new(root), errors.clone()),
             connection: Arc::new(FakeConnection::default()),
             errors,
             sink: RecordingSink::default(),
