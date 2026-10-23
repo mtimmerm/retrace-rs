@@ -22,7 +22,7 @@
 //!   [`DisplayOnlyElementNode`] is the ready-made node for display-only elements.
 //! - The interfaces that element nodes obtain from their contexts:
 //!   [`ElementPanelUpdateSink`] from the [`CompletionContext`] passed to `complete`
-//!   (with `get_mut`), and [`ElementContentSink`] from the render target passed to
+//!   (with `get`), and [`ElementContentSink`] from the render target passed to
 //!   `render` (with `get_mut`).
 //!
 //! # How input and refreshes flow
@@ -43,14 +43,15 @@
 //! the targeted slot (or the root) and sends the new content to the presenter if it
 //! changed.
 //!
-//! # The update sink
+//! # The presenter's sinks
 //!
-//! The [`ElementPanelUpdateSink`] that the presenter passes to a handler call is handed
-//! to every node completed during that call, through the [`ElementCompletionContext`]:
-//! an element node obtains it with `InterfaceKey::<dyn ElementPanelUpdateSink>::get(cx)`
-//! and writes its updates straight to it.  Rendered content, on the other hand, is
-//! collected in an [`ElementContent`] and then given to the sink as the content of a
-//! slot.
+//! Nothing is buffered on the way to the presenter.  The [`ElementPanelUpdateSink`]
+//! that the presenter passes to a handler call is handed to every node completed during
+//! that call, through the [`ElementCompletionContext`]: an element node obtains it with
+//! `InterfaceKey::<dyn ElementPanelUpdateSink>::get(cx)` and writes its updates straight
+//! to it.  When a slot's content has changed, the slot is given to the sink as a
+//! [`SiteContent`], and the [`ElementContentSink`] that the presenter supplies to read it
+//! becomes the [`ElementRenderTarget`] that the slot's nodes render into.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock, Weak};
@@ -793,85 +794,54 @@ pub trait ElementPanelContext {
 // Rendered content
 //=============================================================================
 
-/// One item of element content: a child element or a run of text.
-#[derive(Clone, Debug, PartialEq)]
-pub enum ContentItem {
-    /// A child element, by ID.
-    Element(ElementId),
-    /// A run of text.
-    Text(String),
+/// The render target passed to [`Node::render`](crate::core::Node::render) in an
+/// element-based UI.  It lends the presenter's [`ElementContentSink`] to the nodes being
+/// rendered, both as itself and as the [`TextContentSink`] that the standard text nodes
+/// use (both by `get_mut`).
+pub struct ElementRenderTarget<'s> {
+    sink: &'s mut dyn ElementContentSink,
 }
 
-/// Recorded element content.
-///
-/// This is the render target passed to [`Node::render`](crate::core::Node::render) in an element-based UI: it
-/// provides [`ElementContentSink`] and [`TextContentSink`] (both by `get_mut`) and
-/// records what nodes write.  It is also an [`ElementContentProvider`] that replays the
-/// recorded content into any sink.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct ElementContent {
-    items: Vec<ContentItem>,
-}
-
-impl ElementContent {
-    /// Render `site` and return its content.
-    pub fn of_site(site: &mut NodeSite) -> Self {
-        let mut content = Self::default();
-        site.render(&mut content);
-        content
-    }
-
-    /// The recorded items, in order.
-    pub fn items(&self) -> &[ContentItem] {
-        &self.items
-    }
-
-    /// Take the recorded items.
-    pub fn into_items(self) -> Vec<ContentItem> {
-        self.items
+impl<'s> ElementRenderTarget<'s> {
+    /// Create a render target that writes to `sink`.
+    pub fn new(sink: &'s mut dyn ElementContentSink) -> Self {
+        Self { sink }
     }
 }
 
-impl TextContentSink for ElementContent {
-    fn add_text(&mut self, text: &str) {
-        self.items.push(ContentItem::Text(text.to_owned()));
-    }
-}
-
-impl ElementContentSink for ElementContent {
-    fn add_element(&mut self, target_id: ElementId) {
-        self.items.push(ContentItem::Element(target_id));
-    }
-}
-
-impl ElementContentProvider for ElementContent {
-    fn get_element_content(&mut self, sink: &mut dyn ElementContentSink) {
-        for item in &self.items {
-            match item {
-                ContentItem::Element(id) => sink.add_element(*id),
-                ContentItem::Text(text) => sink.add_text(text),
-            }
-        }
-    }
-}
-
-impl FlexObject for ElementContent {
+impl<'s> FlexObject for ElementRenderTarget<'s> {
     fn provide_mut<'a>(&'a mut self, request: &mut InterfaceRequest<'a, '_>) {
+        // As in `ElementCompletionContext::provide`: the presenter's sink is borrowed
+        // for the `set_element_slot` call, but an interface obtained through
+        // `InterfaceKey` must be a `'static` type.  The borrow handed out is still
+        // bounded by `'a`; only the trait object's own lifetime bound is widened.
+        //
+        // SAFETY: the reference stays bounded by `'a`, which is within `'s`, the borrow
+        // of the sink; and neither `ElementContentSink` nor its supertrait
+        // `TextContentSink` has any method or supertrait through which a `'static`
+        // bound could be exploited, so widening the bound cannot be observed unsoundly.
+        let sink: &'a mut (dyn ElementContentSink + 'static) = unsafe {
+            std::mem::transmute::<
+                &'a mut (dyn ElementContentSink + 's),
+                &'a mut (dyn ElementContentSink + 'static),
+            >(&mut *self.sink)
+        };
         if request.wants::<dyn ElementContentSink>() {
-            request.provide_mut::<dyn ElementContentSink>(self);
+            request.provide_mut::<dyn ElementContentSink>(sink);
         } else {
-            request.provide_mut::<dyn TextContentSink>(self);
+            request.provide_mut::<dyn TextContentSink>(sink);
         }
     }
 }
 
 /// Presents the rendered content of a [`NodeSite`] as an [`ElementContentProvider`],
-/// for [`ElementPanelUpdateSink::set_element_slot`].
+/// for [`ElementPanelUpdateSink::set_element_slot`].  The site is rendered straight into
+/// the sink that the presenter supplies.
 pub struct SiteContent<'a>(pub &'a mut NodeSite);
 
 impl ElementContentProvider for SiteContent<'_> {
     fn get_element_content(&mut self, sink: &mut dyn ElementContentSink) {
-        ElementContent::of_site(self.0).get_element_content(sink);
+        self.0.render(&mut ElementRenderTarget::new(sink));
     }
 }
 
