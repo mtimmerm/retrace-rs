@@ -22,7 +22,7 @@
 //!   [`DisplayOnlyElementNode`] is the ready-made node for display-only elements.
 //! - The interfaces that element nodes obtain from their contexts:
 //!   [`ElementPanelUpdateSink`] from the [`CompletionContext`] passed to `complete`
-//!   (with `get`), and [`ElementContentSink`] from the render target passed to
+//!   (with `get_mut`), and [`ElementContentSink`] from the render target passed to
 //!   `render` (with `get_mut`).
 //!
 //! # How input and refreshes flow
@@ -48,8 +48,8 @@
 //! Nothing is buffered on the way to the presenter.  The [`ElementPanelUpdateSink`]
 //! that the presenter passes to a handler call is handed to every node completed during
 //! that call, through the [`ElementCompletionContext`]: an element node obtains it with
-//! `InterfaceKey::<dyn ElementPanelUpdateSink>::get(cx)` and writes its updates straight
-//! to it.  When a slot's content has changed, the slot is given to the sink as a
+//! `InterfaceKey::<dyn ElementPanelUpdateSink>::get_mut(cx)` and writes its updates
+//! straight to it.  When a slot's content has changed, the slot is given to the sink as a
 //! [`SiteContent`], and the [`ElementContentSink`] that the presenter supplies to read it
 //! becomes the [`ElementRenderTarget`] that the slot's nodes render into.
 
@@ -112,7 +112,7 @@ pub trait ElementInputHandler: Send + Sync {
     /// to be sent to `update_sink` if necessary.
     fn handle_content_refresh(
         &self,
-        update_sink: &dyn ElementPanelUpdateSink,
+        update_sink: &mut dyn ElementPanelUpdateSink,
         slot_names: &[&'static str],
     );
 }
@@ -137,7 +137,7 @@ where
 
     fn handle_content_refresh(
         &self,
-        update_sink: &dyn ElementPanelUpdateSink,
+        update_sink: &mut dyn ElementPanelUpdateSink,
         slot_names: &[&'static str],
     ) {
         self.delegate_ref()
@@ -562,13 +562,14 @@ impl ElementNodeBase {
         id: ElementId,
         only: Option<&[&'static str]>,
         force: bool,
-        sink: &dyn ElementPanelUpdateSink,
+        sink: &mut dyn ElementPanelUpdateSink,
     ) {
         for slot in self.slots.iter() {
             if only.is_some_and(|only| !only.contains(&slot.name)) {
                 continue;
             }
-            let mut slot_cx = ElementCompletionContext::new(self.ctx.clone(), id, slot.name, sink);
+            let mut slot_cx =
+                ElementCompletionContext::new(self.ctx.clone(), id, slot.name, &mut *sink);
             if slot.site.complete(&mut slot_cx) || force {
                 sink.set_element_slot(id, slot.name, &mut SiteContent(&mut slot.site.lock()));
             }
@@ -579,7 +580,7 @@ impl ElementNodeBase {
     /// named slots and send their content where it changed.
     pub fn handle_content_refresh(
         &self,
-        update_sink: &dyn ElementPanelUpdateSink,
+        update_sink: &mut dyn ElementPanelUpdateSink,
         slot_names: &[&'static str],
     ) {
         if let Some(id) = self.id() {
@@ -662,7 +663,7 @@ impl NodeDelegate for ElementNodeBase {
             (props, listeners)
         };
 
-        let Some(sink) = InterfaceKey::<dyn ElementPanelUpdateSink>::get(cx) else {
+        let Some(sink) = InterfaceKey::<dyn ElementPanelUpdateSink>::get_mut(cx) else {
             // Nothing can be sent to the presenter; what would have been sent is
             // discarded.
             return is_new;
@@ -851,13 +852,13 @@ impl ElementContentProvider for SiteContent<'_> {
 
 /// The [`CompletionContext`] passed to [`Node::complete`](crate::core::Node::complete)
 /// for nodes inside an element slot (or the panel root).  It provides the
-/// [`ElementPanelUpdateSink`] of the current handler call by `get`, and its child build
+/// [`ElementPanelUpdateSink`] of the current handler call by `get_mut`, and its child build
 /// contexts refresh the slot it was created for.
 pub struct ElementCompletionContext<'s> {
     build_ctx: Arc<dyn BuildContext>,
     target_id: ElementId,
     slot_name: &'static str,
-    sink: &'s dyn ElementPanelUpdateSink,
+    sink: &'s mut dyn ElementPanelUpdateSink,
 }
 
 impl<'s> ElementCompletionContext<'s> {
@@ -868,7 +869,7 @@ impl<'s> ElementCompletionContext<'s> {
         build_ctx: Arc<dyn BuildContext>,
         target_id: ElementId,
         slot_name: &'static str,
-        sink: &'s dyn ElementPanelUpdateSink,
+        sink: &'s mut dyn ElementPanelUpdateSink,
     ) -> Self {
         Self {
             build_ctx,
@@ -880,7 +881,7 @@ impl<'s> ElementCompletionContext<'s> {
 }
 
 impl<'s> FlexObject for ElementCompletionContext<'s> {
-    fn provide<'a>(&'a self, request: &mut InterfaceRequest<'a, '_>) {
+    fn provide_mut<'a>(&'a mut self, request: &mut InterfaceRequest<'a, '_>) {
         // An interface obtained through `InterfaceKey` must be a `'static` type, but the
         // presenter's sink is a trait object borrowed for the handler call.  The borrow
         // we hand out is still bounded by `'a`, the borrow of this context; only the
@@ -890,13 +891,13 @@ impl<'s> FlexObject for ElementCompletionContext<'s> {
         // of the sink; and `ElementPanelUpdateSink` has no method or supertrait through
         // which a `'static` bound could be exploited (nothing downcasts it or keeps it
         // beyond the borrow), so widening the bound cannot be observed unsoundly.
-        let sink: &'a (dyn ElementPanelUpdateSink + 'static) = unsafe {
+        let sink: &'a mut (dyn ElementPanelUpdateSink + 'static) = unsafe {
             std::mem::transmute::<
-                &'a (dyn ElementPanelUpdateSink + 's),
-                &'a (dyn ElementPanelUpdateSink + 'static),
-            >(self.sink)
+                &'a mut (dyn ElementPanelUpdateSink + 's),
+                &'a mut (dyn ElementPanelUpdateSink + 'static),
+            >(&mut *self.sink)
         };
-        request.provide::<dyn ElementPanelUpdateSink>(sink);
+        request.provide_mut::<dyn ElementPanelUpdateSink>(sink);
     }
 }
 
@@ -999,7 +1000,7 @@ impl RetracePanelHandler {
     fn dispatch_input(
         &mut self,
         target_id: ElementId,
-        update_sink: &dyn ElementPanelUpdateSink,
+        update_sink: &mut dyn ElementPanelUpdateSink,
         what: &str,
         deliver: impl FnOnce(&dyn ElementInputHandler),
     ) {
@@ -1024,14 +1025,18 @@ impl ElementPanelHandler for RetracePanelHandler {
     fn handle_create(
         &mut self,
         connection: Arc<dyn ElementPanelConnection>,
-        update_sink: &dyn ElementPanelUpdateSink,
+        update_sink: &mut dyn ElementPanelUpdateSink,
     ) {
         let ctx = PanelContext::new(connection, self.error_reporter.clone());
         let root_site = RootSite::new(ctx.clone());
         ctx.set_refresh_pending();
         self.root_component.at(&root_site);
-        let mut cx =
-            ElementCompletionContext::new(ctx.clone(), TARGET_ID_ROOT, SLOT_MAIN, update_sink);
+        let mut cx = ElementCompletionContext::new(
+            ctx.clone(),
+            TARGET_ID_ROOT,
+            SLOT_MAIN,
+            &mut *update_sink,
+        );
         root_site.complete(&mut cx);
         update_sink.set_element_slot(
             TARGET_ID_ROOT,
@@ -1051,7 +1056,7 @@ impl ElementPanelHandler for RetracePanelHandler {
     fn handle_input_event(
         &mut self,
         target_id: ElementId,
-        update_sink: &dyn ElementPanelUpdateSink,
+        update_sink: &mut dyn ElementPanelUpdateSink,
         name: &str,
     ) {
         self.dispatch_input(target_id, update_sink, name, |handler| {
@@ -1062,7 +1067,7 @@ impl ElementPanelHandler for RetracePanelHandler {
     fn handle_input_value(
         &mut self,
         target_id: ElementId,
-        update_sink: &dyn ElementPanelUpdateSink,
+        update_sink: &mut dyn ElementPanelUpdateSink,
         name: &str,
         value: &ElementValue,
     ) {
@@ -1074,7 +1079,7 @@ impl ElementPanelHandler for RetracePanelHandler {
     fn handle_resize(
         &mut self,
         target_id: ElementId,
-        update_sink: &dyn ElementPanelUpdateSink,
+        update_sink: &mut dyn ElementPanelUpdateSink,
         name: &str,
         width: f64,
         height: f64,
@@ -1192,7 +1197,7 @@ impl PanelContext {
     fn process_refresh_requests(
         self: &Arc<Self>,
         root_site: &RootSite,
-        update_sink: &dyn ElementPanelUpdateSink,
+        update_sink: &mut dyn ElementPanelUpdateSink,
     ) {
         self.set_refresh_pending();
         let mut refresh_count = 0;
@@ -1218,7 +1223,7 @@ impl PanelContext {
                             self.clone(),
                             TARGET_ID_ROOT,
                             SLOT_MAIN,
-                            update_sink,
+                            &mut *update_sink,
                         );
                         if root_site.complete(&mut cx) {
                             update_sink.set_element_slot(

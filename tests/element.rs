@@ -1,7 +1,6 @@
 //! Tests for the `components`, `protocol`, and `element` modules, driven through a fake
 //! presenter that records every protocol call.
 
-use std::cell::RefCell;
 use std::error::Error;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Weak};
@@ -51,34 +50,30 @@ impl ElementContentSink for ContentCollector {
 /// Records protocol calls as strings.
 #[derive(Default)]
 struct RecordingSink {
-    log: RefCell<Vec<String>>,
+    log: Vec<String>,
 }
 
 impl ElementPanelUpdateSink for RecordingSink {
-    fn create_element(&self, target_id: ElementId, iface: &str, style: &str) {
+    fn create_element(&mut self, target_id: ElementId, iface: &str, style: &str) {
         self.log
-            .borrow_mut()
             .push(format!("create #{target_id} {iface}/{style}"));
     }
-    fn set_element_listeners(&self, target_id: ElementId, events: &[&str]) {
+    fn set_element_listeners(&mut self, target_id: ElementId, events: &[&str]) {
         self.log
-            .borrow_mut()
             .push(format!("listeners #{target_id} {}", events.join(",")));
     }
-    fn set_element_prop(&self, target_id: ElementId, name: &str, value: &ElementValue) {
-        self.log
-            .borrow_mut()
-            .push(format!("prop #{target_id} {name}={value:?}"));
+    fn set_element_prop(&mut self, target_id: ElementId, name: &str, value: &ElementValue) {
+        self.log.push(format!("prop #{target_id} {name}={value:?}"));
     }
     fn set_element_slot(
-        &self,
+        &mut self,
         target_id: ElementId,
         slot_name: &str,
         content: &mut dyn ElementContentProvider,
     ) {
         let mut collector = ContentCollector::default();
         content.get_element_content(&mut collector);
-        self.log.borrow_mut().push(format!(
+        self.log.push(format!(
             "slot #{target_id} {slot_name:?} = [{}]",
             collector.0.join(" ")
         ));
@@ -117,22 +112,22 @@ impl Harness {
 
     fn create(&mut self) -> Vec<String> {
         self.handler
-            .handle_create(self.connection.clone(), &self.sink);
+            .handle_create(self.connection.clone(), &mut self.sink);
         self.take_log()
     }
 
     fn take_log(&mut self) -> Vec<String> {
-        self.sink.log.take()
+        std::mem::take(&mut self.sink.log)
     }
 
     fn input_value(&mut self, id: ElementId, value: impl Into<ElementValue>) -> Vec<String> {
         self.handler
-            .handle_input_value(id, &self.sink, INPUT_VALUE, &value.into());
+            .handle_input_value(id, &mut self.sink, INPUT_VALUE, &value.into());
         self.take_log()
     }
 
     fn input_event(&mut self, id: ElementId, name: &str) -> Vec<String> {
-        self.handler.handle_input_event(id, &self.sink, name);
+        self.handler.handle_input_event(id, &mut self.sink, name);
         self.take_log()
     }
 
