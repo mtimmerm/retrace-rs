@@ -1,0 +1,315 @@
+//! Tests for the standard element components, driven through the fake presenter.
+
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
+use common::*;
+use retrace::core::*;
+use retrace::protocol::*;
+use retrace::standard_controls::*;
+use retrace::standard_elements::*;
+
+mod common;
+
+/// Shared, settable state for a root build procedure, plus the root's refresh
+/// procedure so that tests can rebuild after changing it.
+#[derive(Default)]
+struct Knobs {
+    name: Mutex<&'static str>,
+    text: Mutex<String>,
+    refresh: Mutex<Option<RefreshProc>>,
+}
+
+impl Knobs {
+    fn capture(&self, site: &dyn ChildPosition) {
+        *self.refresh.lock().unwrap() = Some(site.context().refresh_proc());
+    }
+    fn refresh(&self) {
+        self.refresh.lock().unwrap().as_ref().unwrap()();
+    }
+}
+
+#[test]
+fn display_only_components_reuse_or_replace_nodes() {
+    let knobs = Arc::new(Knobs {
+        name: Mutex::new("star"),
+        text: Mutex::new("a".into()),
+        ..Default::default()
+    });
+    let k = knobs.clone();
+    let mut h = Harness::with_procedure(move |site: &dyn ChildPosition| {
+        k.capture(site);
+        let row = site.fragment();
+        ElementIconComponent.at(row.next(), *k.name.lock().unwrap());
+        ElementStringFormatterComponent.at(row.next(), "upper", &k.text.lock().unwrap());
+    });
+    assert_eq!(
+        h.create(),
+        [
+            "create #1 icon/star",
+            "create #2 stringFormatter/upper",
+            "prop #2 value=String(\"a\")",
+            "slot #0 \"\" = [#1 #2]",
+        ]
+    );
+
+    // Same inputs: the nodes are reused and nothing is sent.
+    knobs.refresh();
+    assert!(h.pong().is_empty());
+
+    // A different icon name is a different style, so the icon node is replaced (and the
+    // freed ID is reused); the formatter is reused with its new value.
+    *knobs.name.lock().unwrap() = "heart";
+    *knobs.text.lock().unwrap() = "b".into();
+    knobs.refresh();
+    assert_eq!(
+        h.pong(),
+        [
+            "create #1 icon/heart",
+            "prop #2 value=String(\"b\")",
+            "slot #0 \"\" = [#1 #2]",
+        ]
+    );
+    assert!(h.errors().is_empty());
+}
+
+#[test]
+fn container_and_list_fill_their_slots() {
+    let mut h = Harness::with_procedure(|site: &dyn ChildPosition| {
+        let container = ElementContainerComponent.at(site, "card");
+        container.title().text("Title");
+        let items = ElementListComponent.at(container.content(), "bullets");
+        items.next().text("one");
+        items.next().text("two");
+    });
+    assert_eq!(
+        h.create(),
+        [
+            "create #1 container/card",
+            "slot #1 \"title\" = [\"Title\"]",
+            "create #2 list/bullets",
+            "slot #2 \"\" = [\"one\" \"two\"]",
+            "slot #1 \"\" = [#2]",
+            "slot #0 \"\" = [#1]",
+        ]
+    );
+}
+
+#[test]
+fn button_reports_clicks_from_its_event() {
+    let clicks = Arc::new(AtomicUsize::new(0));
+    let c = clicks.clone();
+    let mut h = Harness::with_procedure(move |site: &dyn ChildPosition| {
+        let button = ElementButtonComponent.at(site, "primary", "ok");
+        button.label().text("OK");
+        if button.is_clicked() {
+            c.fetch_add(1, Ordering::SeqCst);
+        }
+    });
+    assert_eq!(
+        h.create(),
+        [
+            "create #1 button/primary",
+            "prop #1 id=String(\"ok\")",
+            "prop #1 enabled=Bool(true)",
+            "listeners #1 c",
+            "slot #1 \"label\" = [\"OK\"]",
+            "slot #0 \"\" = [#1]",
+        ]
+    );
+    assert_eq!(clicks.load(Ordering::SeqCst), 0);
+
+    // The click event is listened for: the root rebuilds and sees the click.  Nothing
+    // changed in the presentation, so nothing is sent.
+    assert!(h.input_event(1, INPUT_CLICK).is_empty());
+    assert_eq!(clicks.load(Ordering::SeqCst), 1);
+
+    // An event that is not listened for does nothing.
+    assert!(h.input_event(1, INPUT_FOCUS).is_empty());
+    assert_eq!(clicks.load(Ordering::SeqCst), 1);
+    assert!(h.errors().is_empty());
+}
+
+#[test]
+fn string_input_tracks_user_and_application_values() {
+    let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+    let app_value = Arc::new(Mutex::new(None::<&str>));
+    let (s, a) = (seen.clone(), app_value.clone());
+    let mut h = Harness::with_procedure(move |site: &dyn ChildPosition| {
+        let input = ElementStringComponent.at(site, "text", "name", true, "");
+        input.placeholder().text("Your name");
+        if input.is_changed() {
+            s.lock().unwrap().push(input.value());
+        }
+        if let Some(v) = *a.lock().unwrap() {
+            input.set_value(v.to_owned());
+        }
+        input.set_enabled(input.is_set() || input.value().is_empty());
+    });
+    assert_eq!(
+        h.create(),
+        [
+            "create #1 stringInput/text",
+            "prop #1 id=String(\"name\")",
+            "prop #1 required=Bool(true)",
+            "prop #1 value=String(\"\")",
+            "prop #1 enabled=Bool(true)",
+            "listeners #1 =",
+            "slot #1 \"placeholder\" = [\"Your name\"]",
+            "slot #0 \"\" = [#1]",
+        ]
+    );
+
+    // The value is listened for, so receiving it rebuilds, and the build reads it.
+    // Nothing in the presentation changed, so nothing is sent.
+    assert!(h.input_value(1, "Bob").is_empty());
+    assert_eq!(*seen.lock().unwrap(), ["Bob"]);
+
+    // The application sets a value: it is sent as a prop.
+    *app_value.lock().unwrap() = Some("Alice");
+    assert_eq!(h.input_value(1, "Bob"), ["prop #1 value=String(\"Alice\")"]);
+    // The build saw the value input again, but the user's value was unchanged.
+    assert_eq!(*seen.lock().unwrap(), ["Bob", "Bob"]);
+    assert!(h.errors().is_empty());
+}
+
+#[test]
+fn boolean_and_number_inputs_report_set_values() {
+    let state = Arc::new(Mutex::new((None::<bool>, f64::NAN)));
+    let st = state.clone();
+    let mut h = Harness::with_procedure(move |site: &dyn ChildPosition| {
+        let row = site.fragment();
+        let flag = ElementBooleanComponent.at(row.next(), "check", "flag", false, None);
+        let num = ElementNumberComponent.at(row.next(), "spin", "num", true, 0.0, 10.0, f64::NAN);
+        flag.is_changed();
+        num.is_changed();
+        let mut st = st.lock().unwrap();
+        st.0 = flag.is_set().then(|| flag.value()).flatten();
+        st.1 = if num.is_set() { num.value() } else { f64::NAN };
+    });
+    let log = h.create();
+    assert!(log.contains(&"prop #1 value=Null".to_string()), "{log:?}");
+    assert!(
+        log.contains(&"prop #2 minValue=Number(0.0)".to_string()),
+        "{log:?}"
+    );
+    assert!(
+        log.contains(&"prop #2 maxValue=Number(10.0)".to_string()),
+        "{log:?}"
+    );
+    assert!(
+        log.contains(&"prop #2 value=Number(NaN)".to_string()),
+        "{log:?}"
+    );
+
+    h.input_value(1, true);
+    h.input_value(2, 7.5);
+    let (flag, num) = *state.lock().unwrap();
+    assert_eq!(flag, Some(true));
+    assert_eq!(num, 7.5);
+    assert!(h.errors().is_empty());
+}
+
+#[test]
+fn page_control_clamps_page_numbers() {
+    let request = Arc::new(Mutex::new(None::<isize>));
+    let r = request.clone();
+    let mut h = Harness::with_procedure(move |site: &dyn ChildPosition| {
+        let pages = ElementPageComponent.at(site, "tabs", "p", 3, 0);
+        pages.is_changed();
+        if let Some(n) = *r.lock().unwrap() {
+            pages.change_page(n);
+        }
+        pages.current_page().text(&format!(
+            "page {} of {}",
+            pages.page_number(),
+            pages.page_count()
+        ));
+    });
+    assert_eq!(
+        h.create(),
+        [
+            "create #1 page/tabs",
+            "prop #1 id=String(\"p\")",
+            "prop #1 pageCount=Number(3.0)",
+            "prop #1 pageNumber=Number(0.0)",
+            "prop #1 enabled=Bool(true)",
+            "listeners #1 =",
+            "slot #1 \"currentPage\" = [\"page 0 of 3\"]",
+            "slot #0 \"\" = [#1]",
+        ]
+    );
+
+    // The user moves to page 1: the control follows the presenter (no prop is sent
+    // back) and the build sees the new page.
+    assert_eq!(
+        h.input_value(1, 1.0),
+        ["slot #1 \"currentPage\" = [\"page 1 of 3\"]"]
+    );
+
+    // The application changes the page: out-of-range requests are clamped.
+    *request.lock().unwrap() = Some(7);
+    assert_eq!(
+        h.input_value(1, 1.0),
+        [
+            "prop #1 pageNumber=Number(2.0)",
+            "slot #1 \"currentPage\" = [\"page 2 of 3\"]",
+        ]
+    );
+    *request.lock().unwrap() = Some(-5);
+    assert_eq!(
+        h.input_value(1, 1.0),
+        [
+            "prop #1 pageNumber=Number(0.0)",
+            "slot #1 \"currentPage\" = [\"page 0 of 3\"]",
+        ]
+    );
+    assert!(h.errors().is_empty());
+}
+
+#[test]
+fn expander_follows_user_and_application_state() {
+    let app = Arc::new(Mutex::new(None::<bool>));
+    let a = app.clone();
+    let mut h = Harness::with_procedure(move |site: &dyn ChildPosition| {
+        let exp = ElementExpanderComponent.at(site, "section", "more");
+        exp.label().text("More");
+        if let Some(expanded) = *a.lock().unwrap() {
+            exp.set_expanded(expanded);
+        }
+        if exp.is_expanded() {
+            exp.content().text("Details");
+        }
+        exp.is_changed();
+    });
+    assert_eq!(
+        h.create(),
+        [
+            "create #1 expander/section",
+            "prop #1 id=String(\"more\")",
+            "prop #1 expanded=Bool(false)",
+            "prop #1 enabled=Bool(true)",
+            "listeners #1 +,-",
+            "slot #1 \"label\" = [\"More\"]",
+            "slot #0 \"\" = [#1]",
+        ]
+    );
+
+    // The user expands it: the control follows the presenter (no prop is sent back)
+    // and the build fills in the content.
+    assert_eq!(
+        h.input_event(1, INPUT_EXPAND),
+        ["slot #1 \"\" = [\"Details\"]"]
+    );
+
+    // The user collapses it: the content is remembered, so nothing is sent.
+    assert!(h.input_event(1, INPUT_COLLAPSE).is_empty());
+
+    // The application expands it: the prop is sent; the content is unchanged.
+    *app.lock().unwrap() = Some(true);
+    assert_eq!(
+        h.input_event(1, INPUT_COLLAPSE),
+        ["prop #1 expanded=Bool(true)"]
+    );
+    assert!(h.errors().is_empty());
+}

@@ -1,10 +1,10 @@
 //! Tests for the `components`, `protocol`, and `element` modules, driven through a fake
 //! presenter that records every protocol call.
 
-use std::error::Error;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 
+use common::*;
 use delegate_trait::delegate_trait;
 use retrace::components::*;
 use retrace::core::*;
@@ -12,137 +12,7 @@ use retrace::element::*;
 use retrace::flex::*;
 use retrace::protocol::*;
 
-// ---------------------------------------------------------------------------
-// Fake presenter
-// ---------------------------------------------------------------------------
-
-#[derive(Default)]
-struct FakeConnection {
-    pings: Mutex<Vec<ElementId>>,
-    closed: AtomicUsize,
-}
-
-impl ElementPanelConnection for FakeConnection {
-    fn close(&self) {
-        self.closed.fetch_add(1, Ordering::SeqCst);
-    }
-    fn ping(&self, target_id: ElementId) {
-        self.pings.lock().unwrap().push(target_id);
-    }
-}
-
-/// Collects the content written for a slot as a list of `#id` and `"text"` items.
-#[derive(Default)]
-struct ContentCollector(Vec<String>);
-
-impl TextContentSink for ContentCollector {
-    fn add_text(&mut self, text: &str) {
-        self.0.push(format!("{text:?}"));
-    }
-}
-
-impl ElementContentSink for ContentCollector {
-    fn add_element(&mut self, target_id: ElementId) {
-        self.0.push(format!("#{target_id}"));
-    }
-}
-
-/// Records protocol calls as strings.
-#[derive(Default)]
-struct RecordingSink {
-    log: Vec<String>,
-}
-
-impl ElementPanelUpdateSink for RecordingSink {
-    fn create_element(&mut self, target_id: ElementId, iface: &str, style: &str) {
-        self.log
-            .push(format!("create #{target_id} {iface}/{style}"));
-    }
-    fn set_element_listeners(&mut self, target_id: ElementId, events: &[&str]) {
-        self.log
-            .push(format!("listeners #{target_id} {}", events.join(",")));
-    }
-    fn set_element_prop(&mut self, target_id: ElementId, name: &str, value: &ElementValue) {
-        self.log.push(format!("prop #{target_id} {name}={value:?}"));
-    }
-    fn set_element_slot(
-        &mut self,
-        target_id: ElementId,
-        slot_name: &str,
-        content: &mut dyn ElementContentProvider,
-    ) {
-        let mut collector = ContentCollector::default();
-        content.get_element_content(&mut collector);
-        self.log.push(format!(
-            "slot #{target_id} {slot_name:?} = [{}]",
-            collector.0.join(" ")
-        ));
-    }
-}
-
-#[derive(Default)]
-struct Errors(Mutex<Vec<String>>);
-
-impl ErrorReporter for Errors {
-    fn report(&self, context_message: &str, error: &dyn Error) {
-        self.0
-            .lock()
-            .unwrap()
-            .push(format!("{context_message}: {error}"));
-    }
-}
-
-struct Harness {
-    handler: RetracePanelHandler,
-    connection: Arc<FakeConnection>,
-    errors: Arc<Errors>,
-    sink: RecordingSink,
-}
-
-impl Harness {
-    fn new(root: impl EncapsulatedComponent + Send + Sync + 'static) -> Self {
-        let errors = Arc::new(Errors::default());
-        Self {
-            handler: RetracePanelHandler::new(Arc::new(root), errors.clone()),
-            connection: Arc::new(FakeConnection::default()),
-            errors,
-            sink: RecordingSink::default(),
-        }
-    }
-
-    fn create(&mut self) -> Vec<String> {
-        self.handler
-            .handle_create(self.connection.clone(), &mut self.sink);
-        self.take_log()
-    }
-
-    fn take_log(&mut self) -> Vec<String> {
-        std::mem::take(&mut self.sink.log)
-    }
-
-    fn input_value(&mut self, id: ElementId, value: impl Into<ElementValue>) -> Vec<String> {
-        self.handler
-            .handle_input_value(id, &mut self.sink, INPUT_VALUE, &value.into());
-        self.take_log()
-    }
-
-    fn input_event(&mut self, id: ElementId, name: &str) -> Vec<String> {
-        self.handler.handle_input_event(id, &mut self.sink, name);
-        self.take_log()
-    }
-
-    fn pong(&mut self) -> Vec<String> {
-        self.input_event(TARGET_ID_ROOT, INPUT_PONG)
-    }
-
-    fn pings(&self) -> Vec<ElementId> {
-        self.connection.pings.lock().unwrap().clone()
-    }
-
-    fn errors(&self) -> Vec<String> {
-        self.errors.0.lock().unwrap().clone()
-    }
-}
+mod common;
 
 /// Installs a component instance at a site, reusing an existing one of the same type.
 fn component<I: ComponentInstance + Node>(

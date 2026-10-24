@@ -38,6 +38,11 @@
 //! - [`element`] links the protocol to the core: [`ElementNodeBase`](element::ElementNodeBase)
 //!   underlies every element node, and [`RetracePanelHandler`](element::RetracePanelHandler)
 //!   runs a component as the contents of a panel.
+//! - [`standard_controls`] defines the standard control interfaces: the component
+//!   traits, whose implementations a *design system* aggregates, and the control traits
+//!   that build procedures use.
+//! - [`standard_elements`] implements the standard controls with element nodes, for any
+//!   presenter that supports the standard element interfaces.
 //!
 //! # Example
 //!
@@ -118,3 +123,5 @@ pub mod core;
 pub mod element;
 pub mod flex;
 pub mod protocol;
+pub mod standard_controls;
+pub mod standard_elements;

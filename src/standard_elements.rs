@@ -1,0 +1,1115 @@
+//! Implementations of the standard controls ([`standard_controls`](crate::standard_controls))
+//! based on the element protocol.
+//!
+//! These work with any element presenter that supports the standard element interfaces
+//! described here.  Each component is a unit struct (for example
+//! [`ElementButtonComponent`]) implementing the corresponding standard component trait;
+//! its `at` method places an element node at the site, reusing the node already there
+//! when it has the same interface, style, and identity, and returns the node as the
+//! standard control.
+//!
+//! # The standard element interfaces
+//!
+//! The interface names, property names, and slot names that these components use are
+//! the contract with the presenter.  They are published as constants so that presenters
+//! can refer to them.  The input that the interactive elements listen for is the
+//! standard input of the protocol (the `INPUT_*` constants); presenters need no special
+//! event names.
+//!
+//! | Interface | Props | Slots | Input |
+//! |---|---|---|---|
+//! | [`icon`](IFACE_ICON) | | | |
+//! | [`display`](IFACE_DISPLAY) | | | |
+//! | [`stringFormatter`](IFACE_STRING_FORMATTER) | `value` | | |
+//! | [`numberFormatter`](IFACE_NUMBER_FORMATTER) | `value` | | |
+//! | [`container`](IFACE_CONTAINER) | | `title`, main | |
+//! | [`image`](IFACE_IMAGE) | `src` | `description`, `alt` | |
+//! | [`list`](IFACE_LIST) | | main | |
+//! | [`page`](IFACE_PAGE) | `id`, `pageCount`, `pageNumber`, `enabled` | `currentPage`, `prevPage`, `nextPage` | [`INPUT_VALUE`] (the new page number) |
+//! | [`expander`](IFACE_EXPANDER) | `id`, `expanded`, `enabled` | `label`, `description`, main | [`INPUT_EXPAND`], [`INPUT_COLLAPSE`] |
+//! | [`button`](IFACE_BUTTON) | `id`, `enabled` | `label`, `badge`, `icon`, `description` | [`INPUT_CLICK`] |
+//! | [`booleanInput`](IFACE_BOOLEAN_INPUT) | `id`, `required`, `value`, `enabled` | `label`, `description`, `help`, `error` | [`INPUT_VALUE`] |
+//! | [`numberInput`](IFACE_NUMBER_INPUT) | `id`, `required`, `value`, `minValue`, `maxValue`, `enabled` | `label`, `description`, `help`, `error` | [`INPUT_VALUE`] |
+//! | [`stringInput`](IFACE_STRING_INPUT) | `id`, `required`, `value`, `enabled` | `label`, `description`, `help`, `error`, `placeholder` | [`INPUT_VALUE`] |
+//!
+//! The `style` of every element is the style passed to `at`.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Weak};
+
+use delegate_trait::delegate_trait;
+use parking_lot::Mutex;
+
+use crate::core::{BuildContext, ChildPosition, Fragment};
+use crate::element::{DisplayOnlyElementNode, ElementControl, ElementInstance, ElementNodeBase};
+use crate::protocol::{
+    ElementValue, INPUT_CLICK, INPUT_COLLAPSE, INPUT_EXPAND, INPUT_VALUE, SLOT_MAIN,
+};
+use crate::standard_controls::{
+    BooleanComponent, ButtonComponent, ButtonControl, ContainerComponent, ContainerControl,
+    DisplayComponent, ExpanderComponent, ExpanderControl, FormatterComponent, IconComponent,
+    ImageComponent, ImageControl, InputControl, ListComponent, NumberComponent, PageComponent,
+    PageControl, StringComponent, StringControl,
+};
+
+//=============================================================================
+// Names
+//=============================================================================
+
+/// Element interface of [`ElementIconComponent`].
+pub const IFACE_ICON: &str = "icon";
+/// Element interface of [`ElementDisplayComponent`].
+pub const IFACE_DISPLAY: &str = "display";
+/// Element interface of [`ElementStringFormatterComponent`].
+pub const IFACE_STRING_FORMATTER: &str = "stringFormatter";
+/// Element interface of [`ElementNumberFormatterComponent`].
+pub const IFACE_NUMBER_FORMATTER: &str = "numberFormatter";
+/// Element interface of [`ElementContainerComponent`].
+pub const IFACE_CONTAINER: &str = "container";
+/// Element interface of [`ElementImageComponent`].
+pub const IFACE_IMAGE: &str = "image";
+/// Element interface of [`ElementListComponent`].
+pub const IFACE_LIST: &str = "list";
+/// Element interface of [`ElementPageComponent`].
+pub const IFACE_PAGE: &str = "page";
+/// Element interface of [`ElementExpanderComponent`].
+pub const IFACE_EXPANDER: &str = "expander";
+/// Element interface of [`ElementButtonComponent`].
+pub const IFACE_BUTTON: &str = "button";
+/// Element interface of [`ElementBooleanComponent`].
+pub const IFACE_BOOLEAN_INPUT: &str = "booleanInput";
+/// Element interface of [`ElementNumberComponent`].
+pub const IFACE_NUMBER_INPUT: &str = "numberInput";
+/// Element interface of [`ElementStringComponent`].
+pub const IFACE_STRING_INPUT: &str = "stringInput";
+
+/// Property: the ID of an interactive component.
+pub const PROP_ID: &str = "id";
+/// Property: the value of a formatter or input.
+pub const PROP_VALUE: &str = "value";
+/// Property: the source or identifier of an image.
+pub const PROP_SRC: &str = "src";
+/// Property: whether an interactive component is enabled.
+pub const PROP_ENABLED: &str = "enabled";
+/// Property: whether an input requires a value.
+pub const PROP_REQUIRED: &str = "required";
+/// Property: the smallest value a number input can hold.
+pub const PROP_MIN_VALUE: &str = "minValue";
+/// Property: the largest value a number input can hold.
+pub const PROP_MAX_VALUE: &str = "maxValue";
+/// Property: the number of pages of a page component.
+pub const PROP_PAGE_COUNT: &str = "pageCount";
+/// Property: the current (zero-based) page number of a page component.
+pub const PROP_PAGE_NUMBER: &str = "pageNumber";
+/// Property: whether an expander's content is shown.
+pub const PROP_EXPANDED: &str = "expanded";
+
+/// Slot: a container's title.
+pub const SLOT_TITLE: &str = "title";
+/// Slot: a description for assistive technologies, captions, and tool tips.
+pub const SLOT_DESCRIPTION: &str = "description";
+/// Slot: an image's alternative content.
+pub const SLOT_ALT: &str = "alt";
+/// Slot: the current page of a page component.
+pub const SLOT_CURRENT_PAGE: &str = "currentPage";
+/// Slot: the previous page of a page component.
+pub const SLOT_PREV_PAGE: &str = "prevPage";
+/// Slot: the next page of a page component.
+pub const SLOT_NEXT_PAGE: &str = "nextPage";
+/// Slot: the label of a button, expander, or input.
+pub const SLOT_LABEL: &str = "label";
+/// Slot: a button's badge.
+pub const SLOT_BADGE: &str = "badge";
+/// Slot: a button's icon.
+pub const SLOT_ICON: &str = "icon";
+/// Slot: an input's help text.
+pub const SLOT_HELP: &str = "help";
+/// Slot: an input's error message.
+pub const SLOT_ERROR: &str = "error";
+/// Slot: a string input's placeholder.
+pub const SLOT_PLACEHOLDER: &str = "placeholder";
+
+//=============================================================================
+// Helpers
+//=============================================================================
+
+/// Place a [`DisplayOnlyElementNode`] with the given interface and style at `site`,
+/// reusing the one already there if it matches.
+fn display_only(
+    site: &dyn ChildPosition,
+    iface: &'static str,
+    style: &'static str,
+) -> Arc<DisplayOnlyElementNode> {
+    site.reuse_or_set(
+        |old: &DisplayOnlyElementNode| {
+            let base = old.delegate();
+            if base.iface() == iface && base.style() == style {
+                base.reset();
+                true
+            } else {
+                false
+            }
+        },
+        |ctx| DisplayOnlyElementNode::new(ctx.clone(), iface, style),
+    )
+}
+
+/// A page count or number as a protocol value.
+fn number(n: usize) -> ElementValue {
+    ElementValue::Number(n as f64)
+}
+
+//=============================================================================
+// Icons and display
+//=============================================================================
+
+/// The standard [`IconComponent`]: an [`icon`](IFACE_ICON) element whose style is the
+/// icon name.  It has no props or slots.
+pub struct ElementIconComponent;
+
+impl IconComponent for ElementIconComponent {
+    fn at(&self, site: &dyn ChildPosition, name: &'static str) {
+        display_only(site, IFACE_ICON, name);
+    }
+}
+
+/// The standard [`DisplayComponent`]: a [`display`](IFACE_DISPLAY) element whose style
+/// completely determines what is displayed.  It has no props or slots.
+pub struct ElementDisplayComponent;
+
+impl DisplayComponent for ElementDisplayComponent {
+    fn at(&self, site: &dyn ChildPosition, style: &'static str) {
+        display_only(site, IFACE_DISPLAY, style);
+    }
+}
+
+//=============================================================================
+// Formatters
+//=============================================================================
+
+/// The node of a formatter element: the datum to format is its `value` prop.
+#[delegate_trait(ElementInstance)]
+struct FormatterNode {
+    base: ElementNodeBase,
+    value: Mutex<ElementValue>,
+}
+
+impl ElementInstance for FormatterNode {
+    fn delegate(&self) -> &ElementNodeBase {
+        &self.base
+    }
+}
+
+impl FormatterNode {
+    /// Place a formatter with the given interface, style, and value at `site`.
+    fn at(
+        site: &dyn ChildPosition,
+        iface: &'static str,
+        style: &'static str,
+        value: ElementValue,
+    ) -> Arc<Self> {
+        site.reuse_or_set(
+            |old: &Self| {
+                if old.base.iface() == iface && old.base.style() == style {
+                    old.base.reset();
+                    let mut current = old.value.lock();
+                    if *current != value {
+                        old.base.set_prop(PROP_VALUE, value.clone());
+                        *current = value.clone();
+                    }
+                    true
+                } else {
+                    false
+                }
+            },
+            |ctx| {
+                let node = Arc::new_cyclic(|weak: &Weak<Self>| Self {
+                    base: ElementNodeBase::new(ctx.clone(), iface, style, weak.clone()),
+                    value: Mutex::new(value.clone()),
+                });
+                node.base.init_prop(PROP_VALUE, value.clone());
+                node
+            },
+        )
+    }
+}
+
+/// The standard [`FormatterComponent`] for strings: a
+/// [`stringFormatter`](IFACE_STRING_FORMATTER) element whose `value` prop is the string
+/// to format.
+pub struct ElementStringFormatterComponent;
+
+impl FormatterComponent<str> for ElementStringFormatterComponent {
+    fn at(&self, site: &dyn ChildPosition, style: &'static str, data: &str) {
+        FormatterNode::at(site, IFACE_STRING_FORMATTER, style, data.into());
+    }
+}
+
+/// The standard [`FormatterComponent`] for numbers: a
+/// [`numberFormatter`](IFACE_NUMBER_FORMATTER) element whose `value` prop is the number
+/// to format.
+pub struct ElementNumberFormatterComponent;
+
+impl FormatterComponent<f64> for ElementNumberFormatterComponent {
+    fn at(&self, site: &dyn ChildPosition, style: &'static str, data: &f64) {
+        FormatterNode::at(site, IFACE_NUMBER_FORMATTER, style, (*data).into());
+    }
+}
+
+//=============================================================================
+// Containers
+//=============================================================================
+
+/// The node of a container element.
+#[delegate_trait(ElementInstance)]
+struct ContainerNode {
+    base: ElementNodeBase,
+}
+
+impl ElementInstance for ContainerNode {
+    fn delegate(&self) -> &ElementNodeBase {
+        &self.base
+    }
+}
+
+impl ContainerControl for ContainerNode {
+    fn title(&self) -> &dyn ChildPosition {
+        self.base.slot(SLOT_TITLE)
+    }
+    fn content(&self) -> &dyn ChildPosition {
+        self.base.slot(SLOT_MAIN)
+    }
+}
+
+/// The standard [`ContainerComponent`]: a [`container`](IFACE_CONTAINER) element with
+/// a `title` slot and the main slot for its content.
+pub struct ElementContainerComponent;
+
+impl ContainerComponent for ElementContainerComponent {
+    fn at(&self, site: &dyn ChildPosition, style: &'static str) -> Arc<dyn ContainerControl> {
+        site.reuse_or_set(
+            |old: &ContainerNode| {
+                if old.base.style() == style {
+                    old.base.reset();
+                    true
+                } else {
+                    false
+                }
+            },
+            |ctx| {
+                Arc::new_cyclic(|weak: &Weak<ContainerNode>| ContainerNode {
+                    base: ElementNodeBase::new(ctx.clone(), IFACE_CONTAINER, style, weak.clone()),
+                })
+            },
+        )
+    }
+}
+
+//=============================================================================
+// Images
+//=============================================================================
+
+/// The node of an image element.
+#[delegate_trait(ElementInstance)]
+struct ImageNode {
+    base: ElementNodeBase,
+    src: Mutex<Option<String>>,
+}
+
+impl ElementInstance for ImageNode {
+    fn delegate(&self) -> &ElementNodeBase {
+        &self.base
+    }
+}
+
+impl ImageControl for ImageNode {
+    fn description(&self) -> &dyn ChildPosition {
+        self.base.slot(SLOT_DESCRIPTION)
+    }
+    fn alt(&self) -> &dyn ChildPosition {
+        self.base.slot(SLOT_ALT)
+    }
+}
+
+/// The standard [`ImageComponent`]: an [`image`](IFACE_IMAGE) element whose style
+/// determines cropping, scaling, etc., whose `src` prop is the image source or
+/// identifier, and with `description` and `alt` slots.
+pub struct ElementImageComponent;
+
+impl ImageComponent for ElementImageComponent {
+    fn at(
+        &self,
+        site: &dyn ChildPosition,
+        style: &'static str,
+        src: Option<&str>,
+    ) -> Arc<dyn ImageControl> {
+        site.reuse_or_set(
+            |old: &ImageNode| {
+                if old.base.style() == style {
+                    old.base.reset();
+                    let mut current = old.src.lock();
+                    if current.as_deref() != src {
+                        old.base.set_prop(PROP_SRC, src.into());
+                        *current = src.map(str::to_owned);
+                    }
+                    true
+                } else {
+                    false
+                }
+            },
+            |ctx| {
+                let node = Arc::new_cyclic(|weak: &Weak<ImageNode>| ImageNode {
+                    base: ElementNodeBase::new(ctx.clone(), IFACE_IMAGE, style, weak.clone()),
+                    src: Mutex::new(src.map(str::to_owned)),
+                });
+                node.base.init_prop(PROP_SRC, src.into());
+                node
+            },
+        )
+    }
+}
+
+//=============================================================================
+// Lists
+//=============================================================================
+
+/// The standard [`ListComponent`]: a [`list`](IFACE_LIST) element whose style
+/// determines the list presentation (ordered, unordered, etc.) and whose main slot holds
+/// the items.
+// TODO wrap items
+pub struct ElementListComponent;
+
+impl ListComponent for ElementListComponent {
+    fn at(&self, site: &dyn ChildPosition, style: &'static str) -> Arc<dyn Fragment> {
+        display_only(site, IFACE_LIST, style)
+            .slot(SLOT_MAIN)
+            .fragment()
+    }
+}
+
+//=============================================================================
+// Pages
+//=============================================================================
+
+/// The mutable state of a page node.
+struct PageState {
+    page_count: usize,
+    page_number: usize,
+    enabled: bool,
+}
+
+/// The node of a page element.
+#[delegate_trait(ElementInstance)]
+struct PageNode {
+    base: ElementNodeBase,
+    id: String,
+    state: Mutex<PageState>,
+}
+
+impl ElementInstance for PageNode {
+    fn delegate(&self) -> &ElementNodeBase {
+        &self.base
+    }
+
+    /// The user changed the page: the element's value is the new page number.
+    fn handle_input_value(&self, name: &str, value: &ElementValue) {
+        if name == INPUT_VALUE
+            && let Some(page_number) = value.as_number()
+        {
+            let mut state = self.state.lock();
+            state.page_number = Self::clamp_page(page_number as isize, state.page_count);
+        }
+        self.delegate().input_received(name);
+    }
+}
+
+impl PageNode {
+    /// Clamp a requested page number into the range of `page_count` pages.
+    fn clamp_page(page_number: isize, page_count: usize) -> usize {
+        page_number
+            .max(0)
+            .min(page_count.saturating_sub(1) as isize) as usize
+    }
+
+    /// Set the page count and number, sending the props that change.  This is a change
+    /// made by the application, so it does not mark the control changed.
+    fn update_pages(&self, state: &mut PageState, page_count: usize, page_number: usize) {
+        if state.page_count != page_count {
+            self.base.set_prop(PROP_PAGE_COUNT, number(page_count));
+            state.page_count = page_count;
+        }
+        if state.page_number != page_number {
+            self.base.set_prop(PROP_PAGE_NUMBER, number(page_number));
+            state.page_number = page_number;
+        }
+    }
+}
+
+impl PageControl for PageNode {
+    fn set_pages(&self, page_count: usize, page_number: usize) {
+        let mut state = self.state.lock();
+        let page_number = Self::clamp_page(page_number as isize, page_count);
+        self.update_pages(&mut state, page_count, page_number);
+    }
+
+    fn page_count(&self) -> usize {
+        self.state.lock().page_count
+    }
+
+    fn page_number(&self) -> usize {
+        self.state.lock().page_number
+    }
+
+    fn change_page(&self, page_number: isize) {
+        let mut state = self.state.lock();
+        let page_count = state.page_count;
+        let page_number = Self::clamp_page(page_number, page_count);
+        self.update_pages(&mut state, page_count, page_number);
+    }
+
+    fn current_page(&self) -> &dyn ChildPosition {
+        self.base.slot(SLOT_CURRENT_PAGE)
+    }
+
+    fn prev_page(&self) -> &dyn ChildPosition {
+        self.base.slot(SLOT_PREV_PAGE)
+    }
+
+    fn next_page(&self) -> &dyn ChildPosition {
+        self.base.slot(SLOT_NEXT_PAGE)
+    }
+
+    fn is_changed(&self) -> bool {
+        self.base.has_event(INPUT_VALUE)
+    }
+
+    fn set_enabled(&self, enabled: bool) {
+        let mut state = self.state.lock();
+        if state.enabled != enabled {
+            self.base.set_prop(PROP_ENABLED, enabled.into());
+            state.enabled = enabled;
+        }
+    }
+}
+
+/// The standard [`PageComponent`]: a [`page`](IFACE_PAGE) element with `id`,
+/// `pageCount`, `pageNumber`, and `enabled` props; `currentPage`, `prevPage`, and
+/// `nextPage` slots; and a `pageChange` event.
+pub struct ElementPageComponent;
+
+impl PageComponent for ElementPageComponent {
+    fn at(
+        &self,
+        site: &dyn ChildPosition,
+        style: &'static str,
+        id: &str,
+        page_count: usize,
+        initial_page: usize,
+    ) -> Arc<dyn PageControl> {
+        site.reuse_or_set(
+            |old: &PageNode| {
+                if old.base.style() == style && old.id == id {
+                    // The page count and initial page only apply on creation.  Like
+                    // the page number, the count is input state: the only valid way to
+                    // change it is `set_pages`, which maps the current page number too.
+                    old.base.reset();
+                    true
+                } else {
+                    false
+                }
+            },
+            |ctx| {
+                let node = Arc::new_cyclic(|weak: &Weak<PageNode>| PageNode {
+                    base: ElementNodeBase::new(ctx.clone(), IFACE_PAGE, style, weak.clone()),
+                    id: id.to_owned(),
+                    state: Mutex::new(PageState {
+                        page_count,
+                        page_number: initial_page,
+                        enabled: true,
+                    }),
+                });
+                node.base.init_prop(PROP_ID, id.into());
+                node.base.init_prop(PROP_PAGE_COUNT, number(page_count));
+                node.base.init_prop(PROP_PAGE_NUMBER, number(initial_page));
+                node.base.init_prop(PROP_ENABLED, true.into());
+                node
+            },
+        )
+    }
+}
+
+//=============================================================================
+// Expanders
+//=============================================================================
+
+/// The mutable state of an expander node.
+struct ExpanderState {
+    expanded: bool,
+    enabled: bool,
+}
+
+/// The node of an expander element.
+#[delegate_trait(ElementInstance)]
+struct ExpanderNode {
+    base: ElementNodeBase,
+    id: String,
+    state: Mutex<ExpanderState>,
+}
+
+impl ElementInstance for ExpanderNode {
+    fn delegate(&self) -> &ElementNodeBase {
+        &self.base
+    }
+
+    /// The user expanded or collapsed the content.
+    fn handle_input_event(&self, name: &str) {
+        let expanded = match name {
+            n if n == INPUT_EXPAND => Some(true),
+            n if n == INPUT_COLLAPSE => Some(false),
+            _ => None,
+        };
+        if let Some(expanded) = expanded {
+            self.state.lock().expanded = expanded;
+        }
+        self.delegate().input_received(name);
+    }
+}
+
+impl ExpanderControl for ExpanderNode {
+    fn label(&self) -> &dyn ChildPosition {
+        self.base.slot(SLOT_LABEL)
+    }
+
+    fn description(&self) -> &dyn ChildPosition {
+        self.base.slot(SLOT_DESCRIPTION)
+    }
+
+    fn content(&self) -> &dyn ChildPosition {
+        self.base.slot(SLOT_MAIN)
+    }
+
+    fn set_expanded(&self, expanded: bool) {
+        let mut state = self.state.lock();
+        if state.expanded != expanded {
+            self.base.set_prop(PROP_EXPANDED, expanded.into());
+            state.expanded = expanded;
+        }
+    }
+
+    fn is_expanded(&self) -> bool {
+        self.state.lock().expanded
+    }
+
+    fn is_changed(&self) -> bool {
+        // Ask for both events every time, so that both stay listened for.
+        let expanded = self.base.has_event(INPUT_EXPAND);
+        let collapsed = self.base.has_event(INPUT_COLLAPSE);
+        expanded || collapsed
+    }
+
+    fn set_enabled(&self, enabled: bool) {
+        let mut state = self.state.lock();
+        if state.enabled != enabled {
+            self.base.set_prop(PROP_ENABLED, enabled.into());
+            state.enabled = enabled;
+        }
+    }
+}
+
+/// The standard [`ExpanderComponent`]: an [`expander`](IFACE_EXPANDER) element with
+/// `id`, `expanded`, and `enabled` props; `label` and `description` slots and the main
+/// slot for its content;
+/// and an `expandChange` event.
+pub struct ElementExpanderComponent;
+
+impl ExpanderComponent for ElementExpanderComponent {
+    fn at(
+        &self,
+        site: &dyn ChildPosition,
+        style: &'static str,
+        id: &str,
+    ) -> Arc<dyn ExpanderControl> {
+        site.reuse_or_set(
+            |old: &ExpanderNode| {
+                if old.base.style() == style && old.id == id {
+                    old.base.reset();
+                    true
+                } else {
+                    false
+                }
+            },
+            |ctx| {
+                let node = Arc::new_cyclic(|weak: &Weak<ExpanderNode>| ExpanderNode {
+                    base: ElementNodeBase::new(ctx.clone(), IFACE_EXPANDER, style, weak.clone()),
+                    id: id.to_owned(),
+                    state: Mutex::new(ExpanderState {
+                        expanded: false,
+                        enabled: true,
+                    }),
+                });
+                node.base.init_prop(PROP_ID, id.into());
+                node.base.init_prop(PROP_EXPANDED, false.into());
+                node.base.init_prop(PROP_ENABLED, true.into());
+                node
+            },
+        )
+    }
+}
+
+//=============================================================================
+// Buttons
+//=============================================================================
+
+/// The node of a button element.
+#[delegate_trait(ElementInstance)]
+struct ButtonNode {
+    base: ElementNodeBase,
+    id: String,
+    enabled: AtomicBool,
+}
+
+impl ElementInstance for ButtonNode {
+    fn delegate(&self) -> &ElementNodeBase {
+        &self.base
+    }
+}
+
+impl ButtonControl for ButtonNode {
+    fn label(&self) -> &dyn ChildPosition {
+        self.base.slot(SLOT_LABEL)
+    }
+
+    fn badge(&self) -> &dyn ChildPosition {
+        self.base.slot(SLOT_BADGE)
+    }
+
+    fn icon(&self) -> &dyn ChildPosition {
+        self.base.slot(SLOT_ICON)
+    }
+
+    fn description(&self) -> &dyn ChildPosition {
+        self.base.slot(SLOT_DESCRIPTION)
+    }
+
+    fn is_clicked(&self) -> bool {
+        // Asking for the event is also what enables the button.
+        self.base.has_event(INPUT_CLICK)
+    }
+
+    fn set_enabled(&self, enabled: bool) {
+        if self.enabled.swap(enabled, Ordering::Relaxed) != enabled {
+            self.base.set_prop(PROP_ENABLED, enabled.into());
+        }
+    }
+}
+
+/// The standard [`ButtonComponent`]: a [`button`](IFACE_BUTTON) element with `id` and
+/// `enabled` props; `label`, `badge`, `icon`, and `description` slots; and a `click`
+/// event.
+pub struct ElementButtonComponent;
+
+impl ButtonComponent for ElementButtonComponent {
+    fn at(
+        &self,
+        site: &dyn ChildPosition,
+        style: &'static str,
+        id: &str,
+    ) -> Arc<dyn ButtonControl> {
+        site.reuse_or_set(
+            |old: &ButtonNode| {
+                if old.base.style() == style && old.id == id {
+                    old.base.reset();
+                    true
+                } else {
+                    false
+                }
+            },
+            |ctx| {
+                let node = Arc::new_cyclic(|weak: &Weak<ButtonNode>| ButtonNode {
+                    base: ElementNodeBase::new(ctx.clone(), IFACE_BUTTON, style, weak.clone()),
+                    id: id.to_owned(),
+                    enabled: AtomicBool::new(true),
+                });
+                node.base.init_prop(PROP_ID, id.into());
+                node.base.init_prop(PROP_ENABLED, true.into());
+                node
+            },
+        )
+    }
+}
+
+//=============================================================================
+// Inputs
+//=============================================================================
+
+/// The mutable state shared by the input nodes, with the value of type `V`.
+struct InputState<V> {
+    required: bool,
+    value: V,
+    enabled: bool,
+}
+
+/// The behaviour shared by the input nodes, over a state lock.
+///
+/// The `InputControl` methods that don't depend on the value type are written once here;
+/// each input node's `InputControl` implementation forwards to them.
+struct InputBase<V> {
+    base: ElementNodeBase,
+    id: String,
+    state: Mutex<InputState<V>>,
+}
+
+impl<V: PartialEq + Clone + Into<ElementValue>> InputBase<V> {
+    /// Create the base for an input element, and queue its initial props.
+    fn new(
+        ctx: Arc<dyn BuildContext>,
+        iface: &'static str,
+        style: &'static str,
+        handler: Weak<dyn crate::element::ElementInputHandler>,
+        id: &str,
+        required: bool,
+        default_value: V,
+    ) -> Self {
+        let base = ElementNodeBase::new(ctx, iface, style, handler);
+        base.init_prop(PROP_ID, id.into());
+        base.init_prop(PROP_REQUIRED, required.into());
+        base.init_prop(PROP_VALUE, default_value.clone().into());
+        base.init_prop(PROP_ENABLED, true.into());
+        Self {
+            base,
+            id: id.to_owned(),
+            state: Mutex::new(InputState {
+                required,
+                value: default_value,
+                enabled: true,
+            }),
+        }
+    }
+
+    /// The reuse check and reset shared by the input `at` methods: if the style and ID
+    /// match, reset the node and apply the (possibly changed) parameters, and let
+    /// `extra` apply any others.  The value is kept: the default value only applies
+    /// when the node is created.
+    fn try_reset(
+        &self,
+        style: &'static str,
+        id: &str,
+        required: bool,
+        extra: impl FnOnce(&mut InputState<V>),
+    ) -> bool {
+        if self.base.style() != style || self.id != id {
+            return false;
+        }
+        self.base.reset();
+        let mut state = self.state.lock();
+        if state.required != required {
+            self.base.set_prop(PROP_REQUIRED, required.into());
+            state.required = required;
+        }
+        extra(&mut state);
+        true
+    }
+
+    fn value(&self) -> V {
+        self.state.lock().value.clone()
+    }
+
+    fn set_value(&self, value: V) {
+        let mut state = self.state.lock();
+        if state.value != value {
+            self.base.set_prop(PROP_VALUE, value.clone().into());
+            state.value = value;
+        }
+    }
+
+    fn is_changed(&self) -> bool {
+        self.base.has_event(INPUT_VALUE)
+    }
+
+    fn set_enabled(&self, enabled: bool) {
+        let mut state = self.state.lock();
+        if state.enabled != enabled {
+            self.base.set_prop(PROP_ENABLED, enabled.into());
+            state.enabled = enabled;
+        }
+    }
+
+    /// Record a value entered by the user.
+    fn input_value(&self, value: V) {
+        self.state.lock().value = value;
+    }
+}
+
+/// Implement the parts of [`InputControl`] that every input node shares, forwarding to
+/// its `InputBase` in the field `input`.
+macro_rules! shared_input_control {
+    () => {
+        fn label(&self) -> &dyn ChildPosition {
+            self.input.base.slot(SLOT_LABEL)
+        }
+        fn description(&self) -> &dyn ChildPosition {
+            self.input.base.slot(SLOT_DESCRIPTION)
+        }
+        fn help(&self) -> &dyn ChildPosition {
+            self.input.base.slot(SLOT_HELP)
+        }
+        fn error(&self) -> &dyn ChildPosition {
+            self.input.base.slot(SLOT_ERROR)
+        }
+        fn is_changed(&self) -> bool {
+            self.input.is_changed()
+        }
+        fn set_enabled(&self, enabled: bool) {
+            self.input.set_enabled(enabled)
+        }
+    };
+}
+
+// ---- Boolean -----------------------------------------------------------------
+
+/// The node of a Boolean input element.
+#[delegate_trait(ElementInstance)]
+struct BooleanNode {
+    input: InputBase<Option<bool>>,
+}
+
+impl ElementInstance for BooleanNode {
+    fn delegate(&self) -> &ElementNodeBase {
+        &self.input.base
+    }
+
+    fn handle_input_value(&self, name: &str, value: &ElementValue) {
+        if name == INPUT_VALUE
+            && let Some(value) = value.as_bool()
+        {
+            self.input.input_value(Some(value));
+        }
+        self.delegate().input_received(name);
+    }
+}
+
+impl InputControl<Option<bool>> for BooleanNode {
+    shared_input_control!();
+
+    fn value(&self) -> Option<bool> {
+        self.input.value()
+    }
+
+    fn set_value(&self, value: Option<bool>) {
+        self.input.set_value(value)
+    }
+
+    fn is_set(&self) -> bool {
+        self.input.value().is_some()
+    }
+}
+
+/// The standard [`BooleanComponent`]: a [`booleanInput`](IFACE_BOOLEAN_INPUT) element
+/// with `id`, `required`, `value`, and `enabled` props; `label`, `description`, `help`,
+/// and `error` slots; and a `valueChange` event.
+pub struct ElementBooleanComponent;
+
+impl BooleanComponent for ElementBooleanComponent {
+    fn at(
+        &self,
+        site: &dyn ChildPosition,
+        style: &'static str,
+        id: &str,
+        required: bool,
+        default_value: Option<bool>,
+    ) -> Arc<dyn InputControl<Option<bool>>> {
+        site.reuse_or_set(
+            |old: &BooleanNode| old.input.try_reset(style, id, required, |_| {}),
+            |ctx| {
+                Arc::new_cyclic(|weak: &Weak<BooleanNode>| BooleanNode {
+                    input: InputBase::new(
+                        ctx.clone(),
+                        IFACE_BOOLEAN_INPUT,
+                        style,
+                        weak.clone(),
+                        id,
+                        required,
+                        default_value,
+                    ),
+                })
+            },
+        )
+    }
+}
+
+// ---- Number ------------------------------------------------------------------
+
+/// The node of a number input element.  Besides the shared input state it has the
+/// `minValue` and `maxValue` props.
+#[delegate_trait(ElementInstance)]
+struct NumberNode {
+    input: InputBase<f64>,
+    range: Mutex<(f64, f64)>,
+}
+
+impl ElementInstance for NumberNode {
+    fn delegate(&self) -> &ElementNodeBase {
+        &self.input.base
+    }
+
+    fn handle_input_value(&self, name: &str, value: &ElementValue) {
+        if name == INPUT_VALUE
+            && let Some(value) = value.as_number()
+        {
+            self.input.input_value(value);
+        }
+        self.delegate().input_received(name);
+    }
+}
+
+impl NumberNode {
+    /// Apply new range props, sending those that change.
+    fn set_range(&self, min_value: f64, max_value: f64) {
+        let mut range = self.range.lock();
+        if range.0 != min_value {
+            self.input.base.set_prop(PROP_MIN_VALUE, min_value.into());
+            range.0 = min_value;
+        }
+        if range.1 != max_value {
+            self.input.base.set_prop(PROP_MAX_VALUE, max_value.into());
+            range.1 = max_value;
+        }
+    }
+}
+
+impl InputControl<f64> for NumberNode {
+    shared_input_control!();
+
+    fn value(&self) -> f64 {
+        self.input.value()
+    }
+
+    fn set_value(&self, value: f64) {
+        self.input.set_value(value)
+    }
+
+    fn is_set(&self) -> bool {
+        !self.input.value().is_nan()
+    }
+}
+
+/// The standard [`NumberComponent`]: a [`numberInput`](IFACE_NUMBER_INPUT) element
+/// with `id`, `required`, `value`, `minValue`, `maxValue`, and `enabled` props;
+/// `label`, `description`, `help`, and `error` slots; and a `valueChange` event.
+pub struct ElementNumberComponent;
+
+impl NumberComponent for ElementNumberComponent {
+    #[allow(clippy::too_many_arguments)]
+    fn at(
+        &self,
+        site: &dyn ChildPosition,
+        style: &'static str,
+        id: &str,
+        required: bool,
+        min_value: f64,
+        max_value: f64,
+        default_value: f64,
+    ) -> Arc<dyn InputControl<f64>> {
+        site.reuse_or_set(
+            |old: &NumberNode| {
+                old.input
+                    .try_reset(style, id, required, |_| old.set_range(min_value, max_value))
+            },
+            |ctx| {
+                let node = Arc::new_cyclic(|weak: &Weak<NumberNode>| NumberNode {
+                    input: InputBase::new(
+                        ctx.clone(),
+                        IFACE_NUMBER_INPUT,
+                        style,
+                        weak.clone(),
+                        id,
+                        required,
+                        default_value,
+                    ),
+                    range: Mutex::new((min_value, max_value)),
+                });
+                node.input.base.init_prop(PROP_MIN_VALUE, min_value.into());
+                node.input.base.init_prop(PROP_MAX_VALUE, max_value.into());
+                node
+            },
+        )
+    }
+}
+
+// ---- String ------------------------------------------------------------------
+
+/// The node of a string input element.
+#[delegate_trait(ElementInstance)]
+struct StringNode {
+    input: InputBase<String>,
+}
+
+impl ElementInstance for StringNode {
+    fn delegate(&self) -> &ElementNodeBase {
+        &self.input.base
+    }
+
+    fn handle_input_value(&self, name: &str, value: &ElementValue) {
+        if name == INPUT_VALUE
+            && let Some(value) = value.as_str()
+        {
+            self.input.input_value(value.to_owned());
+        }
+        self.delegate().input_received(name);
+    }
+}
+
+impl InputControl<String> for StringNode {
+    shared_input_control!();
+
+    fn value(&self) -> String {
+        self.input.value()
+    }
+
+    fn set_value(&self, value: String) {
+        self.input.set_value(value)
+    }
+
+    fn is_set(&self) -> bool {
+        !self.input.state.lock().value.is_empty()
+    }
+}
+
+impl StringControl for StringNode {
+    fn placeholder(&self) -> &dyn ChildPosition {
+        self.input.base.slot(SLOT_PLACEHOLDER)
+    }
+}
+
+/// The standard [`StringComponent`]: a [`stringInput`](IFACE_STRING_INPUT) element
+/// with `id`, `required`, `value`, and `enabled` props; `label`, `description`, `help`,
+/// `error`, and `placeholder` slots; and a `valueChange` event.
+pub struct ElementStringComponent;
+
+impl StringComponent for ElementStringComponent {
+    fn at(
+        &self,
+        site: &dyn ChildPosition,
+        style: &'static str,
+        id: &str,
+        required: bool,
+        default_value: &str,
+    ) -> Arc<dyn StringControl> {
+        site.reuse_or_set(
+            |old: &StringNode| old.input.try_reset(style, id, required, |_| {}),
+            |ctx| {
+                Arc::new_cyclic(|weak: &Weak<StringNode>| StringNode {
+                    input: InputBase::new(
+                        ctx.clone(),
+                        IFACE_STRING_INPUT,
+                        style,
+                        weak.clone(),
+                        id,
+                        required,
+                        default_value.to_owned(),
+                    ),
+                })
+            },
+        )
+    }
+}
