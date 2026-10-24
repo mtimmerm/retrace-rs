@@ -313,3 +313,68 @@ fn expander_follows_user_and_application_state() {
     );
     assert!(h.errors().is_empty());
 }
+
+#[test]
+fn element_design_system_offers_every_standard_control() {
+    let ds: Arc<dyn StandardDS> = Arc::new(StandardElementDS::new());
+    let mut h = Harness::with_procedure(move |site: &dyn ChildPosition| {
+        let row = site.fragment();
+        ds.icon(row.next(), "star");
+        let button = ds.button(row.next(), "primary", "ok");
+        button.label().text("OK");
+        button.is_clicked();
+        let name = ds.string_input(row.next(), "text", "name", false, "");
+        name.is_changed();
+    });
+    assert_eq!(
+        h.create(),
+        [
+            "create #1 icon/star",
+            "create #2 button/primary",
+            "prop #2 id=String(\"ok\")",
+            "prop #2 enabled=Bool(true)",
+            "listeners #2 c",
+            "slot #2 \"label\" = [\"OK\"]",
+            "create #3 stringInput/text",
+            "prop #3 id=String(\"name\")",
+            "prop #3 required=Bool(false)",
+            "prop #3 value=String(\"\")",
+            "prop #3 enabled=Bool(true)",
+            "listeners #3 =",
+            "slot #0 \"\" = [#1 #2 #3]",
+        ]
+    );
+    assert!(h.errors().is_empty());
+}
+
+#[test]
+fn default_design_system_components_are_inert() {
+    let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+    let s = seen.clone();
+    let mut h = Harness::with_procedure(move |site: &dyn ChildPosition| {
+        let ds = StandardDSComponents::default();
+        let row = site.fragment();
+        ds.icon(row.next(), "star");
+        let button = ds.button(row.next(), "primary", "ok");
+        button.label().text("OK");
+        let input = ds.string_input(row.next(), "text", "name", true, "default");
+        input.placeholder().text("Your name");
+        let items = ds.list(row.next(), "bullets");
+        items.next().text("one");
+        s.lock().unwrap().push(format!(
+            "clicked={} changed={} set={} value={:?} items={}",
+            button.is_clicked(),
+            input.is_changed(),
+            input.is_set(),
+            input.value(),
+            items.next().get_child().is_some(),
+        ));
+    });
+    // Nothing is placed at the sites, so the root content is empty.
+    assert_eq!(h.create(), ["slot #0 \"\" = []"]);
+    assert_eq!(
+        *seen.lock().unwrap(),
+        ["clicked=false changed=false set=false value=\"\" items=false"]
+    );
+    assert!(h.errors().is_empty());
+}

@@ -39,10 +39,13 @@
 //!   underlies every element node, and [`RetracePanelHandler`](element::RetracePanelHandler)
 //!   runs a component as the contents of a panel.
 //! - [`standard_controls`] defines the standard control interfaces: the component
-//!   traits, whose implementations a *design system* aggregates, and the control traits
-//!   that build procedures use.
+//!   traits, whose implementations a *design system* aggregates, the control traits
+//!   that build procedures use, and [`StandardDS`](standard_controls::StandardDS), the
+//!   standard design system that offers them all.
 //! - [`standard_elements`] implements the standard controls with element nodes, for any
-//!   presenter that supports the standard element interfaces.
+//!   presenter that supports the standard element interfaces, and
+//!   [`StandardElementDS`](standard_elements::StandardElementDS), the design system
+//!   made of them.
 //!
 //! # Example
 //!

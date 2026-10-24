@@ -349,6 +349,13 @@ where
     }
 }
 
+/// The inert error reporter: `()` discards errors.
+impl ErrorReporter for () {
+    fn report(&self, context_message: &str, error: &dyn Error) {
+        let _ = (context_message, error);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

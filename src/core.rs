@@ -50,8 +50,8 @@ use std::any::Any;
 use std::collections::HashMap;
 use std::error::Error;
 use std::ops::Deref;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, LazyLock};
 
 use parking_lot::{Mutex, MutexGuard};
 
@@ -105,6 +105,18 @@ pub trait BuildContext: FlexObject + Send + Sync {
     /// This is the counterpart of `reportErrorToContext` in the TypeScript version.
     fn report_error(&self, context_message: &str, error: &dyn Error) {
         self.error_reporter().report(context_message, error);
+    }
+}
+
+/// The inert build context: `()` never refreshes anything and discards reported
+/// errors.  It is the context of the inert [`ChildPosition`] `()`.
+impl BuildContext for () {
+    fn refresh_proc(&self) -> RefreshProc {
+        Arc::new(|| {})
+    }
+
+    fn error_reporter(&self) -> &dyn ErrorReporter {
+        self
     }
 }
 
@@ -367,6 +379,24 @@ pub trait ChildPosition: Send + Sync {
     /// `set` does the same thing for a new node and preserves the concrete type;
     /// `blank` is the same as `set_child(None)`.
     fn set_child(&self, child: Option<Arc<dyn Node>>);
+}
+
+/// The inert position: `()` is a [`ChildPosition`] that keeps nothing.  It has no
+/// child, a child set on it is dropped, and its context is the inert [`BuildContext`]
+/// `()`.  Controls that do nothing use it for their slots.
+impl ChildPosition for () {
+    fn context(&self) -> &Arc<dyn BuildContext> {
+        static CONTEXT: LazyLock<Arc<dyn BuildContext>> = LazyLock::new(|| Arc::new(()));
+        &CONTEXT
+    }
+
+    fn get_child(&self) -> Option<Arc<dyn Node>> {
+        None
+    }
+
+    fn set_child(&self, child: Option<Arc<dyn Node>>) {
+        drop(child);
+    }
 }
 
 impl dyn ChildPosition + '_ {
@@ -821,6 +851,13 @@ pub trait Fragment: Send + Sync {
     /// indicated (see [`CurrentChildPosition`]), so it is only meaningful until the next
     /// call to `next`.
     fn next(&self) -> &dyn ChildPosition;
+}
+
+/// The inert fragment: every position of `()` is the inert position `()`.
+impl Fragment for () {
+    fn next(&self) -> &dyn ChildPosition {
+        self
+    }
 }
 
 /// This is the standard building interface for a sequence of nodes identified by key.

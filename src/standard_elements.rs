@@ -49,7 +49,7 @@ use crate::standard_controls::{
     BooleanComponent, ButtonComponent, ButtonControl, ContainerComponent, ContainerControl,
     DisplayComponent, ExpanderComponent, ExpanderControl, FormatterComponent, IconComponent,
     ImageComponent, ImageControl, InputControl, ListComponent, NumberComponent, PageComponent,
-    PageControl, StringComponent, StringControl,
+    PageControl, StandardDSComponents, StandardDSProvider, StringComponent, StringControl,
 };
 
 //=============================================================================
@@ -1111,5 +1111,58 @@ impl StringComponent for ElementStringComponent {
                 })
             },
         )
+    }
+}
+
+//=============================================================================
+// The standard element-based design system
+//=============================================================================
+
+/// The element-based implementation of the standard design system
+/// ([`StandardDS`](crate::standard_controls::StandardDS)): every standard component is
+/// the element component from this module.
+#[derive(Clone)]
+#[delegate_trait(StandardDSProvider)]
+pub struct StandardElementDS {
+    components: StandardDSComponents,
+}
+
+impl StandardDSProvider for StandardElementDS {
+    fn standard_components(&self) -> &StandardDSComponents {
+        &self.components
+    }
+}
+
+impl StandardElementDS {
+    /// Create the standard element-based design system.
+    pub fn new() -> Self {
+        Self {
+            components: StandardDSComponents {
+                icon_impl: Arc::new(ElementIconComponent),
+                display_impl: Arc::new(ElementDisplayComponent),
+                string_formatter_impl: Arc::new(ElementStringFormatterComponent),
+                number_formatter_impl: Arc::new(ElementNumberFormatterComponent),
+                container_impl: Arc::new(ElementContainerComponent),
+                image_impl: Arc::new(ElementImageComponent),
+                list_impl: Arc::new(ElementListComponent),
+                page_impl: Arc::new(ElementPageComponent),
+                expander_impl: Arc::new(ElementExpanderComponent),
+                button_impl: Arc::new(ElementButtonComponent),
+                boolean_impl: Arc::new(ElementBooleanComponent),
+                number_impl: Arc::new(ElementNumberComponent),
+                string_impl: Arc::new(ElementStringComponent),
+            },
+        }
+    }
+
+    /// The components, for building an extended design system on top of this one.
+    pub fn components(&self) -> &StandardDSComponents {
+        &self.components
+    }
+}
+
+impl Default for StandardElementDS {
+    fn default() -> Self {
+        Self::new()
     }
 }
