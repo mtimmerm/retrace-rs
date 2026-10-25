@@ -1,0 +1,15 @@
+[package]
+name = "retrace-ratatui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Retrace-based development of ratatui terminal UIs: a ratatui presenter for the Retrace UI framework"
+keywords = ["ui", "tui", "ratatui", "immediate-mode", "framework"]
+categories = ["command-line-interface"]
+
+[dependencies]
+retrace.workspace = true
+ratatui.workspace = true
+
+[lints]
+workspace = true

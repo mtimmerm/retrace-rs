@@ -1,0 +1,15 @@
+[package]
+name = "retrace"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Retrace: an \"immediate input\" UI framework core, combining immediate-mode and retained-mode UI"
+keywords = ["ui", "gui", "immediate-mode", "retained-mode", "framework"]
+categories = ["gui"]
+
+[dependencies]
+delegate-trait.workspace = true
+parking_lot.workspace = true
+
+[lints]
+workspace = true
