@@ -1,0 +1,543 @@
+//! Tests of the ratatui presenter, driving a [`PanelSession`] on a `TestBackend` with a
+//! real Retrace application behind it.
+
+use std::error::Error;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::mpsc::Receiver;
+use std::sync::{Arc, Mutex};
+
+use delegate_trait::delegate_trait;
+use ratatui::Terminal;
+use ratatui::backend::TestBackend;
+use ratatui::buffer::Buffer;
+use ratatui::crossterm::event::{
+    Event, KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+};
+use ratatui::layout::Rect;
+use ratatui::widgets::{Paragraph, Widget};
+use retrace::components::{
+    BuildResult, ComponentDelegate, ComponentInstance, EncapsulatedComponent,
+};
+use retrace::core::{ChildPosition, RefreshProc};
+use retrace::element::RetracePanelHandler;
+use retrace::flex::ErrorReporter;
+use retrace::protocol::{ElementId, INPUT_BLUR, INPUT_CLICK, INPUT_FOCUS};
+use retrace::standard_controls::StandardDS;
+use retrace::standard_elements::StandardElementDS;
+use retrace_ratatui::standard_containers::ColElement;
+use retrace_ratatui::{
+    ElementWidget, ElementWidgetImpl, FocusEvent, FocusEventKind, LayoutConstraints, Message,
+    PanelSession, RatatuiUiHost, SlotItem, TerminalMetrics, WidgetBase, WidgetEvent, WidgetInput,
+};
+
+// ---------------------------------------------------------------------------
+// A Retrace application made of a closure
+// ---------------------------------------------------------------------------
+
+/// A shareable build procedure.
+type BuildProc = Arc<dyn Fn(&dyn ChildPosition) + Send + Sync>;
+
+/// A component that runs a closure as its build procedure, so that refreshes re-run it.
+#[delegate_trait(ComponentInstance)]
+struct Procedure {
+    delegate: ComponentDelegate,
+    build: BuildProc,
+}
+
+impl ComponentInstance for Procedure {
+    fn delegate(&self) -> &ComponentDelegate {
+        &self.delegate
+    }
+    fn build(&self, target: &dyn ChildPosition) -> BuildResult {
+        (self.build)(target);
+        Ok(())
+    }
+}
+
+/// A root component that places a [`Procedure`] at the root.
+fn procedure_root(
+    build: impl Fn(&dyn ChildPosition) + Send + Sync + 'static,
+) -> impl EncapsulatedComponent + Send + Sync + 'static {
+    let build: BuildProc = Arc::new(build);
+    move |site: &dyn ChildPosition| {
+        site.set(Procedure {
+            delegate: ComponentDelegate::new(site.context().clone()),
+            build: build.clone(),
+        });
+    }
+}
+
+#[derive(Default)]
+struct Errors(Mutex<Vec<String>>);
+
+impl ErrorReporter for Errors {
+    fn report(&self, context_message: &str, error: &dyn Error) {
+        self.0
+            .lock()
+            .unwrap()
+            .push(format!("{context_message}: {error}"));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// A button widget: draws `[label]` on one line, and is an input control
+// ---------------------------------------------------------------------------
+
+#[delegate_trait(ElementWidgetImpl)]
+struct Bracketed {
+    base: WidgetBase,
+    focused: AtomicBool,
+}
+
+impl Bracketed {
+    fn create(id: ElementId, iface: &str, style: &str) -> Arc<dyn ElementWidget> {
+        Arc::new(Self {
+            base: WidgetBase::new(id, iface, style),
+            focused: AtomicBool::new(false),
+        })
+    }
+
+    /// Take the focus if the button listens for anything and doesn't have it already.
+    fn take_focus<E>(&self, event: &mut WidgetEvent<E>) -> bool {
+        if self.focused.load(Ordering::SeqCst) || !self.base.has_listeners() {
+            return false;
+        }
+        self.focused.store(true, Ordering::SeqCst);
+        event.took_focus = true;
+        if self.base.listens_for(INPUT_FOCUS) {
+            event.send(self.base.id(), WidgetInput::Event(INPUT_FOCUS), false);
+        }
+        true
+    }
+
+    fn click(&self, event: &mut WidgetEvent<impl Sized>) {
+        if self.base.listens_for(INPUT_CLICK) {
+            event.send(self.base.id(), WidgetInput::Event(INPUT_CLICK), true);
+        }
+    }
+}
+
+impl ElementWidgetImpl for Bracketed {
+    fn base(&self) -> &WidgetBase {
+        &self.base
+    }
+    fn layout_constraints(&self, _metrics: &TerminalMetrics) -> LayoutConstraints {
+        LayoutConstraints::fixed(10, 1)
+    }
+    fn render(&self, area: Rect, buf: &mut Buffer) {
+        let label: String = self
+            .base
+            .slot_items("label")
+            .iter()
+            .filter_map(|item| match item {
+                SlotItem::Text(t) => Some(t.to_string()),
+                _ => None,
+            })
+            .collect();
+        Paragraph::new(format!("[{label}]")).render(area, buf);
+    }
+    fn handle_key(&self, event: &mut WidgetEvent<KeyEvent>) -> bool {
+        if matches!(event.event.code, KeyCode::Enter | KeyCode::Char(' ')) {
+            self.click(event);
+        }
+        false
+    }
+    fn handle_mouse(&self, event: &mut WidgetEvent<MouseEvent>) -> bool {
+        if event.event.kind == MouseEventKind::Down(MouseButton::Left) {
+            if self.take_focus(event) {
+                event.consume();
+            }
+            self.click(event);
+        }
+        false
+    }
+    fn handle_focus(&self, event: &mut WidgetEvent<FocusEvent>) -> bool {
+        if event.event.kind == FocusEventKind::Blur {
+            if self.focused.swap(false, Ordering::SeqCst) {
+                if self.base.listens_for(INPUT_BLUR) {
+                    event.send(self.base.id(), WidgetInput::Event(INPUT_BLUR), false);
+                }
+                event.consume();
+            }
+        } else if self.take_focus(event) {
+            event.consume();
+        }
+        false
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Harness
+// ---------------------------------------------------------------------------
+
+/// A host that knows the root `panel/` (a column) and `button/primary` (a
+/// [`Bracketed`]) besides the standard containers, reporting errors to `errors`.
+fn host(errors: &Arc<Errors>) -> RatatuiUiHost {
+    let mut host = RatatuiUiHost::new(errors.clone());
+    host.register("panel", "", |id: ElementId, iface: &str, style: &str| {
+        ColElement::new(id, iface, style) as Arc<dyn ElementWidget>
+    });
+    host.register("button", "primary", Bracketed::create);
+    host
+}
+
+/// A session on a 20x5 test terminal, presenting `build` inside a procedure, with the
+/// receiver of the messages the application queues.
+fn session(
+    build: impl Fn(&dyn ChildPosition) + Send + Sync + 'static,
+) -> (PanelSession<TestBackend>, Receiver<Message>, Arc<Errors>) {
+    let errors = Arc::new(Errors::default());
+    let handler =
+        RetracePanelHandler::new(Arc::new(procedure_root(build)), "panel", "", errors.clone());
+    let terminal = Terminal::new(TestBackend::new(20, 5)).unwrap();
+    let (session, receiver) = host(&errors).session(terminal, Box::new(handler));
+    (session, receiver, errors)
+}
+
+/// The rows of the terminal, trimmed on the right.
+fn screen(session: &PanelSession<TestBackend>) -> Vec<String> {
+    let buffer = session.terminal().backend().buffer();
+    let area = buffer.area;
+    (0..area.height)
+        .map(|y| {
+            let row: String = (0..area.width)
+                .map(|x| buffer[(x, y)].symbol().to_owned())
+                .collect();
+            row.trim_end().to_owned()
+        })
+        .collect()
+}
+
+fn key(code: KeyCode) -> Message {
+    Message::Event(Event::Key(KeyEvent::new(code, KeyModifiers::NONE)))
+}
+
+fn click(column: u16, row: u16) -> Message {
+    Message::Event(Event::Mouse(MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column,
+        row,
+        modifiers: KeyModifiers::NONE,
+    }))
+}
+
+/// A build procedure with a title and a button that counts its clicks.
+fn title_and_button(
+    clicks: &Arc<AtomicUsize>,
+) -> impl Fn(&dyn ChildPosition) + Send + Sync + 'static {
+    let ds = StandardElementDS::new();
+    let clicks = clicks.clone();
+    move |site: &dyn ChildPosition| {
+        let list = site.fragment();
+        list.next().text("Title");
+        let button = ds.button(list.next(), "primary", "ok");
+        button.label().text("OK");
+        if button.is_clicked() {
+            clicks.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+#[test]
+fn content_is_drawn_as_a_vertical_stack() {
+    let ds = StandardElementDS::new();
+    let (mut session, _, errors) = session(move |site| {
+        let list = site.fragment();
+        list.next().text("Hello");
+        let card = ds.container(list.next(), "col");
+        card.title().text("Card");
+        card.content().text("inside");
+        list.next().text("Bye");
+    });
+    session.draw().unwrap();
+    // A column arranges its main slot only; the title slot is not shown.
+    assert_eq!(screen(&session), ["Hello", "inside", "Bye", "", ""]);
+    assert!(errors.0.lock().unwrap().is_empty());
+}
+
+#[test]
+fn unsupported_elements_are_reported_and_take_no_space() {
+    let ds = StandardElementDS::new();
+    let (mut session, _, errors) = session(move |site| {
+        let list = site.fragment();
+        list.next().text("Hello");
+        ds.icon(list.next(), "star");
+        let card = ds.container(list.next(), "plain");
+        card.content().text("hidden");
+        list.next().text("Bye");
+    });
+    session.draw().unwrap();
+    assert_eq!(screen(&session), ["Hello", "Bye", "", "", ""]);
+    assert_eq!(
+        *errors.0.lock().unwrap(),
+        [
+            "Creating an element: no widget is registered for elements with iface \"icon\" and style \"star\"",
+            "Creating an element: no widget is registered for elements with iface \"container\" and style \"plain\"",
+        ]
+    );
+}
+
+#[test]
+fn a_ping_rebuilds_and_redraws() {
+    let text = Arc::new(Mutex::new("one".to_owned()));
+    let refresh = Arc::new(Mutex::new(None::<RefreshProc>));
+    let (t, r) = (text.clone(), refresh.clone());
+    let (mut session, receiver, errors) = session(move |site| {
+        *r.lock().unwrap() = Some(site.context().refresh_proc());
+        site.text(&t.lock().unwrap());
+    });
+    session.draw().unwrap();
+    assert_eq!(screen(&session)[0], "one");
+
+    // The application changes its state and asks for a refresh: the panel queues a
+    // ping of the root through its connection, and the pong rebuilds the UI.
+    *text.lock().unwrap() = "two".to_owned();
+    (refresh.lock().unwrap().as_ref().unwrap())();
+    let message = receiver.try_recv().unwrap();
+    assert!(matches!(message, Message::Ping(0)), "{message:?}");
+    session.handle(message);
+    session.draw().unwrap();
+    assert_eq!(screen(&session)[0], "two");
+    assert!(errors.0.lock().unwrap().is_empty());
+}
+
+#[test]
+fn keyboard_focus_and_enter_click_a_button() {
+    let clicks = Arc::new(AtomicUsize::new(0));
+    let (mut session, _, errors) = session(title_and_button(&clicks));
+    session.draw().unwrap();
+    assert_eq!(screen(&session)[..2], ["Title", "[OK]"]);
+
+    // Enter with nothing focused does nothing; Tab focuses the button (the only
+    // element that listens for input), then Enter and Space click it.
+    session.handle(key(KeyCode::Enter));
+    assert_eq!(clicks.load(Ordering::SeqCst), 0);
+    session.handle(key(KeyCode::Tab));
+    session.handle(key(KeyCode::Enter));
+    assert_eq!(clicks.load(Ordering::SeqCst), 1);
+    session.handle(key(KeyCode::Char(' ')));
+    assert_eq!(clicks.load(Ordering::SeqCst), 2);
+    assert!(errors.0.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_mouse_click_goes_to_the_element_under_it() {
+    let clicks = Arc::new(AtomicUsize::new(0));
+    let (mut session, _, errors) = session(title_and_button(&clicks));
+    session.draw().unwrap();
+
+    // The button is on the row after the title.  Clicking the title does nothing.
+    session.handle(click(0, 0));
+    assert_eq!(clicks.load(Ordering::SeqCst), 0);
+    session.handle(click(0, 1));
+    assert_eq!(clicks.load(Ordering::SeqCst), 1);
+    assert!(errors.0.lock().unwrap().is_empty());
+}
+
+#[test]
+fn ctrl_c_closes_the_panel() {
+    let (mut session, _, _) = session(|site| site.text("x"));
+    assert!(!session.is_closed());
+    session.handle(Message::Event(Event::Key(KeyEvent::new(
+        KeyCode::Char('c'),
+        KeyModifiers::CONTROL,
+    ))));
+    assert!(session.is_closed());
+}
+
+#[test]
+fn nested_changes_invalidate_the_ancestors_so_layout_follows() {
+    let ds = StandardElementDS::new();
+    let text = Arc::new(Mutex::new("a".to_owned()));
+    let refresh = Arc::new(Mutex::new(None::<RefreshProc>));
+    let (t, r) = (text.clone(), refresh.clone());
+    let (mut session, receiver, errors) = session(move |site| {
+        *r.lock().unwrap() = Some(site.context().refresh_proc());
+        let list = site.fragment();
+        list.next().text("Hello");
+        let card = ds.container(list.next(), "col");
+        card.content().text(&t.lock().unwrap());
+        list.next().text("Bye");
+    });
+    session.draw().unwrap();
+    assert_eq!(screen(&session), ["Hello", "a", "Bye", "", ""]);
+
+    // The card's content grows to two lines.  The card's and the root's constraints
+    // must be invalidated, or the card would keep its one-row height.
+    *text.lock().unwrap() = "a\nb".to_owned();
+    (refresh.lock().unwrap().as_ref().unwrap())();
+    session.handle(receiver.try_recv().unwrap());
+    session.draw().unwrap();
+    assert_eq!(screen(&session), ["Hello", "a", "b", "Bye", ""]);
+    assert!(errors.0.lock().unwrap().is_empty());
+}
+
+#[test]
+fn tab_order_moves_between_buttons_and_wraps() {
+    let ds = StandardElementDS::new();
+    let clicks = Arc::new(Mutex::new(Vec::<&'static str>::new()));
+    let c = clicks.clone();
+    let (mut session, _, errors) = session(move |site| {
+        let list = site.fragment();
+        for name in ["one", "two"] {
+            let button = ds.button(list.next(), "primary", name);
+            button.label().text(name);
+            if button.is_clicked() {
+                c.lock().unwrap().push(name);
+            }
+        }
+    });
+    session.draw().unwrap();
+
+    // Tab focuses the first button; Tab again the second; Enter clicks it; Tab wraps
+    // around to the first; Shift+Tab wraps back to the second.
+    session.handle(key(KeyCode::Tab));
+    session.handle(key(KeyCode::Tab));
+    session.handle(key(KeyCode::Enter));
+    session.handle(key(KeyCode::Tab));
+    session.handle(key(KeyCode::Enter));
+    session.handle(key(KeyCode::BackTab));
+    session.handle(key(KeyCode::Enter));
+    assert_eq!(*clicks.lock().unwrap(), ["two", "one", "two"]);
+    assert!(errors.0.lock().unwrap().is_empty());
+}
+
+#[test]
+fn arrow_keys_move_the_focus_by_alignment() {
+    // Two rows of two buttons, each button 10 columns wide on a 20-column terminal:
+    //   [a][b]
+    //   [c][d]
+    let ds = StandardElementDS::new();
+    let clicks = Arc::new(Mutex::new(Vec::<&'static str>::new()));
+    let c = clicks.clone();
+    let (mut session, _, errors) = session(move |site| {
+        let rows = site.fragment();
+        for names in [["a", "b"], ["c", "d"]] {
+            let row = ds.container(rows.next(), "row");
+            let cells = row.content().fragment();
+            for name in names {
+                let button = ds.button(cells.next(), "primary", name);
+                button.label().text(name);
+                if button.is_clicked() {
+                    c.lock().unwrap().push(name);
+                }
+            }
+        }
+    });
+    session.draw().unwrap();
+    assert_eq!(screen(&session)[..2], ["[a]       [b]", "[c]       [d]"]);
+
+    // Tab enters the first row at `a`; Right moves along the row to `b`; Down leaves
+    // the row and enters the second one at the button aligned with `b`, which is `d`;
+    // Up goes back to `b`; Left to `a`; Down from `a` reaches `c`.
+    session.handle(key(KeyCode::Tab));
+    session.handle(key(KeyCode::Right));
+    session.handle(key(KeyCode::Down));
+    session.handle(key(KeyCode::Enter));
+    session.handle(key(KeyCode::Up));
+    session.handle(key(KeyCode::Enter));
+    session.handle(key(KeyCode::Left));
+    session.handle(key(KeyCode::Down));
+    session.handle(key(KeyCode::Enter));
+    // A move with nowhere to go leaves the focus where it is.
+    session.handle(key(KeyCode::Down));
+    session.handle(key(KeyCode::Enter));
+    assert_eq!(*clicks.lock().unwrap(), ["d", "b", "c", "c"]);
+    assert!(errors.0.lock().unwrap().is_empty());
+}
+
+#[test]
+fn terminal_metrics_reach_every_element_and_resizes_are_broadcast() {
+    /// Takes half the terminal's width, and shows the width it was given.
+    #[delegate_trait(ElementWidgetImpl)]
+    struct Ruler {
+        base: WidgetBase,
+    }
+    impl ElementWidgetImpl for Ruler {
+        fn base(&self) -> &WidgetBase {
+            &self.base
+        }
+        fn layout_constraints(&self, metrics: &TerminalMetrics) -> LayoutConstraints {
+            // Half the terminal, so the constraints depend on the metrics.
+            self.base
+                .layout_constraints(|| LayoutConstraints::fixed(metrics.width / 2, 1))
+        }
+        fn render(&self, area: Rect, buf: &mut Buffer) {
+            Paragraph::new(format!("{}", area.width)).render(area, buf);
+        }
+        fn handle_resize(&self, _event: &mut WidgetEvent<TerminalMetrics>) -> bool {
+            self.base.invalidate_constraints()
+        }
+    }
+
+    let ds = StandardElementDS::new();
+    let errors = Arc::new(Errors::default());
+    let handler = RetracePanelHandler::new(
+        Arc::new(procedure_root(move |site| {
+            let row = ds.container(site, "row");
+            ds.icon(row.content(), "ruler");
+        })),
+        "panel",
+        "",
+        errors.clone(),
+    );
+    let mut host = host(&errors);
+    host.register(
+        "icon",
+        "ruler",
+        |id: ElementId, iface: &str, style: &str| {
+            Arc::new(Ruler {
+                base: WidgetBase::new(id, iface, style),
+            }) as Arc<dyn ElementWidget>
+        },
+    );
+    let terminal = Terminal::new(TestBackend::new(20, 5)).unwrap();
+    let (mut session, _) = host.session(terminal, Box::new(handler));
+
+    // Created on a 20-column terminal: allocated half of it.
+    session.draw().unwrap();
+    assert_eq!(screen(&session)[0], "10");
+
+    // The terminal reports a new size (the test backend's buffer stays the same): the
+    // ruler hears of it, and its constraints and its ancestors' are recalculated.
+    session.handle(Message::Event(Event::Resize(16, 5)));
+    session.draw().unwrap();
+    assert_eq!(screen(&session)[0], "8");
+    assert!(errors.0.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_stack_renders_its_children_in_the_same_place_last_on_top() {
+    let ds = StandardElementDS::new();
+    let clicks = Arc::new(Mutex::new(Vec::<&'static str>::new()));
+    let c = clicks.clone();
+    let (mut session, _, errors) = session(move |site| {
+        let stack = ds.container(site, "stack");
+        let layers = stack.content().fragment();
+        layers.next().text("abcdefghijkl");
+        for name in ["under", "over"] {
+            let button = ds.button(layers.next(), "primary", name);
+            button.label().text(name);
+            if button.is_clicked() {
+                c.lock().unwrap().push(name);
+            }
+        }
+    });
+    session.draw().unwrap();
+    // Each layer is drawn over the previous one, leaving the rest of it showing: the
+    // text, then `[under]` over it, then the shorter `[over]` over that.
+    assert_eq!(screen(&session)[0], "[over]]hijkl");
+
+    // A click goes to the topmost child under the pointer.
+    session.handle(click(0, 0));
+    assert_eq!(*clicks.lock().unwrap(), ["over"]);
+    // Tab order is still bottom to top: from `over`, Shift+Tab reaches `under`.
+    session.handle(key(KeyCode::BackTab));
+    session.handle(key(KeyCode::Enter));
+    assert_eq!(*clicks.lock().unwrap(), ["over", "under"]);
+    assert!(errors.0.lock().unwrap().is_empty());
+}

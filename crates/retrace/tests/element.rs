@@ -199,6 +199,7 @@ fn create_builds_elements_and_root_content() {
     assert_eq!(
         log,
         [
+            "create #0 panel/",
             "create #1 container/panel",
             "create #2 booleanInput/switch",
             "prop #2 value=Bool(false)",
@@ -278,6 +279,7 @@ fn has_event_sees_events_from_the_previous_iteration() {
     assert_eq!(
         log,
         [
+            "create #0 panel/",
             "create #1 display/button",
             "listeners #1 c",
             "slot #0 \"\" = [#1]",
@@ -364,7 +366,10 @@ fn root_refresh_recompletes_the_tree_without_rerunning_the_root_component() {
         component(site, |delegate| Counter(delegate, builds));
     });
     let mut h = Harness::new(root);
-    assert_eq!(h.create(), ["slot #0 \"\" = [\"build 1\"]"]);
+    assert_eq!(
+        h.create(),
+        ["create #0 panel/", "slot #0 \"\" = [\"build 1\"]"]
+    );
     refresh_root(&refresh);
     assert_eq!(h.pings(), [TARGET_ID_ROOT]);
     assert_eq!(h.pong(), ["slot #0 \"\" = [\"build 2\"]"]);
@@ -404,7 +409,14 @@ fn archived_elements_free_their_ids_and_new_ones_reuse_them() {
         component(site, |delegate| Switcher(delegate, flag));
     });
     let mut h = Harness::new(root);
-    assert_eq!(h.create(), ["create #1 display/a", "slot #0 \"\" = [#1]"]);
+    assert_eq!(
+        h.create(),
+        [
+            "create #0 panel/",
+            "create #1 display/a",
+            "slot #0 \"\" = [#1]"
+        ]
+    );
 
     // Switch: element 1 is archived (its ID freed) and the new element reuses ID 1.
     *flag.lock().unwrap() = false;
@@ -450,7 +462,14 @@ fn dropped_element_nodes_release_their_ids() {
         component(site, |delegate| Switcher(delegate, flag));
     });
     let mut h = Harness::new(root);
-    assert_eq!(h.create(), ["create #1 display/a", "slot #0 \"\" = [#1]"]);
+    assert_eq!(
+        h.create(),
+        [
+            "create #0 panel/",
+            "create #1 display/a",
+            "slot #0 \"\" = [#1]"
+        ]
+    );
     *flag.lock().unwrap() = false;
     refresh_root(&refresh);
     assert_eq!(h.pong(), ["create #1 display/b", "slot #0 \"\" = [#1]"]);
@@ -524,7 +543,10 @@ fn child_site_shares_a_node_between_caller_and_component() {
         component(site, |delegate| Page(delegate, text));
     });
     let mut h = Harness::new(root);
-    assert_eq!(h.create(), ["slot #0 \"\" = [\"Title\" \"first\"]"]);
+    assert_eq!(
+        h.create(),
+        ["create #0 panel/", "slot #0 \"\" = [\"Title\" \"first\"]"]
+    );
 
     // Rebuilding with the same text changes nothing.
     refresh_root(&refresh);
@@ -570,6 +592,7 @@ fn slot_positions_stay_valid_and_can_be_held_together() {
     assert_eq!(
         h.create(),
         [
+            "create #0 panel/",
             "create #1 card/plain",
             "slot #1 \"title\" = [\"Title!\"]",
             "slot #1 \"body\" = [\"Body\"]",
@@ -594,7 +617,10 @@ fn build_errors_are_reported_not_propagated() {
     let mut h = Harness::new(|site: &dyn ChildPosition| {
         component(site, Failing);
     });
-    assert_eq!(h.create(), ["slot #0 \"\" = [\"partial\"]"]);
+    assert_eq!(
+        h.create(),
+        ["create #0 panel/", "slot #0 \"\" = [\"partial\"]"]
+    );
     assert_eq!(h.errors(), ["Error building component: kaboom"]);
 }
 

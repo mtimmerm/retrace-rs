@@ -105,7 +105,7 @@ impl Harness {
     pub fn new(root: impl EncapsulatedComponent + Send + Sync + 'static) -> Self {
         let errors = Arc::new(Errors::default());
         Self {
-            handler: RetracePanelHandler::new(Arc::new(root), errors.clone()),
+            handler: RetracePanelHandler::new(Arc::new(root), "panel", "", errors.clone()),
             connection: Arc::new(FakeConnection::default()),
             errors,
             sink: RecordingSink::default(),

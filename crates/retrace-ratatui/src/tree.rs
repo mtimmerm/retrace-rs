@@ -1,0 +1,258 @@
+//! The tree of elements in a panel, and the protocol update sink that maintains it.
+
+use std::collections::HashMap;
+use std::error::Error;
+use std::fmt;
+use std::sync::Arc;
+
+use delegate_trait::delegate_trait;
+use ratatui::buffer::Buffer;
+use ratatui::layout::Rect;
+use retrace::core::TextContentSink;
+use retrace::flex::ErrorReporter;
+use retrace::protocol::{
+    ElementContentProvider, ElementContentSink, ElementId, ElementPanelUpdateSink, ElementValue,
+    TARGET_ID_ROOT,
+};
+
+use crate::widget::{
+    ElementWidget, ElementWidgetFactory, ElementWidgetImpl, LayoutConstraints, SlotItem,
+    TerminalMetrics, WidgetBase,
+};
+
+//=============================================================================
+// Factories and unsupported elements
+//=============================================================================
+
+/// The registered [`ElementWidgetFactory`]s, keyed by the exact `(iface, style)`
+/// combination they create widgets for.
+pub(crate) type FactoryMap = HashMap<(String, String), Arc<dyn ElementWidgetFactory>>;
+
+/// The error reported when an application creates an element for which no factory is
+/// registered.
+#[derive(Debug)]
+pub struct UnsupportedElement {
+    /// The element's interface name.
+    pub iface: String,
+    /// The element's style.
+    pub style: String,
+}
+
+impl fmt::Display for UnsupportedElement {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "no widget is registered for elements with iface {:?} and style {:?}",
+            self.iface, self.style
+        )
+    }
+}
+
+impl Error for UnsupportedElement {}
+
+/// The widget that stands in for an element with no registered factory.  It takes no
+/// space and draws nothing, but it keeps the element's props, listeners, and slots like
+/// any other widget, so the rest of the UI is unaffected.
+#[delegate_trait(ElementWidgetImpl)]
+pub struct UnsupportedWidget {
+    base: WidgetBase,
+}
+
+impl UnsupportedWidget {
+    /// Create the stand-in for the element `id`.
+    pub fn new(id: ElementId, iface: &str, style: &str) -> Arc<Self> {
+        Arc::new(Self {
+            base: WidgetBase::new(id, iface, style),
+        })
+    }
+}
+
+impl ElementWidgetImpl for UnsupportedWidget {
+    fn base(&self) -> &WidgetBase {
+        &self.base
+    }
+
+    // Nothing changes its (empty) layout, so its constraints are never invalidated:
+    // updates are only stored.
+    fn set_prop(&self, name: &str, value: &ElementValue) -> bool {
+        self.base.store_prop(name, value);
+        false
+    }
+
+    fn set_slot(&self, name: &str, items: Vec<SlotItem>) -> bool {
+        self.base.store_slot(name, items);
+        false
+    }
+
+    fn child_layout_changed(&self) -> bool {
+        false
+    }
+
+    fn layout_constraints(&self, _metrics: &TerminalMetrics) -> LayoutConstraints {
+        LayoutConstraints::fixed(0, 0)
+    }
+
+    fn render(&self, _area: Rect, _buf: &mut Buffer) {}
+}
+
+//=============================================================================
+// The element tree
+//=============================================================================
+
+/// The elements of a panel, indexed by ID, with the panel root as element
+/// [`TARGET_ID_ROOT`].  The root is created by the application like any other element;
+/// until it is, it is an [`UnsupportedWidget`].
+pub(crate) struct ElementTree {
+    elements: HashMap<ElementId, Arc<dyn ElementWidget>>,
+    /// The element whose slot each element was last placed in.  Elements don't know
+    /// their parents; the tree does, so that it can tell ancestors about layout changes.
+    parents: HashMap<ElementId, ElementId>,
+    root: Arc<dyn ElementWidget>,
+}
+
+impl ElementTree {
+    /// A tree whose root is not yet created: an [`UnsupportedWidget`], which presents
+    /// nothing, until the application creates the root element.
+    pub(crate) fn new() -> Self {
+        let root: Arc<dyn ElementWidget> = UnsupportedWidget::new(TARGET_ID_ROOT, "", "");
+        Self {
+            elements: HashMap::new(),
+            parents: HashMap::new(),
+            root,
+        }
+    }
+
+    /// An update invalidated element `id`'s layout constraints: tell its parent, and
+    /// keep going up while the change invalidates each ancestor's too.
+    pub(crate) fn layout_changed(&self, mut id: ElementId) {
+        // The map can't form a cycle through live elements, but a stale entry could;
+        // bound the walk by the map's size.
+        for _ in 0..=self.parents.len() {
+            let Some(&parent) = self.parents.get(&id) else {
+                return;
+            };
+            if !self.get(parent).is_some_and(|e| e.child_layout_changed())
+                || parent == TARGET_ID_ROOT
+            {
+                return;
+            }
+            id = parent;
+        }
+    }
+
+    /// The panel root.
+    pub(crate) fn root(&self) -> &Arc<dyn ElementWidget> {
+        &self.root
+    }
+
+    /// The element with the given ID, if it exists.
+    pub(crate) fn get(&self, id: ElementId) -> Option<&Arc<dyn ElementWidget>> {
+        if id == TARGET_ID_ROOT {
+            Some(&self.root)
+        } else {
+            self.elements.get(&id)
+        }
+    }
+}
+
+//=============================================================================
+// The update sink
+//=============================================================================
+
+/// The [`ElementPanelUpdateSink`] through which the application updates a panel: each
+/// update is applied to the [`ElementTree`], creating widgets with the factories.
+pub(crate) struct TreeUpdater<'a> {
+    pub(crate) tree: &'a mut ElementTree,
+    pub(crate) factories: &'a FactoryMap,
+    pub(crate) error_reporter: &'a dyn ErrorReporter,
+}
+
+impl ElementPanelUpdateSink for TreeUpdater<'_> {
+    fn create_element(&mut self, target_id: ElementId, iface: &str, style: &str) {
+        let widget = match self.factories.get(&(iface.to_owned(), style.to_owned())) {
+            Some(factory) => factory.create(target_id, iface, style),
+            None => {
+                self.error_reporter.report(
+                    "Creating an element",
+                    &UnsupportedElement {
+                        iface: iface.to_owned(),
+                        style: style.to_owned(),
+                    },
+                );
+                UnsupportedWidget::new(target_id, iface, style)
+            }
+        };
+        // IDs are reused once freed: whatever was there is simply replaced.  The root
+        // is created the same way as any other element.
+        if target_id == TARGET_ID_ROOT {
+            self.tree.root = widget;
+        } else {
+            self.tree.elements.insert(target_id, widget);
+        }
+    }
+
+    fn set_element_listeners(&mut self, target_id: ElementId, events: &[&str]) {
+        if let Some(element) = self.tree.get(target_id)
+            && element.set_listeners(events)
+        {
+            self.tree.layout_changed(target_id);
+        }
+    }
+
+    fn set_element_prop(&mut self, target_id: ElementId, name: &str, value: &ElementValue) {
+        if let Some(element) = self.tree.get(target_id)
+            && element.set_prop(name, value)
+        {
+            self.tree.layout_changed(target_id);
+        }
+    }
+
+    fn set_element_slot(
+        &mut self,
+        target_id: ElementId,
+        slot_name: &str,
+        content: &mut dyn ElementContentProvider,
+    ) {
+        let Some(element) = self.tree.get(target_id).cloned() else {
+            return;
+        };
+        let mut collector = ContentCollector {
+            tree: self.tree,
+            items: Vec::new(),
+        };
+        content.get_element_content(&mut collector);
+        let items = collector.items;
+        for item in &items {
+            if let SlotItem::Element(child) = item {
+                self.tree.parents.insert(child.id(), target_id);
+            }
+        }
+        if element.set_slot(slot_name, items) {
+            self.tree.layout_changed(target_id);
+        }
+    }
+}
+
+/// Collects the content of a slot, resolving element IDs to the tree's widgets.
+struct ContentCollector<'a> {
+    tree: &'a ElementTree,
+    items: Vec<SlotItem>,
+}
+
+impl TextContentSink for ContentCollector<'_> {
+    fn add_text(&mut self, text: &str) {
+        self.items.push(SlotItem::Text(Arc::from(text)));
+    }
+}
+
+impl ElementContentSink for ContentCollector<'_> {
+    fn add_element(&mut self, target_id: ElementId) {
+        // Content can only refer to elements that have been created; anything else is
+        // left out.
+        if target_id != TARGET_ID_ROOT
+            && let Some(element) = self.tree.get(target_id)
+        {
+            self.items.push(SlotItem::Element(element.clone()));
+        }
+    }
+}

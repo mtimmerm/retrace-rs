@@ -1,0 +1,738 @@
+//! Element widgets: the presenter's representation of the elements that an application
+//! creates through the element protocol.
+//!
+//! The element protocol implies a retained-mode UI, while ratatui is immediate mode.
+//! This crate fills the gap by keeping a tree of [`ElementWidget`]s that mirrors the
+//! application's elements: every protocol update is stored in the widget it targets,
+//! and every frame is drawn from the stored state.
+//!
+//! # Layout
+//!
+//! Every widget reports [`LayoutConstraints`] through
+//! [`layout_constraints`](ElementWidget::layout_constraints): for each dimension, a
+//! minimum, a maximum, and a growth factor, which its parent uses to decide how much of
+//! the space it shares with its siblings to allocate to it.  The call is given the
+//! [`TerminalMetrics`], for widgets whose constraints depend on the terminal; those are
+//! also broadcast down the tree whenever they change, through
+//! [`handle_resize`](ElementWidget::handle_resize).  A container determines its
+//! children's constraints as part of its own and remembers what it needs to lay them
+//! out, so that rendering needs nothing more; an element is not rendered while its
+//! constraints are invalid.  Whenever an element is
+//! changed in a way that could affect its layout, its constraints are *invalidated*:
+//! each update method returns `true` when it invalidates constraints that were
+//! determined, the host (which knows the tree) then tells the parent through
+//! [`child_layout_changed`](ElementWidget::child_layout_changed), and if that invalidates
+//! the parent's constraints the change propagates to its parent in turn.  The
+//! constraints are determined again when `layout_constraints` is called.  Widgets with
+//! non-trivial constraint calculations keep their constraints and recalculate them only
+//! once they are invalidated; [`WidgetBase::layout_constraints`] does that for widgets
+//! built on the base.
+//!
+//! # Input
+//!
+//! Terminal events are introduced only at the root element: the host hands each key
+//! press, mouse event, and focus change to the root widget, and container widgets pass
+//! them on to their children (the [`container`](crate::container) module has the
+//! routing that containers share).  A container sends a mouse event to each child under
+//! the pointer in order until one consumes it, remembers which of its children contains
+//! the keyboard focus, sends key presses to that child only, and sends focus changes
+//! ([`FocusEvent`]) to the focused child first and then to the following children in
+//! tab order (or in the direction of the change) until one consumes it.  A directional
+//! change carries the *focus center* of the focused element, which the host asks the
+//! root for ([`get_focus_center`](ElementWidget::get_focus_center)) and which containers
+//! use to pick the best-aligned child when the focus enters them from the side.  An
+//! input control's widget takes the focus when a focus change or a mouse press reaches
+//! it, and reports focus, blur, clicks, and values to the application through the
+//! [`WidgetEvent`] it is handling; display-only widgets ignore input.
+//! An element doesn't remember where it was rendered or whether it has the focus for
+//! its parent's benefit: a container remembers the area it rendered each child into and
+//! which child has the focus (the host does the same for the root), and a widget that
+//! takes the focus says so in the event, so that the containers it passes back through
+//! can record it.
+//!
+//! The parent makes every call, so a child's input handler reports a layout change
+//! directly to it through its return value; nothing goes through the host.
+//!
+//! # Delegation
+//!
+//! `ElementWidget` is implemented for a widget type through the `delegate_trait`
+//! technique: the type declares `#[delegate_trait(ElementWidgetImpl)]` and implements
+//! [`ElementWidgetImpl`], whose methods are those of `ElementWidget` with defaults
+//! built on [`WidgetBase`], and the blanket implementation of `ElementWidget` for
+//! [`DelegateProvider`]s whose delegate implements [`ElementWidgetDelegate`] does the
+//! rest.  Other kinds of elements can add their own implementation traits by
+//! implementing `ElementWidgetDelegate` for `DelegateRef<'_, dyn TheirTrait>`.
+
+use std::sync::Arc;
+
+use delegate_trait::{DelegateProvider, DelegateRef};
+use parking_lot::Mutex;
+use ratatui::buffer::Buffer;
+use ratatui::crossterm::event::{KeyEvent, MouseEvent};
+use ratatui::layout::{Position, Rect};
+use retrace::protocol::{ElementId, ElementValue};
+
+pub use crate::constraints::{LayoutConstraints, SizeConstraint};
+
+//=============================================================================
+// Slot content and events
+//=============================================================================
+
+/// What a widget may need to know about the terminal to calculate its constraints:
+/// its size, for now.  Every element is given the current metrics whenever its
+/// constraints are asked for, and told through
+/// [`handle_resize`](ElementWidget::handle_resize) whenever they change.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct TerminalMetrics {
+    /// The width of the terminal, in columns.
+    pub width: u16,
+    /// The height of the terminal, in rows.
+    pub height: u16,
+}
+
+impl TerminalMetrics {
+    /// Metrics for a terminal of the given size.
+    pub fn new(width: u16, height: u16) -> Self {
+        Self { width, height }
+    }
+}
+
+/// One item of the content of a slot: a child element or a run of text.
+#[derive(Clone)]
+pub enum SlotItem {
+    /// A child element.
+    Element(Arc<dyn ElementWidget>),
+    /// A run of text.
+    Text(Arc<str>),
+}
+
+/// An item of input generated by a widget in response to the user, to be delivered to
+/// the application through the element protocol.
+#[derive(Clone, Debug, PartialEq)]
+pub enum WidgetInput {
+    /// An event notification; the name is one of the `INPUT_*` constants or a custom
+    /// name.  Names are never constructed dynamically, so they are static.
+    Event(&'static str),
+    /// A changed value; the name is normally
+    /// [`INPUT_VALUE`](retrace::protocol::INPUT_VALUE).
+    Value(&'static str, ElementValue),
+}
+
+/// The kinds of change of keyboard focus.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FocusEventKind {
+    /// The focus is leaving the element (and everything inside it).
+    Blur,
+    /// Move the focus to the next element in tab order (Tab).
+    Forward,
+    /// Move the focus to the previous element in tab order (Shift+Tab).
+    Back,
+    /// Move the focus to the element above.
+    Up,
+    /// Move the focus to the element below.
+    Down,
+    /// Move the focus to the element to the left.
+    Left,
+    /// Move the focus to the element to the right.
+    Right,
+}
+
+/// A change of keyboard focus, routed through the element tree like a terminal event.
+///
+/// A directional move carries the *focus center* of the element that has the focus
+/// (see [`ElementWidget::get_focus_center`]), so that the element it moves into can be
+/// chosen by alignment: when the focus moves down into a horizontal container, for
+/// example, the container tries its children in order of their horizontal distance from
+/// the center.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FocusEvent {
+    /// What change is being made.
+    pub kind: FocusEventKind,
+    /// The focus center at the time of the change.
+    pub center: Position,
+}
+
+impl FocusEvent {
+    /// A focus change of the given kind, from the given focus center.
+    pub fn new(kind: FocusEventKind, center: Position) -> Self {
+        Self { kind, center }
+    }
+}
+
+/// An event being handled by the element tree: the event itself, whether a handler
+/// has consumed it, and the input the handlers generated for the application.
+///
+/// `E` is [`KeyEvent`], [`MouseEvent`], [`FocusEvent`], or [`TerminalMetrics`] (for a
+/// resize).
+#[derive(Clone, Debug, PartialEq)]
+pub struct WidgetEvent<E> {
+    /// The event.
+    pub event: E,
+    /// Set once a handler has dealt with the event; containers then stop routing it,
+    /// and the host doesn't handle it itself (for example, a consumed Tab doesn't move
+    /// the focus).
+    pub consumed: bool,
+    /// Set by a handler that took the keyboard focus, so that the containers the event
+    /// passes back through can record which child the focus is in.
+    pub took_focus: bool,
+    /// The input to deliver to the application in response, with the ID of the element
+    /// each item comes from.
+    pub inputs: Vec<(ElementId, WidgetInput)>,
+}
+
+impl<E> WidgetEvent<E> {
+    /// Wrap an event that is not yet consumed and has generated no input.
+    pub fn new(event: E) -> Self {
+        Self {
+            event,
+            consumed: false,
+            took_focus: false,
+            inputs: Vec::new(),
+        }
+    }
+
+    /// Mark the event consumed.
+    pub fn consume(&mut self) {
+        self.consumed = true;
+    }
+
+    /// Generate `input` from element `target` for the application, and consume the
+    /// event if `consume` is set.
+    pub fn send(&mut self, target: ElementId, input: WidgetInput, consume: bool) {
+        self.inputs.push((target, input));
+        if consume {
+            self.consumed = true;
+        }
+    }
+}
+
+//=============================================================================
+// The ElementWidget trait
+//=============================================================================
+
+/// A presenter-side element.
+///
+/// The host keeps every element of a panel as an `Arc<dyn ElementWidget>`, indexed by
+/// ID and arranged in a tree through the elements' slots.  The methods are grouped into
+/// the protocol updates the host applies, the layout and rendering it drives every
+/// frame, and the input that is routed down the tree.  All methods take `&self`: a
+/// widget's state has interior mutability, and the whole UI is processed on one thread.
+///
+/// Every method that can change the element's layout returns `true` when it invalidates
+/// the element's layout constraints (see the [module docs](self)).  For a protocol
+/// update the host then calls [`child_layout_changed`](Self::child_layout_changed) on
+/// the parent; for input, the parent made the call and sees the result itself.
+///
+/// Implement this trait through [`ElementWidgetImpl`] (or another delegate kind) rather
+/// than directly.
+pub trait ElementWidget: Send + Sync {
+    /// The element's ID.
+    fn id(&self) -> ElementId;
+
+    // ---- Protocol updates ------------------------------------------------------
+
+    /// Set a property.  See
+    /// [`ElementPanelUpdateSink::set_element_prop`](retrace::protocol::ElementPanelUpdateSink::set_element_prop).
+    /// Returns `true` if this invalidated the element's layout constraints.
+    fn set_prop(&self, name: &str, value: &ElementValue) -> bool;
+
+    /// Set the complete set of events the element listens for.  See
+    /// [`ElementPanelUpdateSink::set_element_listeners`](retrace::protocol::ElementPanelUpdateSink::set_element_listeners).
+    /// Returns `true` if this invalidated the element's layout constraints.
+    fn set_listeners(&self, events: &[&str]) -> bool;
+
+    /// Replace the content of a slot.  The host has already resolved the content to
+    /// widgets and text.  Returns `true` if this invalidated the element's layout
+    /// constraints.
+    fn set_slot(&self, name: &str, items: Vec<SlotItem>) -> bool;
+
+    /// Called when a protocol update to a child element invalidated the child's layout
+    /// constraints.  Returns `true` if this invalidated the element's own, in which case
+    /// the host tells its parent.
+    fn child_layout_changed(&self) -> bool;
+
+    // ---- Layout and rendering --------------------------------------------------
+
+    /// The element's layout constraints, determined if they were invalidated.  `metrics`
+    /// describes the terminal, for elements whose constraints depend on it.  A container
+    /// determines its children's constraints as part of its own, and remembers whatever
+    /// it needs from them to lay the children out when rendering.
+    fn layout_constraints(&self, metrics: &TerminalMetrics) -> LayoutConstraints;
+
+    /// Draw the element into `area` of `buf`.  An element is not rendered while its
+    /// constraints are invalid (the host determines the root's, and so the whole tree's,
+    /// before each frame), and may ignore a render call in that state.
+    fn render(&self, area: Rect, buf: &mut Buffer);
+
+    // ---- Input -----------------------------------------------------------------
+
+    /// The point to treat as the center of the keyboard focus, assuming the element has
+    /// the focus and is rendered into `area`.  A directional focus move starts from
+    /// this point and prefers the element best aligned with it.  A container that has
+    /// a focused child delegates to that child.
+    fn get_focus_center(&self, area: Rect) -> Position;
+
+    /// Handle a key press, which reaches the element because it contains the focus.
+    /// Returns `true` if this invalidated the element's layout constraints.
+    fn handle_key(&self, event: &mut WidgetEvent<KeyEvent>) -> bool;
+
+    /// Handle a mouse event within the element's last rendered area.  Returns `true` if
+    /// this invalidated the element's layout constraints.
+    fn handle_mouse(&self, event: &mut WidgetEvent<MouseEvent>) -> bool;
+
+    /// Handle a change of focus: take, move, or give up the focus, consuming the event
+    /// if it was dealt with.  Returns `true` if this invalidated the element's layout
+    /// constraints.
+    fn handle_focus(&self, event: &mut WidgetEvent<FocusEvent>) -> bool;
+
+    /// Handle a change of the terminal's metrics.  This is a broadcast: it is sent to
+    /// the root whenever the terminal size changes (and to each element when it is
+    /// created), containers pass it on to all of their children, and its `consumed`
+    /// flag is ignored.  Returns `true` if this invalidated the element's layout
+    /// constraints.
+    fn handle_resize(&self, event: &mut WidgetEvent<TerminalMetrics>) -> bool;
+}
+
+/// Creates the widget for an element.  The host keeps one of these for each supported
+/// `iface`/`style` combination.  Any `Fn(ElementId, &str, &str) -> Arc<dyn ElementWidget>`
+/// closure is a factory.
+pub trait ElementWidgetFactory: Send + Sync {
+    /// Create the widget for the element `id`, with the given interface and style.
+    fn create(&self, id: ElementId, iface: &str, style: &str) -> Arc<dyn ElementWidget>;
+}
+
+impl<F> ElementWidgetFactory for F
+where
+    F: Fn(ElementId, &str, &str) -> Arc<dyn ElementWidget> + Send + Sync,
+{
+    fn create(&self, id: ElementId, iface: &str, style: &str) -> Arc<dyn ElementWidget> {
+        self(id, iface, style)
+    }
+}
+
+//=============================================================================
+// Delegation
+//=============================================================================
+
+/// The delegate counterpart of [`ElementWidget`]: implementing this for
+/// `DelegateRef<'_, dyn SomeInstanceTrait>` makes every `#[delegate_trait(SomeInstanceTrait)]`
+/// type an `ElementWidget`.  The methods are those of `ElementWidget`.
+pub trait ElementWidgetDelegate {
+    /// The delegate's implementation of [`ElementWidget::id`].
+    fn id(&self) -> ElementId;
+    /// The delegate's implementation of [`ElementWidget::set_prop`].
+    fn set_prop(&self, name: &str, value: &ElementValue) -> bool;
+    /// The delegate's implementation of [`ElementWidget::set_listeners`].
+    fn set_listeners(&self, events: &[&str]) -> bool;
+    /// The delegate's implementation of [`ElementWidget::set_slot`].
+    fn set_slot(&self, name: &str, items: Vec<SlotItem>) -> bool;
+    /// The delegate's implementation of [`ElementWidget::child_layout_changed`].
+    fn child_layout_changed(&self) -> bool;
+    /// The delegate's implementation of [`ElementWidget::layout_constraints`].
+    fn layout_constraints(&self, metrics: &TerminalMetrics) -> LayoutConstraints;
+    /// The delegate's implementation of [`ElementWidget::render`].
+    fn render(&self, area: Rect, buf: &mut Buffer);
+    /// The delegate's implementation of [`ElementWidget::get_focus_center`].
+    fn get_focus_center(&self, area: Rect) -> Position;
+    /// The delegate's implementation of [`ElementWidget::handle_key`].
+    fn handle_key(&self, event: &mut WidgetEvent<KeyEvent>) -> bool;
+    /// The delegate's implementation of [`ElementWidget::handle_mouse`].
+    fn handle_mouse(&self, event: &mut WidgetEvent<MouseEvent>) -> bool;
+    /// The delegate's implementation of [`ElementWidget::handle_focus`].
+    fn handle_focus(&self, event: &mut WidgetEvent<FocusEvent>) -> bool;
+    /// The delegate's implementation of [`ElementWidget::handle_resize`].
+    fn handle_resize(&self, event: &mut WidgetEvent<TerminalMetrics>) -> bool;
+}
+
+impl<T> ElementWidget for T
+where
+    T: DelegateProvider + Send + Sync,
+    for<'a> DelegateRef<'a, T::Target>: ElementWidgetDelegate,
+{
+    fn id(&self) -> ElementId {
+        self.delegate_ref().id()
+    }
+    fn set_prop(&self, name: &str, value: &ElementValue) -> bool {
+        self.delegate_ref().set_prop(name, value)
+    }
+    fn set_listeners(&self, events: &[&str]) -> bool {
+        self.delegate_ref().set_listeners(events)
+    }
+    fn set_slot(&self, name: &str, items: Vec<SlotItem>) -> bool {
+        self.delegate_ref().set_slot(name, items)
+    }
+    fn child_layout_changed(&self) -> bool {
+        self.delegate_ref().child_layout_changed()
+    }
+    fn layout_constraints(&self, metrics: &TerminalMetrics) -> LayoutConstraints {
+        self.delegate_ref().layout_constraints(metrics)
+    }
+    fn render(&self, area: Rect, buf: &mut Buffer) {
+        self.delegate_ref().render(area, buf)
+    }
+    fn get_focus_center(&self, area: Rect) -> Position {
+        self.delegate_ref().get_focus_center(area)
+    }
+    fn handle_key(&self, event: &mut WidgetEvent<KeyEvent>) -> bool {
+        self.delegate_ref().handle_key(event)
+    }
+    fn handle_mouse(&self, event: &mut WidgetEvent<MouseEvent>) -> bool {
+        self.delegate_ref().handle_mouse(event)
+    }
+    fn handle_focus(&self, event: &mut WidgetEvent<FocusEvent>) -> bool {
+        self.delegate_ref().handle_focus(event)
+    }
+    fn handle_resize(&self, event: &mut WidgetEvent<TerminalMetrics>) -> bool {
+        self.delegate_ref().handle_resize(event)
+    }
+}
+
+//=============================================================================
+// The widget base and the ElementWidgetImpl delegate kind
+//=============================================================================
+
+/// A named slot and its content.
+struct Slot {
+    name: String,
+    items: Vec<SlotItem>,
+}
+
+/// The lock-protected state of a [`WidgetBase`].
+struct BaseState {
+    props: Vec<(String, ElementValue)>,
+    listeners: Vec<String>,
+    slots: Vec<Slot>,
+    constraints: Option<LayoutConstraints>,
+}
+
+/// The state that every element has: its identity, props, listeners, slots, and layout
+/// bookkeeping.  A widget type built on [`ElementWidgetImpl`] owns one of these and
+/// returns it from [`ElementWidgetImpl::base`].
+///
+/// The methods named like those of [`ElementWidget`] (`set_prop`, `set_slot`,
+/// `set_listeners`, `layout_constraints`) are the bookkeeping behind the
+/// corresponding `ElementWidgetImpl` methods; a widget that overrides one calls the
+/// base's version for the bookkeeping, like a subclass calling `super`.
+pub struct WidgetBase {
+    id: ElementId,
+    iface: String,
+    style: String,
+    state: Mutex<BaseState>,
+}
+
+impl WidgetBase {
+    /// Create the base for the element `id`, with the given interface and style.  It
+    /// starts with no props, listeners, or slots, and its constraints undetermined.
+    pub fn new(id: ElementId, iface: &str, style: &str) -> Self {
+        Self {
+            id,
+            iface: iface.to_owned(),
+            style: style.to_owned(),
+            state: Mutex::new(BaseState {
+                props: Vec::new(),
+                listeners: Vec::new(),
+                slots: Vec::new(),
+                constraints: None,
+            }),
+        }
+    }
+
+    /// The element's ID.
+    pub fn id(&self) -> ElementId {
+        self.id
+    }
+
+    /// The element's interface name.
+    pub fn iface(&self) -> &str {
+        &self.iface
+    }
+
+    /// The element's style.
+    pub fn style(&self) -> &str {
+        &self.style
+    }
+
+    // ---- Props, listeners, and slots -------------------------------------------
+
+    /// The value of the named property, or [`ElementValue::Null`] if it was never set.
+    pub fn prop(&self, name: &str) -> ElementValue {
+        self.state
+            .lock()
+            .props
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, v)| v.clone())
+            .unwrap_or_default()
+    }
+
+    /// Whether the element listens for the named event.
+    pub fn listens_for(&self, event: &str) -> bool {
+        self.state.lock().listeners.iter().any(|l| l == event)
+    }
+
+    /// Whether the element listens for any event at all.
+    pub fn has_listeners(&self) -> bool {
+        !self.state.lock().listeners.is_empty()
+    }
+
+    /// The content of the named slot (empty if the slot was never filled).
+    pub fn slot_items(&self, name: &str) -> Vec<SlotItem> {
+        self.state
+            .lock()
+            .slots
+            .iter()
+            .find(|s| s.name == name)
+            .map(|s| s.items.clone())
+            .unwrap_or_default()
+    }
+
+    /// The content of all slots, in the order the slots were first filled.
+    pub fn all_slot_items(&self) -> Vec<SlotItem> {
+        self.state
+            .lock()
+            .slots
+            .iter()
+            .flat_map(|s| s.items.iter().cloned())
+            .collect()
+    }
+
+    /// Store a property, leaving the layout constraints as they are.
+    pub fn store_prop(&self, name: &str, value: &ElementValue) {
+        let mut state = self.state.lock();
+        match state.props.iter_mut().find(|(n, _)| n == name) {
+            Some((_, v)) => *v = value.clone(),
+            None => state.props.push((name.to_owned(), value.clone())),
+        }
+    }
+
+    /// Store the set of listened-for events.
+    pub fn store_listeners(&self, events: &[&str]) {
+        self.state.lock().listeners = events.iter().map(|e| (*e).to_owned()).collect();
+    }
+
+    /// Store the content of a slot, leaving the layout constraints as they are.
+    pub fn store_slot(&self, name: &str, items: Vec<SlotItem>) {
+        let mut state = self.state.lock();
+        match state.slots.iter_mut().find(|s| s.name == name) {
+            Some(slot) => slot.items = items,
+            None => state.slots.push(Slot {
+                name: name.to_owned(),
+                items,
+            }),
+        }
+    }
+
+    /// The default [`ElementWidgetImpl::set_prop`]: store the property and invalidate
+    /// the layout constraints, since most properties can affect layout.
+    pub fn set_prop(&self, name: &str, value: &ElementValue) -> bool {
+        self.store_prop(name, value);
+        self.invalidate_constraints()
+    }
+
+    /// The default [`ElementWidgetImpl::set_listeners`]: store the listeners.  They
+    /// don't affect layout, so the constraints stay as they are.
+    pub fn set_listeners(&self, events: &[&str]) -> bool {
+        self.store_listeners(events);
+        false
+    }
+
+    /// The default [`ElementWidgetImpl::set_slot`]: store the content and invalidate
+    /// the layout constraints.
+    pub fn set_slot(&self, name: &str, items: Vec<SlotItem>) -> bool {
+        self.store_slot(name, items);
+        self.invalidate_constraints()
+    }
+
+    // ---- Layout ----------------------------------------------------------------
+
+    /// Whether the element's layout constraints are undetermined, and so need to be
+    /// calculated.
+    pub fn needs_constraints(&self) -> bool {
+        self.state.lock().constraints.is_none()
+    }
+
+    /// Invalidate the element's layout constraints: they will be calculated again.
+    /// Returns `true` if they were determined, which is what the `ElementWidget` methods
+    /// report.
+    pub fn invalidate_constraints(&self) -> bool {
+        self.state.lock().constraints.take().is_some()
+    }
+
+    /// The element's layout constraints, calculated with `calculate` if they are
+    /// undetermined, and kept until they are invalidated.  An [`ElementWidgetImpl`]
+    /// whose constraints are non-trivial to calculate implements `layout_constraints`
+    /// with this.
+    pub fn layout_constraints(
+        &self,
+        calculate: impl FnOnce() -> LayoutConstraints,
+    ) -> LayoutConstraints {
+        if let Some(constraints) = self.state.lock().constraints {
+            return constraints;
+        }
+        let constraints = calculate();
+        self.state.lock().constraints = Some(constraints);
+        constraints
+    }
+}
+
+/// The implementation of an [`ElementWidget`] built on a [`WidgetBase`].
+///
+/// A widget type declares `#[delegate_trait(ElementWidgetImpl)]`, owns a `WidgetBase`,
+/// and implements this trait; it is then an `ElementWidget`.  The methods are those of
+/// `ElementWidget`, with defaults that do the bookkeeping through the base (see
+/// [`WidgetBase`]), plus `base`.  A widget overrides the methods whose behaviour it
+/// changes, calling the base's version where it wants the default bookkeeping as well.
+///
+/// The default input methods do nothing, which is right for a display-only widget.  An
+/// input control implements them: it keeps its own focus state, takes the focus when a
+/// focus change or a mouse press reaches it (noting that in the event), gives it up on
+/// a blur, and reports focus, blur, clicks, and values to the application when they
+/// are listened for.  A container routes events to its children; see
+/// [`Children`](crate::container::Children).
+///
+/// ```
+/// use delegate_trait::delegate_trait;
+/// use ratatui::buffer::Buffer;
+/// use ratatui::layout::Rect;
+/// use ratatui::widgets::{Paragraph, Widget};
+/// use retrace_ratatui::widget::{ElementWidgetImpl, LayoutConstraints, TerminalMetrics, WidgetBase};
+///
+/// /// Shows its `text` prop on one line.
+/// #[delegate_trait(ElementWidgetImpl)]
+/// struct Label {
+///     base: WidgetBase,
+/// }
+///
+/// impl ElementWidgetImpl for Label {
+///     fn base(&self) -> &WidgetBase {
+///         &self.base
+///     }
+///     fn layout_constraints(&self, _metrics: &TerminalMetrics) -> LayoutConstraints {
+///         self.base.layout_constraints(|| {
+///             let width = self.base.prop("text").as_str().map_or(0, |s| s.chars().count());
+///             LayoutConstraints::fixed(width as u16, 1)
+///         })
+///     }
+///     fn render(&self, area: Rect, buf: &mut Buffer) {
+///         let text = self.base.prop("text").as_str().unwrap_or("").to_owned();
+///         Paragraph::new(text).render(area, buf);
+///     }
+/// }
+/// ```
+pub trait ElementWidgetImpl: Send + Sync {
+    /// The base that holds the element's state.
+    fn base(&self) -> &WidgetBase;
+
+    /// See [`ElementWidget::id`].
+    fn id(&self) -> ElementId {
+        self.base().id()
+    }
+
+    /// See [`ElementWidget::set_prop`].  The default is [`WidgetBase::set_prop`].
+    fn set_prop(&self, name: &str, value: &ElementValue) -> bool {
+        self.base().set_prop(name, value)
+    }
+
+    /// See [`ElementWidget::set_listeners`].  The default is
+    /// [`WidgetBase::set_listeners`].
+    fn set_listeners(&self, events: &[&str]) -> bool {
+        self.base().set_listeners(events)
+    }
+
+    /// See [`ElementWidget::set_slot`].  The default is [`WidgetBase::set_slot`].
+    fn set_slot(&self, name: &str, items: Vec<SlotItem>) -> bool {
+        self.base().set_slot(name, items)
+    }
+
+    /// See [`ElementWidget::child_layout_changed`].  The default invalidates the
+    /// element's constraints, since a container's size usually depends on its
+    /// children's.
+    fn child_layout_changed(&self) -> bool {
+        self.base().invalidate_constraints()
+    }
+
+    /// See [`ElementWidget::layout_constraints`].  Calculate the constraints through
+    /// [`WidgetBase::layout_constraints`] to have them kept until they are invalidated.
+    fn layout_constraints(&self, metrics: &TerminalMetrics) -> LayoutConstraints;
+
+    /// See [`ElementWidget::render`].
+    fn render(&self, area: Rect, buf: &mut Buffer);
+
+    /// See [`ElementWidget::get_focus_center`].  The default is the center of the area,
+    /// which is right for a leaf; a container delegates to its focused child.
+    fn get_focus_center(&self, area: Rect) -> Position {
+        rect_center(area)
+    }
+
+    /// See [`ElementWidget::handle_key`].  The default ignores the key.
+    fn handle_key(&self, event: &mut WidgetEvent<KeyEvent>) -> bool {
+        let _ = event;
+        false
+    }
+
+    /// See [`ElementWidget::handle_mouse`].  The default ignores the event.
+    fn handle_mouse(&self, event: &mut WidgetEvent<MouseEvent>) -> bool {
+        let _ = event;
+        false
+    }
+
+    /// See [`ElementWidget::handle_focus`].  The default ignores the change, so the
+    /// focus passes the element by.
+    fn handle_focus(&self, event: &mut WidgetEvent<FocusEvent>) -> bool {
+        let _ = event;
+        false
+    }
+
+    /// See [`ElementWidget::handle_resize`].  The default ignores the change; a widget
+    /// whose constraints depend on the terminal invalidates them, and a container passes
+    /// the event on to its children.
+    fn handle_resize(&self, event: &mut WidgetEvent<TerminalMetrics>) -> bool {
+        let _ = event;
+        false
+    }
+}
+
+/// The center of an area: the natural focus center of a leaf element.
+pub fn rect_center(area: Rect) -> Position {
+    Position::new(area.x + area.width / 2, area.y + area.height / 2)
+}
+
+impl ElementWidgetDelegate for DelegateRef<'_, dyn ElementWidgetImpl> {
+    fn id(&self) -> ElementId {
+        self.target.id()
+    }
+    fn set_prop(&self, name: &str, value: &ElementValue) -> bool {
+        self.target.set_prop(name, value)
+    }
+    fn set_listeners(&self, events: &[&str]) -> bool {
+        self.target.set_listeners(events)
+    }
+    fn set_slot(&self, name: &str, items: Vec<SlotItem>) -> bool {
+        self.target.set_slot(name, items)
+    }
+    fn child_layout_changed(&self) -> bool {
+        self.target.child_layout_changed()
+    }
+    fn layout_constraints(&self, metrics: &TerminalMetrics) -> LayoutConstraints {
+        self.target.layout_constraints(metrics)
+    }
+    fn render(&self, area: Rect, buf: &mut Buffer) {
+        self.target.render(area, buf)
+    }
+    fn get_focus_center(&self, area: Rect) -> Position {
+        self.target.get_focus_center(area)
+    }
+    fn handle_key(&self, event: &mut WidgetEvent<KeyEvent>) -> bool {
+        self.target.handle_key(event)
+    }
+    fn handle_mouse(&self, event: &mut WidgetEvent<MouseEvent>) -> bool {
+        self.target.handle_mouse(event)
+    }
+    fn handle_focus(&self, event: &mut WidgetEvent<FocusEvent>) -> bool {
+        self.target.handle_focus(event)
+    }
+    fn handle_resize(&self, event: &mut WidgetEvent<TerminalMetrics>) -> bool {
+        self.target.handle_resize(event)
+    }
+}

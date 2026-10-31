@@ -207,6 +207,7 @@ where
 ///     toggle
 /// }
 /// ```
+// TODO rename to ElementNodeImpl
 pub trait ElementInstance: Send + Sync {
     /// The base that supplies this instance's element and node machinery.
     fn delegate(&self) -> &ElementNodeBase;
@@ -968,8 +969,14 @@ impl BuildContext for ElementSlotBuildContext {
 /// element-protocol-compatible nodes, using [`ElementPanelContext`],
 /// [`ElementPanelUpdateSink`], and [`ElementContentSink`] (usually through
 /// [`DisplayOnlyElementNode`]).
+///
+/// The handler creates the panel's root element ([`TARGET_ID_ROOT`]) with the interface
+/// and style it is given, and puts the component's content in the root's main slot;
+/// which interface and style make a suitable root depends on the presenter.
 pub struct RetracePanelHandler {
     root_component: Arc<dyn EncapsulatedComponent + Send + Sync>,
+    root_iface: &'static str,
+    root_style: &'static str,
     error_reporter: Arc<dyn ErrorReporter + Send + Sync>,
     /// Created by `handle_create`.
     panel: Option<Panel>,
@@ -982,14 +989,19 @@ struct Panel {
 }
 
 impl RetracePanelHandler {
-    /// Create a handler that presents `root_component`, reporting errors to
+    /// Create a handler that presents `root_component` in the main slot of a root
+    /// element with the given interface and style, reporting errors to
     /// `error_reporter`.
     pub fn new(
         root_component: Arc<dyn EncapsulatedComponent + Send + Sync>,
+        root_iface: &'static str,
+        root_style: &'static str,
         error_reporter: Arc<dyn ErrorReporter + Send + Sync>,
     ) -> Self {
         Self {
             root_component,
+            root_iface,
+            root_style,
             error_reporter,
             panel: None,
         }
@@ -1030,6 +1042,7 @@ impl ElementPanelHandler for RetracePanelHandler {
         let ctx = PanelContext::new(connection, self.error_reporter.clone());
         let root_site = RootSite::new(ctx.clone());
         ctx.set_refresh_pending();
+        update_sink.create_element(TARGET_ID_ROOT, self.root_iface, self.root_style);
         self.root_component.at(&root_site);
         let mut cx = ElementCompletionContext::new(
             ctx.clone(),

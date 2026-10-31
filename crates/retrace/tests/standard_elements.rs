@@ -46,6 +46,7 @@ fn display_only_components_reuse_or_replace_nodes() {
     assert_eq!(
         h.create(),
         [
+            "create #0 panel/",
             "create #1 icon/star",
             "create #2 stringFormatter/upper",
             "prop #2 value=String(\"a\")",
@@ -85,6 +86,7 @@ fn container_and_list_fill_their_slots() {
     assert_eq!(
         h.create(),
         [
+            "create #0 panel/",
             "create #1 container/card",
             "slot #1 \"title\" = [\"Title\"]",
             "create #2 list/bullets",
@@ -109,6 +111,7 @@ fn button_reports_clicks_from_its_event() {
     assert_eq!(
         h.create(),
         [
+            "create #0 panel/",
             "create #1 button/primary",
             "prop #1 id=String(\"ok\")",
             "prop #1 enabled=Bool(true)",
@@ -149,6 +152,7 @@ fn string_input_tracks_user_and_application_values() {
     assert_eq!(
         h.create(),
         [
+            "create #0 panel/",
             "create #1 stringInput/text",
             "prop #1 id=String(\"name\")",
             "prop #1 required=Bool(true)",
@@ -229,6 +233,7 @@ fn page_control_clamps_page_numbers() {
     assert_eq!(
         h.create(),
         [
+            "create #0 panel/",
             "create #1 page/tabs",
             "prop #1 id=String(\"p\")",
             "prop #1 pageCount=Number(3.0)",
@@ -285,6 +290,7 @@ fn expander_follows_user_and_application_state() {
     assert_eq!(
         h.create(),
         [
+            "create #0 panel/",
             "create #1 expander/section",
             "prop #1 id=String(\"more\")",
             "prop #1 expanded=Bool(false)",
@@ -329,6 +335,7 @@ fn element_design_system_offers_every_standard_control() {
     assert_eq!(
         h.create(),
         [
+            "create #0 panel/",
             "create #1 icon/star",
             "create #2 button/primary",
             "prop #2 id=String(\"ok\")",
@@ -371,7 +378,7 @@ fn default_design_system_components_are_inert() {
         ));
     });
     // Nothing is placed at the sites, so the root content is empty.
-    assert_eq!(h.create(), ["slot #0 \"\" = []"]);
+    assert_eq!(h.create(), ["create #0 panel/", "slot #0 \"\" = []"]);
     assert_eq!(
         *seen.lock().unwrap(),
         ["clicked=false changed=false set=false value=\"\" items=false"]

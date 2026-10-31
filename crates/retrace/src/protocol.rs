@@ -75,15 +75,16 @@ pub const INPUT_VALUE: &str = "=";
 /// The name of the main content slot of an element (or of the panel root).
 pub const SLOT_MAIN: &str = "";
 
-/// UIs are built from "elements", and each element has an integer ID > 0 of this type.
-/// ID 0 ([`TARGET_ID_ROOT`]) always refers to the root of the panel that contains the
-/// UI.  Other IDs are assigned by the application for each panel.
+/// UIs are built from "elements", and each element has an integer ID of this type.
+/// ID 0 ([`TARGET_ID_ROOT`]) is the root element of the panel that contains the UI,
+/// which the application creates like any other element; the panel presents whatever
+/// is at the root.  IDs are assigned by the application for each panel.
 ///
 /// Note that panel implementations will use element IDs as array indexes, so they are
 /// expected to be small integers, tightly packed and reused where possible.
 pub type ElementId = u32;
 
-/// The element ID of the panel root.
+/// The element ID of the panel root, which the application creates before using it.
 pub const TARGET_ID_ROOT: ElementId = 0;
 
 //=============================================================================
@@ -187,10 +188,11 @@ pub trait ElementUiHost {
     /// Run an application.
     ///
     /// This creates or connects to the main application window and processes the UI,
-    /// driving `main_panel_handler` with the panel lifecycle and input.  Whether this
-    /// call blocks until the application is done, or returns immediately and processes
-    /// the UI elsewhere, depends on the host.
-    fn run(&self, main_panel_handler: Arc<dyn ElementPanelHandler>);
+    /// driving `main_panel_handler` with the panel lifecycle and input.  The host takes
+    /// ownership of the handler, and calls it only from the thread that processes the
+    /// UI.  Whether this call blocks until the application is done, or returns
+    /// immediately and processes the UI elsewhere, depends on the host.
+    fn run(&self, main_panel_handler: Box<dyn ElementPanelHandler>);
 }
 
 /// A panel handler defines the user interface in a panel (like the content area of a
@@ -299,7 +301,8 @@ pub trait ElementPanelConnection: Send + Sync {
 /// written to by everything that completes during that call.
 ///
 /// Each element in the tree is identified by an integer `target_id`.  Target `0`
-/// ([`TARGET_ID_ROOT`]) always refers to the panel itself.
+/// ([`TARGET_ID_ROOT`]) is the panel's root element, which the application creates
+/// first; the panel presents whatever is at the root, and nothing until then.
 pub trait ElementPanelUpdateSink {
     /// Create a new element with ID `target_id`.
     ///
@@ -309,8 +312,8 @@ pub trait ElementPanelUpdateSink {
     /// The type of an element is determined by its required "interface" (`iface`) and
     /// "style" (`style`).
     ///
-    /// * `target_id`: the target ID for the new element.  Must be > 0, since the UI tree
-    ///   root cannot be recreated.
+    /// * `target_id`: the target ID for the new element.  [`TARGET_ID_ROOT`] creates
+    ///   (or replaces) the panel's root element.
     /// * `iface`: the name of the element's interface.  This determines the types of
     ///   interactions that the element can support.  The set of supported interfaces is
     ///   independent of this protocol.  Applications should know which kinds of

@@ -1135,6 +1135,8 @@ dependencies = [
 name = "retrace-ratatui"
 version = "0.1.0"
 dependencies = [
+ "delegate-trait",
+ "parking_lot",
  "ratatui",
  "retrace",
 ]

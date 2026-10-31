@@ -244,6 +244,7 @@ impl EncapsulatedComponent for ComponentChildSite {
 ///     }
 /// }
 /// ```
+// TODO rename to ComponentImpl and rename ComponentDelegate to ComponentBase
 pub trait ComponentInstance {
     /// The delegate that supplies this instance's node machinery.
     fn delegate(&self) -> &ComponentDelegate;
