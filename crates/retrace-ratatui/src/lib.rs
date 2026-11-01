@@ -24,11 +24,14 @@
 //!   [`ColElement`](standard_containers::ColElement), and
 //!   [`StackElement`](standard_containers::StackElement).  The application creates the
 //!   panel's root element like any other, so it can be any registered widget.
+//! - [`buttons`] has [`ButtonElement`](buttons::ButtonElement), a clickable element with
+//!   a border, in primary, secondary, and bare variants.
 //! - [`tree`] has the [`UnsupportedWidget`](tree::UnsupportedWidget) that stands in for
 //!   elements with no registered factory, and the error reported for them.
 //!
 //! [ratatui]: https://ratatui.rs
 
+pub mod buttons;
 pub mod constraints;
 pub mod container;
 pub mod host;

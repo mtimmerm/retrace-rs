@@ -51,6 +51,18 @@ impl SizeConstraint {
         Self::new(0, u16::MAX, grow)
     }
 
+    /// This constraint with `start` cells of margin before and `end` after whatever it
+    /// constrains: the minimum and maximum grow by the margin (the maximum saturating
+    /// at no limit), and the growth factor stays the same.
+    pub fn with_margin(&self, start: u16, end: u16) -> SizeConstraint {
+        let margin = start.saturating_add(end);
+        SizeConstraint::new(
+            self.min.saturating_add(margin),
+            self.max.saturating_add(margin),
+            self.grow,
+        )
+    }
+
     /// The size this constraint settles on when it is the only one, given `available`
     /// space: the maximum it can grow to, or its minimum if it doesn't grow.
     pub fn alone(&self, available: u16) -> u16 {
@@ -367,6 +379,15 @@ mod tests {
         let c = [SizeConstraint::fill(1.0); 3];
         assert_eq!(allocate_space(10, &c), [4, 3, 3]);
         assert_eq!(allocate_space(11, &c), [4, 4, 3]);
+    }
+
+    #[test]
+    fn a_margin_widens_the_bounds_but_not_the_growth() {
+        assert_eq!(
+            SizeConstraint::new(1, 4, 2.0).with_margin(1, 2),
+            SizeConstraint::new(4, 7, 2.0)
+        );
+        assert_eq!(SizeConstraint::fill(1.0).with_margin(1, 1).max, u16::MAX);
     }
 
     #[test]

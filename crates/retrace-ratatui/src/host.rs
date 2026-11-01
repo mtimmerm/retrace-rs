@@ -35,6 +35,7 @@ use retrace::protocol::{
     ElementId, ElementPanelConnection, ElementPanelHandler, ElementUiHost, INPUT_PONG,
 };
 
+use crate::buttons::{ButtonElement, ButtonVariant};
 use crate::standard_containers::{ColElement, RowElement, StackElement};
 use crate::tree::{ElementTree, FactoryMap, TreeUpdater};
 use crate::widget::{
@@ -320,9 +321,10 @@ impl<B: Backend> PanelSession<B> {
 /// crossterm.
 ///
 /// Before running, register an [`ElementWidgetFactory`] for each exact `iface`/`style`
-/// combination that the application uses, beyond the standard containers that are
-/// registered from the start (`container/row`, `container/col`, and `container/stack`;
-/// see [`standard_containers`](crate::standard_containers)).  An element without one is
+/// combination that the application uses, beyond those registered from the start: the
+/// standard containers (`container/row`, `container/col`, and `container/stack`; see
+/// [`standard_containers`](crate::standard_containers)) and the buttons
+/// (`button/primary`, `button/secondary`, and `button/bare`; see [`buttons`](crate::buttons)).  An element without one is
 /// reported to the host's error reporter and takes no space in the UI.
 pub struct RatatuiUiHost {
     factories: FactoryMap,
@@ -331,7 +333,7 @@ pub struct RatatuiUiHost {
 }
 
 impl RatatuiUiHost {
-    /// A host with the standard containers registered and mouse input enabled,
+    /// A host with the standard containers and buttons registered and mouse input enabled,
     /// reporting errors (such as unsupported elements) to `error_reporter`.
     pub fn new(error_reporter: Arc<dyn ErrorReporter>) -> Self {
         let mut host = Self {
@@ -360,6 +362,19 @@ impl RatatuiUiHost {
                 StackElement::new(id, iface, style, errors) as Arc<dyn ElementWidget>
             },
         );
+        for (style, variant) in [
+            ("primary", ButtonVariant::Primary),
+            ("secondary", ButtonVariant::Secondary),
+            ("bare", ButtonVariant::Bare),
+        ] {
+            host.register(
+                "button",
+                style,
+                move |id: ElementId, iface: &str, style: &str, errors: Arc<dyn ErrorReporter>| {
+                    ButtonElement::new(id, iface, style, errors, variant) as Arc<dyn ElementWidget>
+                },
+            );
+        }
         host
     }
 

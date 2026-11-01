@@ -23,7 +23,7 @@ use retrace::element::{
 use retrace::flex::ErrorReporter;
 use retrace::protocol::{ElementId, INPUT_BLUR, INPUT_CLICK, INPUT_FOCUS, SLOT_MAIN};
 use retrace::standard_controls::StandardDS;
-use retrace::standard_elements::StandardElementDS;
+use retrace::standard_elements::{SLOT_LABEL, StandardElementDS};
 use retrace_ratatui::standard_containers::ColElement;
 use retrace_ratatui::{
     ElementWidget, ElementWidgetBase, ElementWidgetImpl, FocusEvent, FocusEventKind, Message,
@@ -179,8 +179,9 @@ impl ElementWidgetImpl for Bracketed {
 // Harness
 // ---------------------------------------------------------------------------
 
-/// A host that knows the root `panel/` (a column) and `button/primary` (a
-/// [`Bracketed`]) besides the standard containers, reporting errors to `errors`.
+/// A host that knows the root `panel/` (a column) and `button/bracket` (a
+/// [`Bracketed`]) besides the standard containers and buttons, reporting errors to
+/// `errors`.
 fn host(errors: &Arc<Errors>) -> RatatuiUiHost {
     let mut host = RatatuiUiHost::new(errors.clone());
     host.register(
@@ -190,7 +191,7 @@ fn host(errors: &Arc<Errors>) -> RatatuiUiHost {
             ColElement::new(id, iface, style, errors) as Arc<dyn ElementWidget>
         },
     );
-    host.register("button", "primary", Bracketed::create);
+    host.register("button", "bracket", Bracketed::create);
     host
 }
 
@@ -243,7 +244,7 @@ fn title_and_button(
     move |site: &dyn ChildPosition| {
         let list = site.fragment();
         list.next().text("Title");
-        let button = ds.button(list.next(), "primary", "ok");
+        let button = ds.button(list.next(), "bracket", "ok");
         button.label().text("OK");
         if button.is_clicked() {
             clicks.fetch_add(1, Ordering::SeqCst);
@@ -397,7 +398,7 @@ fn tab_order_moves_between_buttons_and_wraps() {
     let (mut session, _, errors) = session(move |site| {
         let list = site.fragment();
         for name in ["one", "two"] {
-            let button = ds.button(list.next(), "primary", name);
+            let button = ds.button(list.next(), "bracket", name);
             button.label().text(name);
             if button.is_clicked() {
                 c.lock().unwrap().push(name);
@@ -433,7 +434,7 @@ fn arrow_keys_move_the_focus_by_alignment() {
             let row = ds.container(rows.next(), "row");
             let cells = row.content().fragment();
             for name in names {
-                let button = ds.button(cells.next(), "primary", name);
+                let button = ds.button(cells.next(), "bracket", name);
                 button.label().text(name);
                 if button.is_clicked() {
                     c.lock().unwrap().push(name);
@@ -536,7 +537,7 @@ fn a_stack_renders_its_children_in_the_same_place_last_on_top() {
         let layers = stack.content().fragment();
         layers.next().text("abcdefghijkl");
         for name in ["under", "over"] {
-            let button = ds.button(layers.next(), "primary", name);
+            let button = ds.button(layers.next(), "bracket", name);
             button.label().text(name);
             if button.is_clicked() {
                 c.lock().unwrap().push(name);
@@ -601,4 +602,59 @@ fn an_invalid_size_property_is_reported_and_cleared() {
             "Setting an element property: String(\"tall\") is not a valid size constraint for the height property"
         ]
     );
+}
+
+#[test]
+fn buttons_draw_a_border_show_focus_and_click() {
+    let ds = StandardElementDS::new();
+    let clicks = Arc::new(AtomicUsize::new(0));
+    let c = clicks.clone();
+    let (mut session, _, errors) = session(move |site| {
+        let row = ds.container(site, "row");
+        let cells = row.content().fragment();
+        let button = ds.button(cells.next(), "secondary", "ok");
+        button.label().text("OK");
+        if button.is_clicked() {
+            c.fetch_add(1, Ordering::SeqCst);
+        }
+        cells.next().text("x");
+    });
+    // The button is sized to its label plus the border; the text beside it is on the
+    // row's first line.
+    session.draw().unwrap();
+    assert_eq!(screen(&session)[..3], ["┌──┐x", "│OK│", "└──┘"]);
+
+    // Focus is shown in the middle of the side borders; Enter and a click both click.
+    session.handle(key(KeyCode::Tab));
+    session.draw().unwrap();
+    assert_eq!(screen(&session)[1], ">OK<");
+    session.handle(key(KeyCode::Enter));
+    session.handle(click(1, 1));
+    assert_eq!(clicks.load(Ordering::SeqCst), 2);
+    assert!(errors.0.lock().unwrap().is_empty());
+}
+
+#[test]
+fn button_variants_differ_in_their_borders_and_sizes_can_be_specified() {
+    let ds = StandardElementDS::new();
+    let (mut session, _, errors) = session(move |site| {
+        let row = ds.container(site, "row");
+        let cells = row.content().fragment();
+        let primary = ds.button(cells.next(), "primary", "p");
+        primary.label().text("P");
+        // A bare button whose width is specified (border included).
+        let bare = cells.next().reuse_or_set(
+            |old: &DisplayOnlyElementNode| {
+                old.delegate().reset();
+                true
+            },
+            |ctx| DisplayOnlyElementNode::new(ctx.clone(), "button", "bare"),
+        );
+        bare.init_prop("width", "5".into());
+        bare.slot(SLOT_LABEL).text("B");
+        cells.next().text("x");
+    });
+    session.draw().unwrap();
+    assert_eq!(screen(&session)[..3], ["╔═╗     x", "║P║ B", "╚═╝"]);
+    assert!(errors.0.lock().unwrap().is_empty());
 }
