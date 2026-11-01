@@ -13,10 +13,10 @@
 //!   element-based UI provides (`InterfaceKey::<dyn ElementPanelContext>::get(ctx)`),
 //!   through which element nodes allocate IDs, register for input, and request
 //!   refreshes.
-//! - [`ElementNodeBase`] and [`ElementInstance`]: the [`Node`](crate::core::Node) implementation for
+//! - [`ElementNodeBase`] and [`ElementNodeImpl`]: the [`Node`](crate::core::Node) implementation for
 //!   elements, in the same delegation shape as the [`components`](crate::components)
 //!   module.  An element node is a struct that owns an `ElementNodeBase`, implements
-//!   `ElementInstance`, and declares `#[delegate_trait(ElementInstance)]`; blanket
+//!   `ElementNodeImpl`, and declares `#[delegate_trait(ElementNodeImpl)]`; blanket
 //!   implementations then make it a `Node`, the [`ElementControl`] returned when the
 //!   element is added to the UI, and the [`ElementInputHandler`] for the element.
 //!   [`DisplayOnlyElementNode`] is the ready-made node for display-only elements.
@@ -30,7 +30,7 @@
 //! When an element node is first completed it allocates an element ID from the panel
 //! context and registers itself (as an [`ElementInputHandler`]) for that ID.  The
 //! presenter delivers input to the panel handler by element ID, and the handler passes
-//! it straight to the node, which runs the [`ElementInstance`] hook, records the event
+//! it straight to the node, which runs the [`ElementNodeImpl`] hook, records the event
 //! for [`has_event`](ElementControl::has_event) if it is being listened for, and then
 //! calls the refresh procedure of its build context so that the build that owns the
 //! element runs again.
@@ -118,10 +118,10 @@ pub trait ElementInputHandler: Send + Sync {
 }
 
 /// Every element instance handles the input for its element through the hooks of
-/// [`ElementInstance`].
+/// [`ElementNodeImpl`].
 impl<T> ElementInputHandler for T
 where
-    T: DelegateProvider<Target = dyn ElementInstance> + Send + Sync,
+    T: DelegateProvider<Target = dyn ElementNodeImpl> + Send + Sync,
 {
     fn handle_input_event(&self, name: &str) {
         self.delegate_ref().handle_input_event(name)
@@ -152,7 +152,7 @@ where
 
 /// The trait for element node instances that delegate to an [`ElementNodeBase`].
 ///
-/// An implementation should normally declare `#[delegate_trait(ElementInstance)]`, to pick
+/// An implementation should normally declare `#[delegate_trait(ElementNodeImpl)]`, to pick
 /// up some blanket implementations:
 ///
 /// - a [`Node`](crate::core::Node) whose lifecycle is run by the base;
@@ -181,12 +181,12 @@ where
 /// # use retrace::element::*;
 /// # use retrace::protocol::*;
 /// /// A boolean input element that keeps the value the user chose.
-/// #[delegate_trait(ElementInstance)]
+/// #[delegate_trait(ElementNodeImpl)]
 /// struct Toggle {
 ///     base: ElementNodeBase,
 ///     value: AtomicBool,
 /// }
-/// impl ElementInstance for Toggle {
+/// impl ElementNodeImpl for Toggle {
 ///     fn delegate(&self) -> &ElementNodeBase {
 ///         &self.base
 ///     }
@@ -207,8 +207,7 @@ where
 ///     toggle
 /// }
 /// ```
-// TODO rename to ElementNodeImpl
-pub trait ElementInstance: Send + Sync {
+pub trait ElementNodeImpl: Send + Sync {
     /// The base that supplies this instance's element and node machinery.
     fn delegate(&self) -> &ElementNodeBase;
 
@@ -238,7 +237,7 @@ pub trait ElementInstance: Send + Sync {
 }
 
 /// The [`Node`](crate::core::Node) lifecycle of an element instance is that of its base.
-impl NodeDelegate for DelegateRef<'_, dyn ElementInstance> {
+impl NodeDelegate for DelegateRef<'_, dyn ElementNodeImpl> {
     fn complete(&self, cx: &mut dyn CompletionContext) -> bool {
         self.target.delegate().complete(cx)
     }
@@ -307,11 +306,11 @@ pub trait ElementControl {
     fn has_event(&self, name: &'static str) -> bool;
 }
 
-/// Implement [`ElementControl`] for any ElementInstance implementation that uses
-/// `#[delegate_trait(ElementInstance)]`.
+/// Implement [`ElementControl`] for any ElementNodeImpl implementation that uses
+/// `#[delegate_trait(ElementNodeImpl)]`.
 impl<T> ElementControl for T
 where
-    T: DelegateProvider<Target = dyn ElementInstance>,
+    T: DelegateProvider<Target = dyn ElementNodeImpl>,
 {
     fn set_prop(&self, name: &'static str, value: ElementValue) {
         self.delegate_ref().delegate().set_prop(name, value)
@@ -429,8 +428,8 @@ impl ElementState {
 /// pending properties, listener flags, and slots, together with the [`Node`](crate::core::Node) lifecycle
 /// that creates, updates, and releases the element in the presenter.
 ///
-/// A base is owned by an [`ElementInstance`], which returns it from
-/// [`ElementInstance::delegate`].  The base implements [`NodeDelegate`] (the instance's
+/// A base is owned by an [`ElementNodeImpl`], which returns it from
+/// [`ElementNodeImpl::delegate`].  The base implements [`NodeDelegate`] (the instance's
 /// `Node` lifecycle) and [`ElementControl`] (the instance's control interface).  Its
 /// slots are reached through [`ElementControl::slot`], which hands out the slot's own
 /// position, valid for as long as the node lives.
@@ -538,7 +537,7 @@ impl ElementNodeBase {
 
     /// The base behaviour for every item of input: record that the event was received
     /// and, if it is being listened for, refresh the build that owns the element.  The
-    /// default [`ElementInstance`] hooks consist of this call; hooks that override them
+    /// default [`ElementNodeImpl`] hooks consist of this call; hooks that override them
     /// call it themselves.
     pub fn input_received(&self, name: &str) {
         if self.mark_event_received(name).is_some() {
@@ -717,7 +716,7 @@ impl Drop for ElementNodeBase {
 /// The element node for display-only elements: an [`ElementNodeBase`] and nothing else.
 /// Display-only elements don't collect input, but they may still receive events that
 /// they support (see [`ElementControl::has_event`]).
-#[delegate_trait(ElementInstance)]
+#[delegate_trait(ElementNodeImpl)]
 pub struct DisplayOnlyElementNode {
     base: ElementNodeBase,
 }
@@ -734,7 +733,7 @@ impl DisplayOnlyElementNode {
     }
 }
 
-impl ElementInstance for DisplayOnlyElementNode {
+impl ElementNodeImpl for DisplayOnlyElementNode {
     fn delegate(&self) -> &ElementNodeBase {
         &self.base
     }

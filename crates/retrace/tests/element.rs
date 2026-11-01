@@ -15,16 +15,16 @@ use retrace::protocol::*;
 mod common;
 
 /// Installs a component instance at a site, reusing an existing one of the same type.
-fn component<I: ComponentInstance + Node>(
+fn component<I: ComponentImpl + Node>(
     site: &dyn ChildPosition,
-    make: impl FnOnce(ComponentDelegate) -> I,
+    make: impl FnOnce(ComponentBase) -> I,
 ) -> Arc<I> {
     site.reuse_or_set(
         |old: &I| {
             old.delegate().reset();
             true
         },
-        |ctx| make(ComponentDelegate::new(ctx.clone())),
+        |ctx| make(ComponentBase::new(ctx.clone())),
     )
 }
 
@@ -65,14 +65,14 @@ fn refresh_root(refresh: &Arc<Mutex<Option<RefreshProc>>>) {
 
 /// A boolean input element that keeps the value the user chose and whether it changed
 /// through input since the node was last reused.
-#[delegate_trait(ElementInstance)]
+#[delegate_trait(ElementNodeImpl)]
 struct ToggleNode {
     base: ElementNodeBase,
     value: AtomicBool,
     changed: AtomicBool,
 }
 
-impl ElementInstance for ToggleNode {
+impl ElementNodeImpl for ToggleNode {
     fn delegate(&self) -> &ElementNodeBase {
         &self.base
     }
@@ -129,13 +129,13 @@ struct Counters {
 
 /// A component with one toggle and a status line that reflects the toggle's value and
 /// whether the value event was received since the previous iteration.
-#[delegate_trait(ComponentInstance)]
+#[delegate_trait(ComponentImpl)]
 struct Inner {
-    delegate: ComponentDelegate,
+    delegate: ComponentBase,
     counters: Arc<Counters>,
 }
-impl ComponentInstance for Inner {
-    fn delegate(&self) -> &ComponentDelegate {
+impl ComponentImpl for Inner {
+    fn delegate(&self) -> &ComponentBase {
         &self.delegate
     }
     fn build(&self, target: &dyn ChildPosition) -> BuildResult {
@@ -152,13 +152,13 @@ impl ComponentInstance for Inner {
 }
 
 /// A component with a container element whose main slot holds an `Inner`.
-#[delegate_trait(ComponentInstance)]
+#[delegate_trait(ComponentImpl)]
 struct Outer {
-    delegate: ComponentDelegate,
+    delegate: ComponentBase,
     counters: Arc<Counters>,
 }
-impl ComponentInstance for Outer {
-    fn delegate(&self) -> &ComponentDelegate {
+impl ComponentImpl for Outer {
+    fn delegate(&self) -> &ComponentBase {
         &self.delegate
     }
     fn build(&self, target: &dyn ChildPosition) -> BuildResult {
@@ -246,13 +246,13 @@ fn input_is_pushed_to_the_node_and_refreshes_only_the_enclosing_slot() {
 
 #[test]
 fn has_event_sees_events_from_the_previous_iteration() {
-    #[delegate_trait(ComponentInstance)]
+    #[delegate_trait(ComponentImpl)]
     struct Clicker {
-        delegate: ComponentDelegate,
+        delegate: ComponentBase,
         seen: Arc<Mutex<Vec<bool>>>,
     }
-    impl ComponentInstance for Clicker {
-        fn delegate(&self) -> &ComponentDelegate {
+    impl ComponentImpl for Clicker {
+        fn delegate(&self) -> &ComponentBase {
             &self.delegate
         }
         fn build(&self, target: &dyn ChildPosition) -> BuildResult {
@@ -295,14 +295,14 @@ fn has_event_sees_events_from_the_previous_iteration() {
 
 #[test]
 fn refresh_proc_from_another_thread_pings_once_and_rebuilds_on_pong() {
-    #[delegate_trait(ComponentInstance)]
+    #[delegate_trait(ComponentImpl)]
     struct Capture {
-        delegate: ComponentDelegate,
+        delegate: ComponentBase,
         refresh: Arc<Mutex<Option<RefreshProc>>>,
         builds: Arc<AtomicUsize>,
     }
-    impl ComponentInstance for Capture {
-        fn delegate(&self) -> &ComponentDelegate {
+    impl ComponentImpl for Capture {
+        fn delegate(&self) -> &ComponentBase {
             &self.delegate
         }
         fn build(&self, target: &dyn ChildPosition) -> BuildResult {
@@ -345,10 +345,10 @@ fn refresh_proc_from_another_thread_pings_once_and_rebuilds_on_pong() {
 
 #[test]
 fn root_refresh_recompletes_the_tree_without_rerunning_the_root_component() {
-    #[delegate_trait(ComponentInstance)]
-    struct Counter(ComponentDelegate, Arc<AtomicUsize>);
-    impl ComponentInstance for Counter {
-        fn delegate(&self) -> &ComponentDelegate {
+    #[delegate_trait(ComponentImpl)]
+    struct Counter(ComponentBase, Arc<AtomicUsize>);
+    impl ComponentImpl for Counter {
+        fn delegate(&self) -> &ComponentBase {
             &self.0
         }
         fn build(&self, target: &dyn ChildPosition) -> BuildResult {
@@ -384,10 +384,10 @@ fn root_refresh_recompletes_the_tree_without_rerunning_the_root_component() {
 #[test]
 fn archived_elements_free_their_ids_and_new_ones_reuse_them() {
     /// Shows one of two elements depending on a flag; the other is archived.
-    #[delegate_trait(ComponentInstance)]
-    struct Switcher(ComponentDelegate, Arc<Mutex<bool>>);
-    impl ComponentInstance for Switcher {
-        fn delegate(&self) -> &ComponentDelegate {
+    #[delegate_trait(ComponentImpl)]
+    struct Switcher(ComponentBase, Arc<Mutex<bool>>);
+    impl ComponentImpl for Switcher {
+        fn delegate(&self) -> &ComponentBase {
             &self.0
         }
         fn build(&self, target: &dyn ChildPosition) -> BuildResult {
@@ -434,10 +434,10 @@ fn archived_elements_free_their_ids_and_new_ones_reuse_them() {
 fn dropped_element_nodes_release_their_ids() {
     /// Alternates between two elements with weight 1.0, so the deselected alternative
     /// is forgotten (dropped) rather than kept.
-    #[delegate_trait(ComponentInstance)]
-    struct Switcher(ComponentDelegate, Arc<Mutex<bool>>);
-    impl ComponentInstance for Switcher {
-        fn delegate(&self) -> &ComponentDelegate {
+    #[delegate_trait(ComponentImpl)]
+    struct Switcher(ComponentBase, Arc<Mutex<bool>>);
+    impl ComponentImpl for Switcher {
+        fn delegate(&self) -> &ComponentBase {
             &self.0
         }
         fn build(&self, target: &dyn ChildPosition) -> BuildResult {
@@ -483,15 +483,15 @@ fn dropped_element_nodes_release_their_ids() {
 #[test]
 fn child_site_shares_a_node_between_caller_and_component() {
     /// A card component whose caller fills its body.
-    #[delegate_trait(ComponentInstance)]
+    #[delegate_trait(ComponentImpl)]
     struct Card {
-        delegate: ComponentDelegate,
+        delegate: ComponentBase,
         title: Mutex<String>,
         child: ComponentChildSite,
     }
 
-    impl ComponentInstance for Card {
-        fn delegate(&self) -> &ComponentDelegate {
+    impl ComponentImpl for Card {
+        fn delegate(&self) -> &ComponentBase {
             &self.delegate
         }
         fn build(&self, target: &dyn ChildPosition) -> BuildResult {
@@ -513,7 +513,7 @@ fn child_site_shares_a_node_between_caller_and_component() {
                     true
                 },
                 |ctx| Card {
-                    delegate: ComponentDelegate::new(ctx.clone()),
+                    delegate: ComponentBase::new(ctx.clone()),
                     title: Mutex::new(String::new()),
                     child: ComponentChildSite::new(ctx.clone()),
                 },
@@ -523,10 +523,10 @@ fn child_site_shares_a_node_between_caller_and_component() {
         }
     }
     /// The page that uses the card and fills its body from shared state.
-    #[delegate_trait(ComponentInstance)]
-    struct Page(ComponentDelegate, Arc<Mutex<String>>);
-    impl ComponentInstance for Page {
-        fn delegate(&self) -> &ComponentDelegate {
+    #[delegate_trait(ComponentImpl)]
+    struct Page(ComponentBase, Arc<Mutex<String>>);
+    impl ComponentImpl for Page {
+        fn delegate(&self) -> &ComponentBase {
             &self.0
         }
         fn build(&self, target: &dyn ChildPosition) -> BuildResult {
@@ -563,10 +563,10 @@ fn child_site_shares_a_node_between_caller_and_component() {
 #[test]
 fn slot_positions_stay_valid_and_can_be_held_together() {
     /// A card element with two slots, filled while both positions are held.
-    #[delegate_trait(ComponentInstance)]
-    struct Card(ComponentDelegate);
-    impl ComponentInstance for Card {
-        fn delegate(&self) -> &ComponentDelegate {
+    #[delegate_trait(ComponentImpl)]
+    struct Card(ComponentBase);
+    impl ComponentImpl for Card {
+        fn delegate(&self) -> &ComponentBase {
             &self.0
         }
         fn build(&self, target: &dyn ChildPosition) -> BuildResult {
@@ -603,10 +603,10 @@ fn slot_positions_stay_valid_and_can_be_held_together() {
 
 #[test]
 fn build_errors_are_reported_not_propagated() {
-    #[delegate_trait(ComponentInstance)]
-    struct Failing(ComponentDelegate);
-    impl ComponentInstance for Failing {
-        fn delegate(&self) -> &ComponentDelegate {
+    #[delegate_trait(ComponentImpl)]
+    struct Failing(ComponentBase);
+    impl ComponentImpl for Failing {
+        fn delegate(&self) -> &ComponentBase {
             &self.0
         }
         fn build(&self, target: &dyn ChildPosition) -> BuildResult {

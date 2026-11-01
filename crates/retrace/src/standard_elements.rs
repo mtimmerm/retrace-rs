@@ -41,7 +41,7 @@ use delegate_trait::delegate_trait;
 use parking_lot::Mutex;
 
 use crate::core::{BuildContext, ChildPosition, Fragment};
-use crate::element::{DisplayOnlyElementNode, ElementControl, ElementInstance, ElementNodeBase};
+use crate::element::{DisplayOnlyElementNode, ElementControl, ElementNodeBase, ElementNodeImpl};
 use crate::protocol::{
     ElementValue, INPUT_CLICK, INPUT_COLLAPSE, INPUT_EXPAND, INPUT_VALUE, SLOT_MAIN,
 };
@@ -188,13 +188,13 @@ impl DisplayComponent for ElementDisplayComponent {
 //=============================================================================
 
 /// The node of a formatter element: the datum to format is its `value` prop.
-#[delegate_trait(ElementInstance)]
+#[delegate_trait(ElementNodeImpl)]
 struct FormatterNode {
     base: ElementNodeBase,
     value: Mutex<ElementValue>,
 }
 
-impl ElementInstance for FormatterNode {
+impl ElementNodeImpl for FormatterNode {
     fn delegate(&self) -> &ElementNodeBase {
         &self.base
     }
@@ -261,12 +261,12 @@ impl FormatterComponent<f64> for ElementNumberFormatterComponent {
 //=============================================================================
 
 /// The node of a container element.
-#[delegate_trait(ElementInstance)]
+#[delegate_trait(ElementNodeImpl)]
 struct ContainerNode {
     base: ElementNodeBase,
 }
 
-impl ElementInstance for ContainerNode {
+impl ElementNodeImpl for ContainerNode {
     fn delegate(&self) -> &ElementNodeBase {
         &self.base
     }
@@ -310,13 +310,13 @@ impl ContainerComponent for ElementContainerComponent {
 //=============================================================================
 
 /// The node of an image element.
-#[delegate_trait(ElementInstance)]
+#[delegate_trait(ElementNodeImpl)]
 struct ImageNode {
     base: ElementNodeBase,
     src: Mutex<Option<String>>,
 }
 
-impl ElementInstance for ImageNode {
+impl ElementNodeImpl for ImageNode {
     fn delegate(&self) -> &ElementNodeBase {
         &self.base
     }
@@ -399,14 +399,14 @@ struct PageState {
 }
 
 /// The node of a page element.
-#[delegate_trait(ElementInstance)]
+#[delegate_trait(ElementNodeImpl)]
 struct PageNode {
     base: ElementNodeBase,
     id: String,
     state: Mutex<PageState>,
 }
 
-impl ElementInstance for PageNode {
+impl ElementNodeImpl for PageNode {
     fn delegate(&self) -> &ElementNodeBase {
         &self.base
     }
@@ -549,14 +549,14 @@ struct ExpanderState {
 }
 
 /// The node of an expander element.
-#[delegate_trait(ElementInstance)]
+#[delegate_trait(ElementNodeImpl)]
 struct ExpanderNode {
     base: ElementNodeBase,
     id: String,
     state: Mutex<ExpanderState>,
 }
 
-impl ElementInstance for ExpanderNode {
+impl ElementNodeImpl for ExpanderNode {
     fn delegate(&self) -> &ElementNodeBase {
         &self.base
     }
@@ -661,14 +661,14 @@ impl ExpanderComponent for ElementExpanderComponent {
 //=============================================================================
 
 /// The node of a button element.
-#[delegate_trait(ElementInstance)]
+#[delegate_trait(ElementNodeImpl)]
 struct ButtonNode {
     base: ElementNodeBase,
     id: String,
     enabled: AtomicBool,
 }
 
-impl ElementInstance for ButtonNode {
+impl ElementNodeImpl for ButtonNode {
     fn delegate(&self) -> &ElementNodeBase {
         &self.base
     }
@@ -868,12 +868,12 @@ macro_rules! shared_input_control {
 // ---- Boolean -----------------------------------------------------------------
 
 /// The node of a Boolean input element.
-#[delegate_trait(ElementInstance)]
+#[delegate_trait(ElementNodeImpl)]
 struct BooleanNode {
     input: InputBase<Option<bool>>,
 }
 
-impl ElementInstance for BooleanNode {
+impl ElementNodeImpl for BooleanNode {
     fn delegate(&self) -> &ElementNodeBase {
         &self.input.base
     }
@@ -941,13 +941,13 @@ impl BooleanComponent for ElementBooleanComponent {
 
 /// The node of a number input element.  Besides the shared input state it has the
 /// `minValue` and `maxValue` props.
-#[delegate_trait(ElementInstance)]
+#[delegate_trait(ElementNodeImpl)]
 struct NumberNode {
     input: InputBase<f64>,
     range: Mutex<(f64, f64)>,
 }
 
-impl ElementInstance for NumberNode {
+impl ElementNodeImpl for NumberNode {
     fn delegate(&self) -> &ElementNodeBase {
         &self.input.base
     }
@@ -1039,12 +1039,12 @@ impl NumberComponent for ElementNumberComponent {
 // ---- String ------------------------------------------------------------------
 
 /// The node of a string input element.
-#[delegate_trait(ElementInstance)]
+#[delegate_trait(ElementNodeImpl)]
 struct StringNode {
     input: InputBase<String>,
 }
 
-impl ElementInstance for StringNode {
+impl ElementNodeImpl for StringNode {
     fn delegate(&self) -> &ElementNodeBase {
         &self.input.base
     }

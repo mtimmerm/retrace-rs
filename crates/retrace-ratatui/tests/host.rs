@@ -15,9 +15,7 @@ use ratatui::crossterm::event::{
 };
 use ratatui::layout::Rect;
 use ratatui::widgets::{Paragraph, Widget};
-use retrace::components::{
-    BuildResult, ComponentDelegate, ComponentInstance, EncapsulatedComponent,
-};
+use retrace::components::{BuildResult, ComponentBase, ComponentImpl, EncapsulatedComponent};
 use retrace::core::{ChildPosition, RefreshProc};
 use retrace::element::RetracePanelHandler;
 use retrace::flex::ErrorReporter;
@@ -38,14 +36,14 @@ use retrace_ratatui::{
 type BuildProc = Arc<dyn Fn(&dyn ChildPosition) + Send + Sync>;
 
 /// A component that runs a closure as its build procedure, so that refreshes re-run it.
-#[delegate_trait(ComponentInstance)]
+#[delegate_trait(ComponentImpl)]
 struct Procedure {
-    delegate: ComponentDelegate,
+    delegate: ComponentBase,
     build: BuildProc,
 }
 
-impl ComponentInstance for Procedure {
-    fn delegate(&self) -> &ComponentDelegate {
+impl ComponentImpl for Procedure {
+    fn delegate(&self) -> &ComponentBase {
         &self.delegate
     }
     fn build(&self, target: &dyn ChildPosition) -> BuildResult {
@@ -61,7 +59,7 @@ fn procedure_root(
     let build: BuildProc = Arc::new(build);
     move |site: &dyn ChildPosition| {
         site.set(Procedure {
-            delegate: ComponentDelegate::new(site.context().clone()),
+            delegate: ComponentBase::new(site.context().clone()),
             build: build.clone(),
         });
     }

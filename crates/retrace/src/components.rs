@@ -31,10 +31,10 @@
 //!
 //! This module provides some common traits and types to facilitate component
 //! development.  To implement a component using these facilities, define the component's
-//! instance struct and implement [`ComponentInstance`] for it.  The struct must have a
-//! [`ComponentDelegate`] that the `delegate` method returns.  A blanket implementation
-//! of [`Node`] for all `ComponentInstance`s delegates to the delegate, and the delegate
-//! will call the [`ComponentInstance`] methods as necessary.
+//! instance struct and implement [`ComponentImpl`] for it.  The struct must have a
+//! [`ComponentBase`] that the `delegate` method returns.  A blanket implementation
+//! of [`Node`] for all `ComponentImpl`s delegates to the delegate, and the delegate
+//! will call the [`ComponentImpl`] methods as necessary.
 //!
 //! If the component's at method returns a control interface, it should be an `Arc` that
 //! contains either the instance struct itself or a trait object that the instance struct
@@ -56,7 +56,7 @@ use delegate_trait::DelegateRef;
 /// The result of a component build procedure.
 ///
 /// A build procedure that fails is reported to the build context's error reporter by
-/// [`ComponentDelegate::complete`], and the component's subtree is left as the build
+/// [`ComponentBase::complete`], and the component's subtree is left as the build
 /// left it.
 pub type BuildResult = Result<(), Box<dyn Error + Send + Sync>>;
 
@@ -167,7 +167,7 @@ impl Deref for ComponentChildSite {
 /// next iteration.
 ///
 /// **Important:** the component must [archive](ComponentChildSite::archive) such a site
-/// when its own node is archived.  [`ComponentInstance::archive`] is the natural place.
+/// when its own node is archived.  [`ComponentImpl::archive`] is the natural place.
 impl EncapsulatedComponent for ComponentChildSite {
     /// Place this site's node at `target`.
     ///
@@ -189,14 +189,14 @@ impl EncapsulatedComponent for ComponentChildSite {
 }
 
 //=============================================================================
-// ComponentInstance / ComponentDelegate
+// ComponentImpl / ComponentBase
 //=============================================================================
 
 /// An instance of a component: the struct that holds the component's per-instance state
 /// and defines its build procedure.
 ///
-/// The instance struct owns a [`ComponentDelegate`] and returns it from
-/// [`delegate`](Self::delegate).  In exchange, every `ComponentInstance` is a [`Node`]
+/// The instance struct owns a [`ComponentBase`] and returns it from
+/// [`delegate`](Self::delegate).  In exchange, every `ComponentImpl` is a [`Node`]
 /// (through a blanket implementation) whose `complete`, `render`, and `archive` call the
 /// corresponding methods of the delegate, which in turn runs [`build`](Self::build).
 /// Because the instance struct is the node, a component's `at` method can return it as
@@ -211,13 +211,13 @@ impl EncapsulatedComponent for ComponentChildSite {
 /// # use retrace::core::*;
 /// # use retrace::components::*;
 /// # use delegate_trait::delegate_trait;
-/// #[delegate_trait(ComponentInstance)]
+/// #[delegate_trait(ComponentImpl)]
 /// struct Greeting {
-///     delegate: ComponentDelegate,
+///     delegate: ComponentBase,
 ///     name: Mutex<String>,
 /// }
-/// impl ComponentInstance for Greeting {
-///     fn delegate(&self) -> &ComponentDelegate {
+/// impl ComponentImpl for Greeting {
+///     fn delegate(&self) -> &ComponentBase {
 ///         &self.delegate
 ///     }
 ///     fn build(&self, target: &dyn ChildPosition) -> BuildResult {
@@ -237,17 +237,16 @@ impl EncapsulatedComponent for ComponentChildSite {
 ///                 true
 ///             },
 ///             |ctx| Greeting {
-///                 delegate: ComponentDelegate::new(ctx.clone()),
+///                 delegate: ComponentBase::new(ctx.clone()),
 ///                 name: Mutex::new(name.to_owned()),
 ///             },
 ///         )
 ///     }
 /// }
 /// ```
-// TODO rename to ComponentImpl and rename ComponentDelegate to ComponentBase
-pub trait ComponentInstance {
+pub trait ComponentImpl {
     /// The delegate that supplies this instance's node machinery.
-    fn delegate(&self) -> &ComponentDelegate;
+    fn delegate(&self) -> &ComponentBase;
 
     /// The build procedure.  Fill `target` with the component's UI, reusing what is
     /// already there wherever possible.
@@ -260,7 +259,7 @@ pub trait ComponentInstance {
     fn archive(&self) {}
 }
 
-impl NodeDelegate for DelegateRef<'_, dyn ComponentInstance> {
+impl NodeDelegate for DelegateRef<'_, dyn ComponentImpl> {
     fn complete(&self, cx: &mut dyn CompletionContext) -> bool {
         self.target.delegate().complete(self.target, cx)
     }
@@ -277,14 +276,14 @@ impl NodeDelegate for DelegateRef<'_, dyn ComponentInstance> {
 /// The node machinery of a component instance: the internal site the instance builds
 /// into, and the BUILDING state flag.
 ///
-/// A delegate is owned by a [`ComponentInstance`], which returns it from
-/// [`ComponentInstance::delegate`].  Its [`complete`](Self::complete),
+/// A delegate is owned by a [`ComponentImpl`], which returns it from
+/// [`ComponentImpl::delegate`].  Its [`complete`](Self::complete),
 /// [`render`](Self::render), and [`archive`](Self::archive) are the instance's [`Node`]
 /// methods, with the instance passed in so that `complete` can run the instance's build
 /// procedure.  The internal site's build context is the one supplied by
 /// [`CompletionContext::child_build_context`], whose refresh procedure re-completes
 /// exactly this component's slot of the UI.
-pub struct ComponentDelegate {
+pub struct ComponentBase {
     /// The context of the position the instance was placed in.
     caller_ctx: Arc<dyn BuildContext>,
     /// The site the instance builds into.  Created on the first `complete`.
@@ -293,7 +292,7 @@ pub struct ComponentDelegate {
     building: AtomicBool,
 }
 
-impl ComponentDelegate {
+impl ComponentBase {
     /// Create a delegate for a new instance in the BUILDING state.
     ///
     /// `ctx` is the context of the position the instance is being placed in.
@@ -312,7 +311,7 @@ impl ComponentDelegate {
     }
 
     /// Is the instance in the BUILDING state, i.e. new or reset since it was last
-    /// completed?  If this is `true` in [`ComponentInstance::build`], it means that there might
+    /// completed?  If this is `true` in [`ComponentImpl::build`], it means that there might
     /// have been changes to properties or children of the component instance since the previous build.
     pub fn is_building(&self) -> bool {
         self.building.load(Ordering::Acquire)
@@ -325,11 +324,7 @@ impl ComponentDelegate {
 
     /// [`Node::complete`] for `instance`: run its build procedure into the internal
     /// site, reporting a failed build to the site's context, then complete the site.
-    pub fn complete(
-        &self,
-        instance: &dyn ComponentInstance,
-        cx: &mut dyn CompletionContext,
-    ) -> bool {
+    pub fn complete(&self, instance: &dyn ComponentImpl, cx: &mut dyn CompletionContext) -> bool {
         let site = self
             .internal
             .get_or_init(|| RootSite::new(cx.child_build_context()));
@@ -344,15 +339,15 @@ impl ComponentDelegate {
 
     /// [`Node::render`] for `instance`: render the internal site.  The instance is not
     /// consulted, but is taken for uniformity with the other lifecycle methods.
-    pub fn render(&self, _instance: &dyn ComponentInstance, target: &mut dyn FlexObject) {
+    pub fn render(&self, _instance: &dyn ComponentImpl, target: &mut dyn FlexObject) {
         if let Some(site) = self.internal.get() {
             site.render(target);
         }
     }
 
     /// [`Node::archive`] for `instance`: archive the internal site, then call the
-    /// instance's [`archive`](ComponentInstance::archive) hook.
-    pub fn archive(&self, instance: &dyn ComponentInstance) {
+    /// instance's [`archive`](ComponentImpl::archive) hook.
+    pub fn archive(&self, instance: &dyn ComponentImpl) {
         if let Some(site) = self.internal.get() {
             site.archive();
         }

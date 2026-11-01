@@ -157,14 +157,14 @@ pub type BuildProc = Arc<dyn Fn(&dyn ChildPosition) + Send + Sync>;
 /// at the panel root directly is only run once (a root refresh re-completes the tree
 /// without re-running the root component), so tests that need rebuilds put their
 /// procedure inside one of these.
-#[delegate_trait(ComponentInstance)]
+#[delegate_trait(ComponentImpl)]
 pub struct Procedure {
-    delegate: ComponentDelegate,
+    delegate: ComponentBase,
     build: BuildProc,
 }
 
-impl ComponentInstance for Procedure {
-    fn delegate(&self) -> &ComponentDelegate {
+impl ComponentImpl for Procedure {
+    fn delegate(&self) -> &ComponentBase {
         &self.delegate
     }
     fn build(&self, target: &dyn ChildPosition) -> BuildResult {
@@ -180,7 +180,7 @@ pub fn procedure_root(
     let build: BuildProc = Arc::new(build);
     move |site: &dyn ChildPosition| {
         site.set(Procedure {
-            delegate: ComponentDelegate::new(site.context().clone()),
+            delegate: ComponentBase::new(site.context().clone()),
             build: build.clone(),
         });
     }
