@@ -976,7 +976,7 @@ pub struct RetracePanelHandler {
     root_component: Arc<dyn EncapsulatedComponent + Send + Sync>,
     root_iface: &'static str,
     root_style: &'static str,
-    error_reporter: Arc<dyn ErrorReporter + Send + Sync>,
+    error_reporter: Arc<dyn ErrorReporter>,
     /// Created by `handle_create`.
     panel: Option<Panel>,
 }
@@ -995,7 +995,7 @@ impl RetracePanelHandler {
         root_component: Arc<dyn EncapsulatedComponent + Send + Sync>,
         root_iface: &'static str,
         root_style: &'static str,
-        error_reporter: Arc<dyn ErrorReporter + Send + Sync>,
+        error_reporter: Arc<dyn ErrorReporter>,
     ) -> Self {
         Self {
             root_component,
@@ -1128,7 +1128,7 @@ struct Registry {
 /// [`ElementPanelContext`] of every node in the panel.
 struct PanelContext {
     connection: Arc<dyn ElementPanelConnection>,
-    error_reporter: Arc<dyn ErrorReporter + Send + Sync>,
+    error_reporter: Arc<dyn ErrorReporter>,
     registry: Mutex<Registry>,
     /// Slots to refresh, per element, in request order.
     refresh_requests: Mutex<Vec<(ElementId, Vec<&'static str>)>>,
@@ -1142,7 +1142,7 @@ struct PanelContext {
 impl PanelContext {
     fn new(
         connection: Arc<dyn ElementPanelConnection>,
-        error_reporter: Arc<dyn ErrorReporter + Send + Sync>,
+        error_reporter: Arc<dyn ErrorReporter>,
     ) -> Arc<Self> {
         Arc::new_cyclic(|weak: &Weak<PanelContext>| {
             let weak = weak.clone();

@@ -23,6 +23,7 @@ use ratatui::crossterm::event::{KeyEvent, MouseEvent};
 use ratatui::layout::{Direction, Position, Rect};
 use ratatui::text::{Line, Text};
 use ratatui::widgets::{Paragraph, Widget};
+use retrace::flex::ErrorReporter;
 use retrace::protocol::{ElementId, SLOT_MAIN};
 
 use crate::constraints::{
@@ -155,10 +156,15 @@ pub type RowElement = LinearElement<Horizontal>;
 pub type ColElement = LinearElement<Vertical>;
 
 impl<A: Axis> LinearElement<A> {
-    /// Create the container for the element `id`.
-    pub fn new(id: ElementId, iface: &str, style: &str) -> Arc<Self> {
+    /// Create the container for the element `id`, reporting errors to `error_reporter`.
+    pub fn new(
+        id: ElementId,
+        iface: &str,
+        style: &str,
+        error_reporter: Arc<dyn ErrorReporter>,
+    ) -> Arc<Self> {
         Arc::new(Self {
-            base: ElementWidgetBase::new(id, iface, style),
+            base: ElementWidgetBase::new(id, iface, style, error_reporter),
             along: Mutex::new(Vec::new()),
             children: Children::new(),
             axis: PhantomData,
@@ -301,10 +307,15 @@ pub struct StackElement {
 }
 
 impl StackElement {
-    /// Create the stack for the element `id`.
-    pub fn new(id: ElementId, iface: &str, style: &str) -> Arc<Self> {
+    /// Create the stack for the element `id`, reporting errors to `error_reporter`.
+    pub fn new(
+        id: ElementId,
+        iface: &str,
+        style: &str,
+        error_reporter: Arc<dyn ErrorReporter>,
+    ) -> Arc<Self> {
         Arc::new(Self {
-            base: ElementWidgetBase::new(id, iface, style),
+            base: ElementWidgetBase::new(id, iface, style, error_reporter),
             children: Children::new(),
         })
     }

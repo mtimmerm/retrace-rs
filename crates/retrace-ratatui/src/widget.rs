@@ -67,6 +67,8 @@
 //! rest.  Other kinds of elements can add their own implementation traits by
 //! implementing `ElementWidgetDelegate` for `DelegateRef<'_, dyn TheirTrait>`.
 
+use std::error::Error;
+use std::fmt;
 use std::sync::Arc;
 
 use delegate_trait::{DelegateProvider, DelegateRef};
@@ -74,6 +76,7 @@ use parking_lot::Mutex;
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyEvent, MouseEvent};
 use ratatui::layout::{Position, Rect};
+use retrace::flex::ErrorReporter;
 use retrace::protocol::{ElementId, ElementValue};
 
 pub use crate::constraints::SizeConstraint;
@@ -313,19 +316,33 @@ pub trait ElementWidget: Send + Sync {
 }
 
 /// Creates the widget for an element.  The host keeps one of these for each supported
-/// `iface`/`style` combination.  Any `Fn(ElementId, &str, &str) -> Arc<dyn ElementWidget>`
-/// closure is a factory.
+/// `iface`/`style` combination.  Any
+/// `Fn(ElementId, &str, &str, Arc<dyn ErrorReporter>) -> Arc<dyn ElementWidget>` closure
+/// is a factory.
 pub trait ElementWidgetFactory: Send + Sync {
-    /// Create the widget for the element `id`, with the given interface and style.
-    fn create(&self, id: ElementId, iface: &str, style: &str) -> Arc<dyn ElementWidget>;
+    /// Create the widget for the element `id`, with the given interface and style.  The
+    /// widget reports errors (such as invalid property values) to `error_reporter`.
+    fn create(
+        &self,
+        id: ElementId,
+        iface: &str,
+        style: &str,
+        error_reporter: Arc<dyn ErrorReporter>,
+    ) -> Arc<dyn ElementWidget>;
 }
 
 impl<F> ElementWidgetFactory for F
 where
-    F: Fn(ElementId, &str, &str) -> Arc<dyn ElementWidget> + Send + Sync,
+    F: Fn(ElementId, &str, &str, Arc<dyn ErrorReporter>) -> Arc<dyn ElementWidget> + Send + Sync,
 {
-    fn create(&self, id: ElementId, iface: &str, style: &str) -> Arc<dyn ElementWidget> {
-        self(id, iface, style)
+    fn create(
+        &self,
+        id: ElementId,
+        iface: &str,
+        style: &str,
+        error_reporter: Arc<dyn ErrorReporter>,
+    ) -> Arc<dyn ElementWidget> {
+        self(id, iface, style, error_reporter)
     }
 }
 
@@ -444,17 +461,25 @@ pub struct ElementWidgetBase {
     id: ElementId,
     iface: String,
     style: String,
+    error_reporter: Arc<dyn ErrorReporter>,
     state: Mutex<BaseState>,
 }
 
 impl ElementWidgetBase {
-    /// Create the base for the element `id`, with the given interface and style.  It
-    /// starts with no props, listeners, or slots, and its constraints undetermined.
-    pub fn new(id: ElementId, iface: &str, style: &str) -> Self {
+    /// Create the base for the element `id`, with the given interface and style,
+    /// reporting errors to `error_reporter`.  It starts with no props, listeners, or
+    /// slots, and its constraints undetermined.
+    pub fn new(
+        id: ElementId,
+        iface: &str,
+        style: &str,
+        error_reporter: Arc<dyn ErrorReporter>,
+    ) -> Self {
         Self {
             id,
             iface: iface.to_owned(),
             style: style.to_owned(),
+            error_reporter,
             state: Mutex::new(BaseState {
                 props: Vec::new(),
                 listeners: Vec::new(),
@@ -478,6 +503,11 @@ impl ElementWidgetBase {
     /// The element's style.
     pub fn style(&self) -> &str {
         &self.style
+    }
+
+    /// The reporter for the element's errors.
+    pub fn error_reporter(&self) -> &Arc<dyn ErrorReporter> {
+        &self.error_reporter
     }
 
     // ---- Props, listeners, and slots -------------------------------------------
@@ -524,7 +554,7 @@ impl ElementWidgetBase {
             .collect()
     }
 
-    /// Store a property, leaving the layout constraints as they are.
+    /// Store a property, whatever its value, leaving the layout constraints as they are.
     pub fn store_prop(&self, name: &str, value: &ElementValue) {
         let mut state = self.state.lock();
         match state.props.iter_mut().find(|(n, _)| n == name) {
@@ -551,10 +581,29 @@ impl ElementWidgetBase {
     }
 
     /// The default [`ElementWidgetImpl::set_prop`]: store the property and invalidate
-    /// the layout constraints, since most properties can affect layout.
+    /// the layout constraints, since most properties can affect layout.  The
+    /// [`width`](PROP_WIDTH) and [`height`](PROP_HEIGHT) properties are checked first:
+    /// an invalid size constraint is reported to the error reporter and clears the
+    /// property instead of being stored.
     pub fn set_prop(&self, name: &str, value: &ElementValue) -> bool {
-        self.store_prop(name, value);
+        if (name == PROP_WIDTH || name == PROP_HEIGHT) && !valid_size_prop(value) {
+            self.error_reporter.report(
+                "Setting an element property",
+                &InvalidSizeProp {
+                    property: name.to_owned(),
+                    value: value.clone(),
+                },
+            );
+            self.clear_prop(name);
+        } else {
+            self.store_prop(name, value);
+        }
         self.invalidate_constraints()
+    }
+
+    /// Remove a property, as if it had never been set.
+    pub fn clear_prop(&self, name: &str) {
+        self.state.lock().props.retain(|(n, _)| n != name);
     }
 
     /// The default [`ElementWidgetImpl::set_listeners`]: store the listeners.  They
@@ -589,7 +638,41 @@ impl ElementWidgetBase {
     fn size_prop(&self, name: &str) -> Option<SizeConstraint> {
         parse_size_constraint(self.prop(name).as_str()?).ok()
     }
+}
 
+/// Whether `value` may be stored in a size property: a valid specification, or null to
+/// clear it.
+fn valid_size_prop(value: &ElementValue) -> bool {
+    match value {
+        ElementValue::Null => true,
+        ElementValue::String(spec) => parse_size_constraint(spec).is_ok(),
+        _ => false,
+    }
+}
+
+/// The error reported when a size property is set to something that isn't a valid
+/// size constraint specification.
+#[derive(Debug)]
+pub struct InvalidSizeProp {
+    /// The property: `width` or `height`.
+    pub property: String,
+    /// The value it was set to.
+    pub value: ElementValue,
+}
+
+impl fmt::Display for InvalidSizeProp {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{:?} is not a valid size constraint for the {} property",
+            self.value, self.property
+        )
+    }
+}
+
+impl Error for InvalidSizeProp {}
+
+impl ElementWidgetBase {
     /// Whether either of the element's layout constraints is undetermined, and so needs
     /// to be calculated.
     pub fn needs_constraints(&self) -> bool {
@@ -659,7 +742,8 @@ impl ElementWidgetBase {
 /// use ratatui::widgets::{Paragraph, Widget};
 /// use retrace_ratatui::widget::{ElementWidgetImpl, SizeConstraint, TerminalMetrics, ElementWidgetBase};
 ///
-/// /// Shows its `text` prop on one line.
+/// /// Shows its `text` prop on one line.  A factory creates it with
+/// /// `ElementWidgetBase::new(id, iface, style, error_reporter)`.
 /// #[delegate_trait(ElementWidgetImpl)]
 /// struct Label {
 ///     base: ElementWidgetBase,

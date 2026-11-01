@@ -91,9 +91,14 @@ struct Bracketed {
 }
 
 impl Bracketed {
-    fn create(id: ElementId, iface: &str, style: &str) -> Arc<dyn ElementWidget> {
+    fn create(
+        id: ElementId,
+        iface: &str,
+        style: &str,
+        errors: Arc<dyn ErrorReporter>,
+    ) -> Arc<dyn ElementWidget> {
         Arc::new(Self {
-            base: ElementWidgetBase::new(id, iface, style),
+            base: ElementWidgetBase::new(id, iface, style, errors),
             focused: AtomicBool::new(false),
         })
     }
@@ -178,9 +183,13 @@ impl ElementWidgetImpl for Bracketed {
 /// [`Bracketed`]) besides the standard containers, reporting errors to `errors`.
 fn host(errors: &Arc<Errors>) -> RatatuiUiHost {
     let mut host = RatatuiUiHost::new(errors.clone());
-    host.register("panel", "", |id: ElementId, iface: &str, style: &str| {
-        ColElement::new(id, iface, style) as Arc<dyn ElementWidget>
-    });
+    host.register(
+        "panel",
+        "",
+        |id: ElementId, iface: &str, style: &str, errors: Arc<dyn ErrorReporter>| {
+            ColElement::new(id, iface, style, errors) as Arc<dyn ElementWidget>
+        },
+    );
     host.register("button", "primary", Bracketed::create);
     host
 }
@@ -496,9 +505,9 @@ fn terminal_metrics_reach_every_element_and_resizes_are_broadcast() {
     host.register(
         "icon",
         "ruler",
-        |id: ElementId, iface: &str, style: &str| {
+        |id: ElementId, iface: &str, style: &str, errors: Arc<dyn ErrorReporter>| {
             Arc::new(Ruler {
-                base: ElementWidgetBase::new(id, iface, style),
+                base: ElementWidgetBase::new(id, iface, style, errors),
             }) as Arc<dyn ElementWidget>
         },
     );
@@ -568,4 +577,28 @@ fn size_properties_override_the_calculated_constraints() {
     session.draw().unwrap();
     assert_eq!(screen(&session), ["tall", "", "", "Bye", ""]);
     assert!(errors.0.lock().unwrap().is_empty());
+}
+
+#[test]
+fn an_invalid_size_property_is_reported_and_cleared() {
+    let (mut session, _, errors) = session(|site| {
+        let row = site.reuse_or_set(
+            |old: &DisplayOnlyElementNode| {
+                old.delegate().reset();
+                true
+            },
+            |ctx| DisplayOnlyElementNode::new(ctx.clone(), "container", "row"),
+        );
+        row.init_prop("height", "tall".into());
+        row.slot(SLOT_MAIN).text("x");
+    });
+    session.draw().unwrap();
+    // The property is cleared, so the row takes its calculated one-line height.
+    assert_eq!(screen(&session)[..2], ["x", ""]);
+    assert_eq!(
+        *errors.0.lock().unwrap(),
+        [
+            "Setting an element property: String(\"tall\") is not a valid size constraint for the height property"
+        ]
+    );
 }

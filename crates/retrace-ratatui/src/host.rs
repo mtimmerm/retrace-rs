@@ -88,7 +88,7 @@ pub struct PanelSession<B: Backend> {
     terminal: Terminal<B>,
     handler: Box<dyn ElementPanelHandler>,
     factories: FactoryMap,
-    error_reporter: Arc<dyn ErrorReporter + Send + Sync>,
+    error_reporter: Arc<dyn ErrorReporter>,
     tree: ElementTree,
     /// The current terminal metrics, broadcast to the elements whenever they change.
     metrics: TerminalMetrics,
@@ -109,7 +109,7 @@ impl<B: Backend> PanelSession<B> {
         terminal: Terminal<B>,
         mut handler: Box<dyn ElementPanelHandler>,
         factories: FactoryMap,
-        error_reporter: Arc<dyn ErrorReporter + Send + Sync>,
+        error_reporter: Arc<dyn ErrorReporter>,
     ) -> (Self, Receiver<Message>) {
         let (sender, receiver) = channel();
         let connection = Arc::new(PanelConnection {
@@ -119,13 +119,13 @@ impl<B: Backend> PanelSession<B> {
             .size()
             .map(|size| TerminalMetrics::new(size.width, size.height))
             .unwrap_or_default();
-        let mut tree = ElementTree::new();
+        let mut tree = ElementTree::new(error_reporter.clone());
         handler.handle_create(
             connection,
             &mut TreeUpdater {
                 tree: &mut tree,
                 factories: &factories,
-                error_reporter: &*error_reporter,
+                error_reporter: &error_reporter,
             },
         );
         let session = Self {
@@ -292,7 +292,7 @@ impl<B: Backend> PanelSession<B> {
                     let mut updater = TreeUpdater {
                         tree: &mut self.tree,
                         factories: &self.factories,
-                        error_reporter: &*self.error_reporter,
+                        error_reporter: &self.error_reporter,
                     };
                     self.handler
                         .handle_input_value(target_id, &mut updater, name, &value);
@@ -305,7 +305,7 @@ impl<B: Backend> PanelSession<B> {
         let mut updater = TreeUpdater {
             tree: &mut self.tree,
             factories: &self.factories,
-            error_reporter: &*self.error_reporter,
+            error_reporter: &self.error_reporter,
         };
         self.handler
             .handle_input_event(target_id, &mut updater, name);
@@ -326,14 +326,14 @@ impl<B: Backend> PanelSession<B> {
 /// reported to the host's error reporter and takes no space in the UI.
 pub struct RatatuiUiHost {
     factories: FactoryMap,
-    error_reporter: Arc<dyn ErrorReporter + Send + Sync>,
+    error_reporter: Arc<dyn ErrorReporter>,
     mouse: bool,
 }
 
 impl RatatuiUiHost {
     /// A host with the standard containers registered and mouse input enabled,
     /// reporting errors (such as unsupported elements) to `error_reporter`.
-    pub fn new(error_reporter: Arc<dyn ErrorReporter + Send + Sync>) -> Self {
+    pub fn new(error_reporter: Arc<dyn ErrorReporter>) -> Self {
         let mut host = Self {
             factories: FactoryMap::new(),
             error_reporter,
@@ -342,22 +342,22 @@ impl RatatuiUiHost {
         host.register(
             "container",
             "row",
-            |id: ElementId, iface: &str, style: &str| {
-                RowElement::new(id, iface, style) as Arc<dyn ElementWidget>
+            |id: ElementId, iface: &str, style: &str, errors: Arc<dyn ErrorReporter>| {
+                RowElement::new(id, iface, style, errors) as Arc<dyn ElementWidget>
             },
         );
         host.register(
             "container",
             "col",
-            |id: ElementId, iface: &str, style: &str| {
-                ColElement::new(id, iface, style) as Arc<dyn ElementWidget>
+            |id: ElementId, iface: &str, style: &str, errors: Arc<dyn ErrorReporter>| {
+                ColElement::new(id, iface, style, errors) as Arc<dyn ElementWidget>
             },
         );
         host.register(
             "container",
             "stack",
-            |id: ElementId, iface: &str, style: &str| {
-                StackElement::new(id, iface, style) as Arc<dyn ElementWidget>
+            |id: ElementId, iface: &str, style: &str, errors: Arc<dyn ErrorReporter>| {
+                StackElement::new(id, iface, style, errors) as Arc<dyn ElementWidget>
             },
         );
         host

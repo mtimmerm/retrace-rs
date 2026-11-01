@@ -60,9 +60,14 @@ pub struct UnsupportedWidget {
 
 impl UnsupportedWidget {
     /// Create the stand-in for the element `id`.
-    pub fn new(id: ElementId, iface: &str, style: &str) -> Arc<Self> {
+    pub fn new(
+        id: ElementId,
+        iface: &str,
+        style: &str,
+        error_reporter: Arc<dyn ErrorReporter>,
+    ) -> Arc<Self> {
         Arc::new(Self {
-            base: ElementWidgetBase::new(id, iface, style),
+            base: ElementWidgetBase::new(id, iface, style, error_reporter),
         })
     }
 }
@@ -117,8 +122,9 @@ pub(crate) struct ElementTree {
 impl ElementTree {
     /// A tree whose root is not yet created: an [`UnsupportedWidget`], which presents
     /// nothing, until the application creates the root element.
-    pub(crate) fn new() -> Self {
-        let root: Arc<dyn ElementWidget> = UnsupportedWidget::new(TARGET_ID_ROOT, "", "");
+    pub(crate) fn new(error_reporter: Arc<dyn ErrorReporter>) -> Self {
+        let root: Arc<dyn ElementWidget> =
+            UnsupportedWidget::new(TARGET_ID_ROOT, "", "", error_reporter);
         Self {
             elements: HashMap::new(),
             parents: HashMap::new(),
@@ -168,13 +174,13 @@ impl ElementTree {
 pub(crate) struct TreeUpdater<'a> {
     pub(crate) tree: &'a mut ElementTree,
     pub(crate) factories: &'a FactoryMap,
-    pub(crate) error_reporter: &'a dyn ErrorReporter,
+    pub(crate) error_reporter: &'a Arc<dyn ErrorReporter>,
 }
 
 impl ElementPanelUpdateSink for TreeUpdater<'_> {
     fn create_element(&mut self, target_id: ElementId, iface: &str, style: &str) {
         let widget = match self.factories.get(&(iface.to_owned(), style.to_owned())) {
-            Some(factory) => factory.create(target_id, iface, style),
+            Some(factory) => factory.create(target_id, iface, style, self.error_reporter.clone()),
             None => {
                 self.error_reporter.report(
                     "Creating an element",
@@ -183,7 +189,7 @@ impl ElementPanelUpdateSink for TreeUpdater<'_> {
                         style: style.to_owned(),
                     },
                 );
-                UnsupportedWidget::new(target_id, iface, style)
+                UnsupportedWidget::new(target_id, iface, style, self.error_reporter.clone())
             }
         };
         // IDs are reused once freed: whatever was there is simply replaced.  The root

@@ -331,8 +331,10 @@ impl fmt::Debug for InterfaceRequest<'_, '_> {
 ///
 /// This is typically an injected dependency that is called when the framework catches
 /// an error and consumes it rather than propagating it, for example when a component's
-/// build procedure fails.  Any `Fn(&str, &dyn Error)` closure is an `ErrorReporter`.
-pub trait ErrorReporter {
+/// build procedure fails.  Any `Fn(&str, &dyn Error)` closure that is `Send + Sync` is
+/// an `ErrorReporter`.  Reporters are shared across threads, so the trait requires
+/// `Send + Sync`.
+pub trait ErrorReporter: Send + Sync {
     /// Report an error.
     ///
     /// * `context_message` describes the context in which the error occurred.
@@ -342,7 +344,7 @@ pub trait ErrorReporter {
 
 impl<F> ErrorReporter for F
 where
-    F: Fn(&str, &dyn Error),
+    F: Fn(&str, &dyn Error) + Send + Sync,
 {
     fn report(&self, context_message: &str, error: &dyn Error) {
         self(context_message, error)
@@ -445,11 +447,11 @@ mod tests {
 
     #[test]
     fn closure_error_reporter() {
-        use std::cell::RefCell;
-        let log = RefCell::new(Vec::new());
-        let reporter = |ctx: &str, e: &dyn Error| log.borrow_mut().push(format!("{ctx}: {e}"));
+        use std::sync::Mutex;
+        let log = Mutex::new(Vec::new());
+        let reporter = |ctx: &str, e: &dyn Error| log.lock().unwrap().push(format!("{ctx}: {e}"));
         let err = std::io::Error::other("boom");
         (&reporter as &dyn ErrorReporter).report("building", &err);
-        assert_eq!(log.borrow().as_slice(), ["building: boom"]);
+        assert_eq!(log.lock().unwrap().as_slice(), ["building: boom"]);
     }
 }
