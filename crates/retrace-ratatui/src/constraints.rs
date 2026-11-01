@@ -1,11 +1,13 @@
 //! Layout constraints, and the division of shared space according to them.
 //!
-//! Every element reports [`LayoutConstraints`]: for each dimension, a
-//! [`SizeConstraint`] with a minimum, a maximum, and a growth factor.  A container uses
-//! the constraints for its layout direction to decide, with [`allocate_space`], how much
-//! of the space it shares among its children each one gets.
+//! Every element reports a [`SizeConstraint`] for each dimension: a minimum, a maximum,
+//! and a growth factor.  A container combines its children's constraints into its own
+//! with [`sum`] or [`covering`], and decides with [`allocate_space`] how much of the
+//! space it shares among its children each one gets.  The items of a slot are elements
+//! or runs of text; [`item_width`] and [`item_height`] give the constraints of either,
+//! with text wrapped by [`wrap_text`].
 
-use ratatui::layout::Direction;
+use crate::widget::{SlotItem, TerminalMetrics};
 
 /// How an element wants to be sized in one dimension, when the space in that dimension
 /// is shared among siblings: at least `min`, at most `max`, and a share of whatever
@@ -58,53 +60,30 @@ impl SizeConstraint {
     }
 }
 
-/// How an element wants to be sized when space is shared among siblings: a
-/// [`SizeConstraint`] for its width and one for its height.
-///
-/// The constraints determine how much of a shared space is allocated to the element: a
-/// container uses the constraint for its own layout direction to divide that direction
-/// among its children, and may use the other to size itself.  The rectangle an element
-/// is then rendered into will not necessarily conform to its constraints.  In
-/// particular, a horizontal container will typically render all of its children at its
-/// full height, and a vertical container all of its children at its full width.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct LayoutConstraints {
-    /// The constraint on the element's width, used when its parent lays its children
-    /// out horizontally.
-    pub width: SizeConstraint,
-    /// The constraint on the element's height, used when its parent lays its children
-    /// out vertically.
-    pub height: SizeConstraint,
+/// The constraint of a container that lays `items` out end to end: it needs the sum
+/// of their minimums, can take at most the sum of their maximums, and grows as much as
+/// the fastest-growing one.
+pub fn sum(items: &[SizeConstraint]) -> SizeConstraint {
+    let mut total = SizeConstraint::new(0, 0, 0.0);
+    for c in items {
+        total.min = total.min.saturating_add(c.min);
+        total.max = total.max.saturating_add(c.max);
+        total.grow = total.grow.max(c.grow);
+    }
+    total
 }
 
-impl LayoutConstraints {
-    /// Constraints for an element that takes exactly `width` by `height`.
-    pub const fn fixed(width: u16, height: u16) -> Self {
-        Self {
-            width: SizeConstraint::fixed(width),
-            height: SizeConstraint::fixed(height),
-        }
+/// The constraint of a container that gives all of `items` its full extent: it needs
+/// the largest of their minimums, can take at most the largest of their maximums, and
+/// grows as much as the fastest-growing one.
+pub fn covering(items: &[SizeConstraint]) -> SizeConstraint {
+    let mut covering = SizeConstraint::new(0, 0, 0.0);
+    for c in items {
+        covering.min = covering.min.max(c.min);
+        covering.max = covering.max.max(c.max);
+        covering.grow = covering.grow.max(c.grow);
     }
-
-    /// The constraint for the given direction: the width for a horizontal layout, the
-    /// height for a vertical one.
-    pub fn along(&self, direction: Direction) -> SizeConstraint {
-        match direction {
-            Direction::Horizontal => self.width,
-            Direction::Vertical => self.height,
-        }
-    }
-}
-
-/// By default an element requires nothing and takes an equal share of whatever space is
-/// available.
-impl Default for LayoutConstraints {
-    fn default() -> Self {
-        Self {
-            width: SizeConstraint::fill(1.0),
-            height: SizeConstraint::fill(1.0),
-        }
-    }
+    covering
 }
 
 /// Divide `total` cells among items with the given constraints: each gets its minimum
@@ -150,9 +129,113 @@ pub fn allocate_space(total: u16, constraints: &[SizeConstraint]) -> Vec<u16> {
     sizes
 }
 
+//=============================================================================
+// Items
+//=============================================================================
+
+/// Break `text` into the lines it takes when rendered `width` columns wide: each of its
+/// lines is wrapped at the spaces between words, and a word longer than the width is
+/// broken across lines.  Runs of spaces between words collapse to one.
+pub fn wrap_text(text: &str, width: u16) -> Vec<String> {
+    let width = usize::from(width).max(1);
+    let mut lines = Vec::new();
+    for line in text.lines() {
+        let mut current = String::new();
+        let mut current_len = 0;
+        for word in line.split_whitespace() {
+            let word_len = word.chars().count();
+            if current_len > 0 && current_len + 1 + word_len <= width {
+                current.push(' ');
+                current.push_str(word);
+                current_len += 1 + word_len;
+                continue;
+            }
+            if current_len > 0 {
+                lines.push(std::mem::take(&mut current));
+            }
+            if word_len <= width {
+                current.push_str(word);
+                current_len = word_len;
+            } else {
+                // Break the word; the last piece starts the next line.
+                let pieces: Vec<String> = word
+                    .chars()
+                    .collect::<Vec<_>>()
+                    .chunks(width)
+                    .map(|c| c.iter().collect())
+                    .collect();
+                let (last, full) = pieces.split_last().expect("at least one piece");
+                lines.extend(full.iter().cloned());
+                current_len = last.chars().count();
+                current = last.clone();
+            }
+        }
+        lines.push(current);
+    }
+    if lines.is_empty() {
+        lines.push(String::new());
+    }
+    lines
+}
+
+/// The width constraint of a run of text: at least its longest word, at most its longest
+/// line, and a share of what is left over, since it can wrap.
+pub fn text_width(text: &str) -> SizeConstraint {
+    let longest_word = text
+        .split_whitespace()
+        .map(|word| word.chars().count())
+        .max()
+        .unwrap_or(0) as u16;
+    let longest_line = text
+        .lines()
+        .map(|line| line.chars().count())
+        .max()
+        .unwrap_or(0) as u16;
+    SizeConstraint::new(longest_word, longest_line, 1.0)
+}
+
+/// The width constraint of `item`: text takes its longest word to its longest line
+/// (see [`wrap_text`]); an element reports its own.
+pub fn item_width(item: &SlotItem, metrics: &TerminalMetrics) -> SizeConstraint {
+    match item {
+        SlotItem::Element(element) => element.layout_width(metrics),
+        SlotItem::Text(text) => text_width(text),
+    }
+}
+
+/// The height constraint of `item` when it is rendered `width` columns wide: text takes
+/// exactly the lines it wraps to; an element reports its own.
+pub fn item_height(item: &SlotItem, width: u16) -> SizeConstraint {
+    match item {
+        SlotItem::Element(element) => element.layout_height(width),
+        SlotItem::Text(text) => SizeConstraint::fixed(wrap_text(text, width).len() as u16),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn text_wraps_between_words_and_breaks_long_ones() {
+        assert_eq!(wrap_text("hello big world", 11), ["hello big", "world"]);
+        assert_eq!(wrap_text("hello big world", 15), ["hello big world"]);
+        assert_eq!(wrap_text("hello  world", 5), ["hello", "world"]);
+        assert_eq!(wrap_text("abcdefgh ij", 3), ["abc", "def", "gh", "ij"]);
+        assert_eq!(wrap_text("a\n\nb", 10), ["a", "", "b"]);
+        assert_eq!(wrap_text("", 10), [""]);
+    }
+
+    #[test]
+    fn text_items_can_narrow_to_their_longest_word_and_grow_in_height() {
+        let item = SlotItem::Text("ab cdef\ngh".into());
+        assert_eq!(
+            item_width(&item, &TerminalMetrics::default()),
+            SizeConstraint::new(4, 7, 1.0)
+        );
+        assert_eq!(item_height(&item, 80), SizeConstraint::fixed(2));
+        assert_eq!(item_height(&item, 4), SizeConstraint::fixed(3));
+    }
 
     #[test]
     fn minimums_come_first_in_order_as_far_as_the_space_goes() {
@@ -191,5 +274,16 @@ mod tests {
         let c = [SizeConstraint::fill(1.0); 3];
         assert_eq!(allocate_space(10, &c), [4, 3, 3]);
         assert_eq!(allocate_space(11, &c), [4, 4, 3]);
+    }
+
+    #[test]
+    fn sum_adds_and_covering_takes_the_largest() {
+        let items = [
+            SizeConstraint::new(1, 4, 1.0),
+            SizeConstraint::new(2, 3, 2.0),
+        ];
+        assert_eq!(sum(&items), SizeConstraint::new(3, 7, 2.0));
+        assert_eq!(covering(&items), SizeConstraint::new(2, 4, 2.0));
+        assert_eq!(sum(&[SizeConstraint::fill(1.0); 2]).max, u16::MAX);
     }
 }

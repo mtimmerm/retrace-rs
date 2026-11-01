@@ -36,9 +36,11 @@ pub mod standard_containers;
 pub mod tree;
 pub mod widget;
 
-pub use constraints::{LayoutConstraints, SizeConstraint, allocate_space};
+pub use constraints::{
+    SizeConstraint, allocate_space, covering, item_height, item_width, sum, wrap_text,
+};
 pub use host::{Message, PanelSession, RatatuiUiHost};
 pub use widget::{
-    ElementWidget, ElementWidgetFactory, ElementWidgetImpl, FocusEvent, FocusEventKind, SlotItem,
-    TerminalMetrics, WidgetBase, WidgetEvent, WidgetInput,
+    ElementWidget, ElementWidgetBase, ElementWidgetFactory, ElementWidgetImpl, FocusEvent,
+    FocusEventKind, SlotItem, TerminalMetrics, WidgetEvent, WidgetInput,
 };

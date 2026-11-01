@@ -16,8 +16,8 @@ use retrace::protocol::{
 };
 
 use crate::widget::{
-    ElementWidget, ElementWidgetFactory, ElementWidgetImpl, LayoutConstraints, SlotItem,
-    TerminalMetrics, WidgetBase,
+    ElementWidget, ElementWidgetBase, ElementWidgetFactory, ElementWidgetImpl, SizeConstraint,
+    SlotItem, TerminalMetrics,
 };
 
 //=============================================================================
@@ -55,20 +55,20 @@ impl Error for UnsupportedElement {}
 /// any other widget, so the rest of the UI is unaffected.
 #[delegate_trait(ElementWidgetImpl)]
 pub struct UnsupportedWidget {
-    base: WidgetBase,
+    base: ElementWidgetBase,
 }
 
 impl UnsupportedWidget {
     /// Create the stand-in for the element `id`.
     pub fn new(id: ElementId, iface: &str, style: &str) -> Arc<Self> {
         Arc::new(Self {
-            base: WidgetBase::new(id, iface, style),
+            base: ElementWidgetBase::new(id, iface, style),
         })
     }
 }
 
 impl ElementWidgetImpl for UnsupportedWidget {
-    fn base(&self) -> &WidgetBase {
+    fn base(&self) -> &ElementWidgetBase {
         &self.base
     }
 
@@ -88,8 +88,12 @@ impl ElementWidgetImpl for UnsupportedWidget {
         false
     }
 
-    fn layout_constraints(&self, _metrics: &TerminalMetrics) -> LayoutConstraints {
-        LayoutConstraints::fixed(0, 0)
+    fn layout_width(&self, _metrics: &TerminalMetrics) -> SizeConstraint {
+        SizeConstraint::fixed(0)
+    }
+
+    fn layout_height(&self, _width: u16) -> SizeConstraint {
+        SizeConstraint::fixed(0)
     }
 
     fn render(&self, _area: Rect, _buf: &mut Buffer) {}

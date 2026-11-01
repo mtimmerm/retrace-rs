@@ -162,9 +162,11 @@ impl<B: Backend> PanelSession<B> {
     /// Draw the panel, after determining the elements' layout constraints.
     pub fn draw(&mut self) -> Result<(), B::Error> {
         let root = self.tree.root().clone();
-        // Nothing is rendered with invalid constraints: determining the root's determines
-        // every element's that is laid out.
-        root.layout_constraints(&self.metrics);
+        // Nothing is rendered with invalid constraints: running both layout passes on the
+        // root runs them on every element that is laid out.  The root is as wide as the
+        // terminal.
+        root.layout_width(&self.metrics);
+        root.layout_height(self.metrics.width);
         let mut root_area = self.root_area;
         self.terminal.draw(|frame| {
             root_area = frame.area();

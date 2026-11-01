@@ -24,8 +24,9 @@ use retrace::standard_controls::StandardDS;
 use retrace::standard_elements::StandardElementDS;
 use retrace_ratatui::standard_containers::ColElement;
 use retrace_ratatui::{
-    ElementWidget, ElementWidgetImpl, FocusEvent, FocusEventKind, LayoutConstraints, Message,
-    PanelSession, RatatuiUiHost, SlotItem, TerminalMetrics, WidgetBase, WidgetEvent, WidgetInput,
+    ElementWidget, ElementWidgetBase, ElementWidgetImpl, FocusEvent, FocusEventKind, Message,
+    PanelSession, RatatuiUiHost, SizeConstraint, SlotItem, TerminalMetrics, WidgetEvent,
+    WidgetInput,
 };
 
 // ---------------------------------------------------------------------------
@@ -83,14 +84,14 @@ impl ErrorReporter for Errors {
 
 #[delegate_trait(ElementWidgetImpl)]
 struct Bracketed {
-    base: WidgetBase,
+    base: ElementWidgetBase,
     focused: AtomicBool,
 }
 
 impl Bracketed {
     fn create(id: ElementId, iface: &str, style: &str) -> Arc<dyn ElementWidget> {
         Arc::new(Self {
-            base: WidgetBase::new(id, iface, style),
+            base: ElementWidgetBase::new(id, iface, style),
             focused: AtomicBool::new(false),
         })
     }
@@ -116,11 +117,14 @@ impl Bracketed {
 }
 
 impl ElementWidgetImpl for Bracketed {
-    fn base(&self) -> &WidgetBase {
+    fn base(&self) -> &ElementWidgetBase {
         &self.base
     }
-    fn layout_constraints(&self, _metrics: &TerminalMetrics) -> LayoutConstraints {
-        LayoutConstraints::fixed(10, 1)
+    fn layout_width(&self, _metrics: &TerminalMetrics) -> SizeConstraint {
+        SizeConstraint::fixed(10)
+    }
+    fn layout_height(&self, _width: u16) -> SizeConstraint {
+        SizeConstraint::fixed(1)
     }
     fn render(&self, area: Rect, buf: &mut Buffer) {
         let label: String = self
@@ -453,16 +457,19 @@ fn terminal_metrics_reach_every_element_and_resizes_are_broadcast() {
     /// Takes half the terminal's width, and shows the width it was given.
     #[delegate_trait(ElementWidgetImpl)]
     struct Ruler {
-        base: WidgetBase,
+        base: ElementWidgetBase,
     }
     impl ElementWidgetImpl for Ruler {
-        fn base(&self) -> &WidgetBase {
+        fn base(&self) -> &ElementWidgetBase {
             &self.base
         }
-        fn layout_constraints(&self, metrics: &TerminalMetrics) -> LayoutConstraints {
-            // Half the terminal, so the constraints depend on the metrics.
+        fn layout_width(&self, metrics: &TerminalMetrics) -> SizeConstraint {
+            // Half the terminal, so the constraint depends on the metrics.
             self.base
-                .layout_constraints(|| LayoutConstraints::fixed(metrics.width / 2, 1))
+                .layout_width(|| SizeConstraint::fixed(metrics.width / 2))
+        }
+        fn layout_height(&self, _width: u16) -> SizeConstraint {
+            SizeConstraint::fixed(1)
         }
         fn render(&self, area: Rect, buf: &mut Buffer) {
             Paragraph::new(format!("{}", area.width)).render(area, buf);
@@ -489,7 +496,7 @@ fn terminal_metrics_reach_every_element_and_resizes_are_broadcast() {
         "ruler",
         |id: ElementId, iface: &str, style: &str| {
             Arc::new(Ruler {
-                base: WidgetBase::new(id, iface, style),
+                base: ElementWidgetBase::new(id, iface, style),
             }) as Arc<dyn ElementWidget>
         },
     );

@@ -8,24 +8,28 @@
 //!
 //! # Layout
 //!
-//! Every widget reports [`LayoutConstraints`] through
-//! [`layout_constraints`](ElementWidget::layout_constraints): for each dimension, a
-//! minimum, a maximum, and a growth factor, which its parent uses to decide how much of
-//! the space it shares with its siblings to allocate to it.  The call is given the
-//! [`TerminalMetrics`], for widgets whose constraints depend on the terminal; those are
-//! also broadcast down the tree whenever they change, through
-//! [`handle_resize`](ElementWidget::handle_resize).  A container determines its
-//! children's constraints as part of its own and remembers what it needs to lay them
-//! out, so that rendering needs nothing more; an element is not rendered while its
-//! constraints are invalid.  Whenever an element is
-//! changed in a way that could affect its layout, its constraints are *invalidated*:
-//! each update method returns `true` when it invalidates constraints that were
-//! determined, the host (which knows the tree) then tells the parent through
-//! [`child_layout_changed`](ElementWidget::child_layout_changed), and if that invalidates
-//! the parent's constraints the change propagates to its parent in turn.  The
-//! constraints are determined again when `layout_constraints` is called.  Widgets with
-//! non-trivial constraint calculations keep their constraints and recalculate them only
-//! once they are invalidated; [`WidgetBase::layout_constraints`] does that for widgets
+//! Every widget reports a [`SizeConstraint`] for each dimension (a minimum, a maximum,
+//! and a growth factor), which its parent uses to decide how much of the space it
+//! shares with its siblings to allocate to it.  Because an element's height often
+//! depends on its width (text wraps, for example), layout is done in two passes:
+//! [`layout_width`](ElementWidget::layout_width) is called first, with the
+//! [`TerminalMetrics`] for widgets whose width depends on the terminal, and then, once
+//! widths have been determined, [`layout_height`](ElementWidget::layout_height) is
+//! called with the width the element will be rendered at.  A container runs its
+//! children's passes within its own, and remembers what it needs to lay them out, so
+//! that rendering needs nothing more; an element is not rendered while its constraints
+//! are invalid.  The metrics are also broadcast down the tree whenever they change,
+//! through [`handle_resize`](ElementWidget::handle_resize).
+//!
+//! Whenever an element is changed in a way that could affect its layout, its
+//! constraints are *invalidated*: each update method returns `true` when it invalidates
+//! constraints that were determined, the host (which knows the tree) then tells the
+//! parent through [`child_layout_changed`](ElementWidget::child_layout_changed), and if
+//! that invalidates the parent's constraints the change propagates to its parent in
+//! turn.  Once invalidated, an element can expect both passes to be run again before it
+//! is rendered.  Widgets with non-trivial constraint calculations keep their
+//! constraints and recalculate them only once they are invalidated;
+//! [`ElementWidgetBase::layout_width`] and [`ElementWidgetBase::layout_height`] do that for widgets
 //! built on the base.
 //!
 //! # Input
@@ -58,7 +62,7 @@
 //! `ElementWidget` is implemented for a widget type through the `delegate_trait`
 //! technique: the type declares `#[delegate_trait(ElementWidgetImpl)]` and implements
 //! [`ElementWidgetImpl`], whose methods are those of `ElementWidget` with defaults
-//! built on [`WidgetBase`], and the blanket implementation of `ElementWidget` for
+//! built on [`ElementWidgetBase`], and the blanket implementation of `ElementWidget` for
 //! [`DelegateProvider`]s whose delegate implements [`ElementWidgetDelegate`] does the
 //! rest.  Other kinds of elements can add their own implementation traits by
 //! implementing `ElementWidgetDelegate` for `DelegateRef<'_, dyn TheirTrait>`.
@@ -72,7 +76,7 @@ use ratatui::crossterm::event::{KeyEvent, MouseEvent};
 use ratatui::layout::{Position, Rect};
 use retrace::protocol::{ElementId, ElementValue};
 
-pub use crate::constraints::{LayoutConstraints, SizeConstraint};
+pub use crate::constraints::SizeConstraint;
 
 //=============================================================================
 // Slot content and events
@@ -254,15 +258,21 @@ pub trait ElementWidget: Send + Sync {
 
     // ---- Layout and rendering --------------------------------------------------
 
-    /// The element's layout constraints, determined if they were invalidated.  `metrics`
-    /// describes the terminal, for elements whose constraints depend on it.  A container
-    /// determines its children's constraints as part of its own, and remembers whatever
-    /// it needs from them to lay the children out when rendering.
-    fn layout_constraints(&self, metrics: &TerminalMetrics) -> LayoutConstraints;
+    /// The element's width constraint, determined if it was invalidated: the first
+    /// layout pass.  `metrics` describes the terminal, for elements whose width depends
+    /// on it.  A container runs its children's width passes within its own.
+    fn layout_width(&self, metrics: &TerminalMetrics) -> SizeConstraint;
+
+    /// The element's height constraint when it is rendered `width` columns wide,
+    /// determined if it was invalidated or determined for another width: the second
+    /// layout pass, run once widths are known.  A container runs its children's height
+    /// passes within its own, at the widths it will render them at, and remembers
+    /// whatever it needs from them to lay the children out when rendering.
+    fn layout_height(&self, width: u16) -> SizeConstraint;
 
     /// Draw the element into `area` of `buf`.  An element is not rendered while its
-    /// constraints are invalid (the host determines the root's, and so the whole tree's,
-    /// before each frame), and may ignore a render call in that state.
+    /// constraints are invalid (the host runs both layout passes on the root, and so on
+    /// the whole tree, before each frame), and may ignore a render call in that state.
     fn render(&self, area: Rect, buf: &mut Buffer);
 
     // ---- Input -----------------------------------------------------------------
@@ -329,8 +339,10 @@ pub trait ElementWidgetDelegate {
     fn set_slot(&self, name: &str, items: Vec<SlotItem>) -> bool;
     /// The delegate's implementation of [`ElementWidget::child_layout_changed`].
     fn child_layout_changed(&self) -> bool;
-    /// The delegate's implementation of [`ElementWidget::layout_constraints`].
-    fn layout_constraints(&self, metrics: &TerminalMetrics) -> LayoutConstraints;
+    /// The delegate's implementation of [`ElementWidget::layout_width`].
+    fn layout_width(&self, metrics: &TerminalMetrics) -> SizeConstraint;
+    /// The delegate's implementation of [`ElementWidget::layout_height`].
+    fn layout_height(&self, width: u16) -> SizeConstraint;
     /// The delegate's implementation of [`ElementWidget::render`].
     fn render(&self, area: Rect, buf: &mut Buffer);
     /// The delegate's implementation of [`ElementWidget::get_focus_center`].
@@ -365,8 +377,11 @@ where
     fn child_layout_changed(&self) -> bool {
         self.delegate_ref().child_layout_changed()
     }
-    fn layout_constraints(&self, metrics: &TerminalMetrics) -> LayoutConstraints {
-        self.delegate_ref().layout_constraints(metrics)
+    fn layout_width(&self, metrics: &TerminalMetrics) -> SizeConstraint {
+        self.delegate_ref().layout_width(metrics)
+    }
+    fn layout_height(&self, width: u16) -> SizeConstraint {
+        self.delegate_ref().layout_height(width)
     }
     fn render(&self, area: Rect, buf: &mut Buffer) {
         self.delegate_ref().render(area, buf)
@@ -398,12 +413,15 @@ struct Slot {
     items: Vec<SlotItem>,
 }
 
-/// The lock-protected state of a [`WidgetBase`].
+/// The lock-protected state of a [`ElementWidgetBase`].
 struct BaseState {
     props: Vec<(String, ElementValue)>,
     listeners: Vec<String>,
     slots: Vec<Slot>,
-    constraints: Option<LayoutConstraints>,
+    /// The width constraint, once determined.
+    width: Option<SizeConstraint>,
+    /// The height constraint, once determined, with the width it was determined for.
+    height: Option<(u16, SizeConstraint)>,
 }
 
 /// The state that every element has: its identity, props, listeners, slots, and layout
@@ -411,17 +429,17 @@ struct BaseState {
 /// returns it from [`ElementWidgetImpl::base`].
 ///
 /// The methods named like those of [`ElementWidget`] (`set_prop`, `set_slot`,
-/// `set_listeners`, `layout_constraints`) are the bookkeeping behind the
+/// `set_listeners`, `layout_width`, `layout_height`) are the bookkeeping behind the
 /// corresponding `ElementWidgetImpl` methods; a widget that overrides one calls the
 /// base's version for the bookkeeping, like a subclass calling `super`.
-pub struct WidgetBase {
+pub struct ElementWidgetBase {
     id: ElementId,
     iface: String,
     style: String,
     state: Mutex<BaseState>,
 }
 
-impl WidgetBase {
+impl ElementWidgetBase {
     /// Create the base for the element `id`, with the given interface and style.  It
     /// starts with no props, listeners, or slots, and its constraints undetermined.
     pub fn new(id: ElementId, iface: &str, style: &str) -> Self {
@@ -433,7 +451,8 @@ impl WidgetBase {
                 props: Vec::new(),
                 listeners: Vec::new(),
                 slots: Vec::new(),
-                constraints: None,
+                width: None,
+                height: None,
             }),
         }
     }
@@ -546,42 +565,59 @@ impl WidgetBase {
 
     // ---- Layout ----------------------------------------------------------------
 
-    /// Whether the element's layout constraints are undetermined, and so need to be
-    /// calculated.
+    /// Whether either of the element's layout constraints is undetermined, and so needs
+    /// to be calculated.
     pub fn needs_constraints(&self) -> bool {
-        self.state.lock().constraints.is_none()
+        let state = self.state.lock();
+        state.width.is_none() || state.height.is_none()
     }
 
-    /// Invalidate the element's layout constraints: they will be calculated again.
-    /// Returns `true` if they were determined, which is what the `ElementWidget` methods
-    /// report.
+    /// Invalidate the element's layout constraints: both will be calculated again.
+    /// Returns `true` if either was determined, which is what the `ElementWidget`
+    /// methods report.
     pub fn invalidate_constraints(&self) -> bool {
-        self.state.lock().constraints.take().is_some()
+        let mut state = self.state.lock();
+        state.width.take().is_some() | state.height.take().is_some()
     }
 
-    /// The element's layout constraints, calculated with `calculate` if they are
-    /// undetermined, and kept until they are invalidated.  An [`ElementWidgetImpl`]
-    /// whose constraints are non-trivial to calculate implements `layout_constraints`
-    /// with this.
-    pub fn layout_constraints(
-        &self,
-        calculate: impl FnOnce() -> LayoutConstraints,
-    ) -> LayoutConstraints {
-        if let Some(constraints) = self.state.lock().constraints {
-            return constraints;
+    /// The element's width constraint, calculated with `calculate` if it is
+    /// undetermined, and kept until it is invalidated.  An [`ElementWidgetImpl`] whose
+    /// width is non-trivial to calculate implements `layout_width` with this.
+    pub fn layout_width(&self, calculate: impl FnOnce() -> SizeConstraint) -> SizeConstraint {
+        if let Some(width) = self.state.lock().width {
+            return width;
         }
-        let constraints = calculate();
-        self.state.lock().constraints = Some(constraints);
-        constraints
+        let width = calculate();
+        self.state.lock().width = Some(width);
+        width
+    }
+
+    /// The element's height constraint at `width`, calculated with `calculate` if it is
+    /// undetermined or was determined for another width, and kept until it is
+    /// invalidated.  An [`ElementWidgetImpl`] whose height is non-trivial to calculate
+    /// implements `layout_height` with this.
+    pub fn layout_height(
+        &self,
+        width: u16,
+        calculate: impl FnOnce() -> SizeConstraint,
+    ) -> SizeConstraint {
+        if let Some((for_width, height)) = self.state.lock().height
+            && for_width == width
+        {
+            return height;
+        }
+        let height = calculate();
+        self.state.lock().height = Some((width, height));
+        height
     }
 }
 
-/// The implementation of an [`ElementWidget`] built on a [`WidgetBase`].
+/// The implementation of an [`ElementWidget`] built on a [`ElementWidgetBase`].
 ///
-/// A widget type declares `#[delegate_trait(ElementWidgetImpl)]`, owns a `WidgetBase`,
+/// A widget type declares `#[delegate_trait(ElementWidgetImpl)]`, owns a `ElementWidgetBase`,
 /// and implements this trait; it is then an `ElementWidget`.  The methods are those of
 /// `ElementWidget`, with defaults that do the bookkeeping through the base (see
-/// [`WidgetBase`]), plus `base`.  A widget overrides the methods whose behaviour it
+/// [`ElementWidgetBase`]), plus `base`.  A widget overrides the methods whose behaviour it
 /// changes, calling the base's version where it wants the default bookkeeping as well.
 ///
 /// The default input methods do nothing, which is right for a display-only widget.  An
@@ -596,23 +632,26 @@ impl WidgetBase {
 /// use ratatui::buffer::Buffer;
 /// use ratatui::layout::Rect;
 /// use ratatui::widgets::{Paragraph, Widget};
-/// use retrace_ratatui::widget::{ElementWidgetImpl, LayoutConstraints, TerminalMetrics, WidgetBase};
+/// use retrace_ratatui::widget::{ElementWidgetImpl, SizeConstraint, TerminalMetrics, ElementWidgetBase};
 ///
 /// /// Shows its `text` prop on one line.
 /// #[delegate_trait(ElementWidgetImpl)]
 /// struct Label {
-///     base: WidgetBase,
+///     base: ElementWidgetBase,
 /// }
 ///
 /// impl ElementWidgetImpl for Label {
-///     fn base(&self) -> &WidgetBase {
+///     fn base(&self) -> &ElementWidgetBase {
 ///         &self.base
 ///     }
-///     fn layout_constraints(&self, _metrics: &TerminalMetrics) -> LayoutConstraints {
-///         self.base.layout_constraints(|| {
+///     fn layout_width(&self, _metrics: &TerminalMetrics) -> SizeConstraint {
+///         self.base.layout_width(|| {
 ///             let width = self.base.prop("text").as_str().map_or(0, |s| s.chars().count());
-///             LayoutConstraints::fixed(width as u16, 1)
+///             SizeConstraint::fixed(width as u16)
 ///         })
+///     }
+///     fn layout_height(&self, _width: u16) -> SizeConstraint {
+///         SizeConstraint::fixed(1)
 ///     }
 ///     fn render(&self, area: Rect, buf: &mut Buffer) {
 ///         let text = self.base.prop("text").as_str().unwrap_or("").to_owned();
@@ -622,25 +661,25 @@ impl WidgetBase {
 /// ```
 pub trait ElementWidgetImpl: Send + Sync {
     /// The base that holds the element's state.
-    fn base(&self) -> &WidgetBase;
+    fn base(&self) -> &ElementWidgetBase;
 
     /// See [`ElementWidget::id`].
     fn id(&self) -> ElementId {
         self.base().id()
     }
 
-    /// See [`ElementWidget::set_prop`].  The default is [`WidgetBase::set_prop`].
+    /// See [`ElementWidget::set_prop`].  The default is [`ElementWidgetBase::set_prop`].
     fn set_prop(&self, name: &str, value: &ElementValue) -> bool {
         self.base().set_prop(name, value)
     }
 
     /// See [`ElementWidget::set_listeners`].  The default is
-    /// [`WidgetBase::set_listeners`].
+    /// [`ElementWidgetBase::set_listeners`].
     fn set_listeners(&self, events: &[&str]) -> bool {
         self.base().set_listeners(events)
     }
 
-    /// See [`ElementWidget::set_slot`].  The default is [`WidgetBase::set_slot`].
+    /// See [`ElementWidget::set_slot`].  The default is [`ElementWidgetBase::set_slot`].
     fn set_slot(&self, name: &str, items: Vec<SlotItem>) -> bool {
         self.base().set_slot(name, items)
     }
@@ -652,9 +691,13 @@ pub trait ElementWidgetImpl: Send + Sync {
         self.base().invalidate_constraints()
     }
 
-    /// See [`ElementWidget::layout_constraints`].  Calculate the constraints through
-    /// [`WidgetBase::layout_constraints`] to have them kept until they are invalidated.
-    fn layout_constraints(&self, metrics: &TerminalMetrics) -> LayoutConstraints;
+    /// See [`ElementWidget::layout_width`].  Calculate the constraint through
+    /// [`ElementWidgetBase::layout_width`] to have it kept until it is invalidated.
+    fn layout_width(&self, metrics: &TerminalMetrics) -> SizeConstraint;
+
+    /// See [`ElementWidget::layout_height`].  Calculate the constraint through
+    /// [`ElementWidgetBase::layout_height`] to have it kept until it is invalidated.
+    fn layout_height(&self, width: u16) -> SizeConstraint;
 
     /// See [`ElementWidget::render`].
     fn render(&self, area: Rect, buf: &mut Buffer);
@@ -714,8 +757,11 @@ impl ElementWidgetDelegate for DelegateRef<'_, dyn ElementWidgetImpl> {
     fn child_layout_changed(&self) -> bool {
         self.target.child_layout_changed()
     }
-    fn layout_constraints(&self, metrics: &TerminalMetrics) -> LayoutConstraints {
-        self.target.layout_constraints(metrics)
+    fn layout_width(&self, metrics: &TerminalMetrics) -> SizeConstraint {
+        self.target.layout_width(metrics)
+    }
+    fn layout_height(&self, width: u16) -> SizeConstraint {
+        self.target.layout_height(width)
     }
     fn render(&self, area: Rect, buf: &mut Buffer) {
         self.target.render(area, buf)
