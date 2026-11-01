@@ -10,9 +10,9 @@
 //! Every terminal event is handed to the root widget, and the widgets route it down
 //! the tree (see the [widget module docs](crate::widget#input)).  A key press that no
 //! widget consumes is turned into a focus change where it is one: Tab and Shift+Tab
-//! move the focus forward and back in tab order (wrapping around at the ends), and the
-//! arrow keys move it in their direction, towards the element best aligned with the
-//! current focus center.  Ctrl+C closes the panel.  What an element does with input is
+//! move the focus forward and back in tab order, and the arrow keys move it in their
+//! direction, towards the element best aligned with the current focus center.  A move
+//! that runs off the end starts again from the beginning.  Ctrl+C closes the panel.  What an element does with input is
 //! up to its widget; the input the widgets generate in response (such as
 //! [`INPUT_CLICK`](retrace::protocol::INPUT_CLICK)) is delivered to the application.
 
@@ -208,7 +208,9 @@ impl<B: Backend> PanelSession<B> {
             return;
         }
         let mut event = WidgetEvent::new(key);
+        event.focus = self.root_has_focus;
         self.tree.root().handle_key(&mut event);
+        self.root_has_focus = event.focus;
         let mut inputs = event.inputs;
         if !event.consumed {
             let kind = match key.code {
@@ -231,7 +233,9 @@ impl<B: Backend> PanelSession<B> {
     fn handle_resize(&mut self, width: u16, height: u16) {
         self.metrics = TerminalMetrics::new(width, height);
         let mut event = WidgetEvent::new(self.metrics);
+        event.focus = self.root_has_focus;
         self.tree.root().handle_resize(&mut event);
+        self.root_has_focus = event.focus;
         self.deliver(event.inputs);
     }
 
@@ -240,48 +244,34 @@ impl<B: Backend> PanelSession<B> {
             return;
         }
         let mut event = WidgetEvent::new(mouse);
+        event.focus = self.root_has_focus;
         self.tree.root().handle_mouse(&mut event);
-        if event.took_focus {
-            self.root_has_focus = true;
-        }
+        self.root_has_focus = event.focus;
         self.deliver(event.inputs);
     }
 
-    /// Send a focus change to the root, keeping track of whether the focus is inside
-    /// it.  A move forward or back that nothing consumes (the focus was at the end)
-    /// wraps around: the focus is given up everywhere and the move is sent again from
-    /// the start.  A directional move that nothing consumes leaves the focus where it
-    /// is.
+    /// Send a focus change to the root.  If a change other than a blur leaves the root
+    /// without the focus (nothing was focused, or the focus ran off the end), the change
+    /// is sent once more, so that the root starts again from the beginning of its focus
+    /// order.
     fn move_focus(&mut self, kind: FocusEventKind) -> Vec<(ElementId, WidgetInput)> {
         let mut inputs = self.send_focus(kind);
-        if !self.root_has_focus && matches!(kind, FocusEventKind::Forward | FocusEventKind::Back) {
-            // Either nothing was focused, or the move ran off the end: (re)start.
+        if kind != FocusEventKind::Blur && !self.root_has_focus {
             inputs.append(&mut self.send_focus(kind));
         }
         inputs
     }
 
-    /// Send one focus change to the root, from the current focus center.  If it is
-    /// consumed, the focus is inside the root afterwards unless it was a blur; if a move
-    /// forward or back is not consumed, the focus has run off the end and is given up,
-    /// so that the next move starts over.
+    /// Send one focus change to the root, from the current focus center, and keep
+    /// track of whether the root has the focus afterwards.
     fn send_focus(&mut self, kind: FocusEventKind) -> Vec<(ElementId, WidgetInput)> {
         let root = self.tree.root().clone();
         let center = root.get_focus_center(self.root_area);
         let mut event = WidgetEvent::new(FocusEvent::new(kind, center));
+        event.focus = self.root_has_focus;
         root.handle_focus(&mut event);
-        let mut inputs = event.inputs;
-        if event.consumed {
-            self.root_has_focus = kind != FocusEventKind::Blur;
-        } else if matches!(kind, FocusEventKind::Forward | FocusEventKind::Back)
-            && self.root_has_focus
-        {
-            let mut blur = WidgetEvent::new(FocusEvent::new(FocusEventKind::Blur, center));
-            root.handle_focus(&mut blur);
-            inputs.append(&mut blur.inputs);
-            self.root_has_focus = false;
-        }
-        inputs
+        self.root_has_focus = event.focus;
+        event.inputs
     }
 
     /// Deliver the inputs the widgets generated to the application.

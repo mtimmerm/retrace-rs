@@ -56,8 +56,11 @@ impl ButtonVariant {
 /// A button: its content (the items of its [`label`](SLOT_LABEL) slot, laid out in a
 /// row) inside a one-cell border whose style is its [`ButtonVariant`].
 ///
-/// By default the button is sized to contain its content plus the border; the `width`
-/// and `height` properties, which include the border, override that.  When the button
+/// By default the button is sized to contain its content plus any padding specified in
+/// its `padding` property plus the border; the `width` and `height` properties, which
+/// include the border and padding, override that.  Margins specified in its `margins`
+/// property are added on top either way.  From the outside in, a button is rendered as
+/// margins, border, padding, and content.  When the button
 /// has the keyboard focus, the middle of its left and right borders become `>` and `<`.
 /// A left mouse button press on it, or Enter or Space while it has the focus, sends an
 /// [`INPUT_CLICK`] event if the application listens for it; the button can take the
@@ -89,19 +92,17 @@ impl ButtonElement {
         })
     }
 
-    /// Take the focus if the button is focusable and doesn't have it, noting it in the
-    /// event and reporting it if listened for.  Returns `true` if the focus was taken.
-    fn take_focus<E>(&self, event: &mut WidgetEvent<E>) -> bool {
-        // The button can take the focus when the application listens for anything.
-        if self.focused.load(Ordering::Relaxed) || !self.base.has_listeners() {
-            return false;
+    /// Record the focus state the event ends up with, reporting the change to the
+    /// application if it listens for it.
+    fn focus_changed<E>(&self, event: &mut WidgetEvent<E>) {
+        let before = self.focused.swap(event.focus, Ordering::Relaxed);
+        if before == event.focus {
+            return;
         }
-        self.focused.store(true, Ordering::Relaxed);
-        event.took_focus = true;
-        if self.base.listens_for(INPUT_FOCUS) {
-            event.send(self.base.id(), WidgetInput::Event(INPUT_FOCUS), false);
+        let name = if event.focus { INPUT_FOCUS } else { INPUT_BLUR };
+        if self.base.listens_for(name) {
+            event.send(self.base.id(), WidgetInput::Event(name), false);
         }
-        true
     }
 
     /// Send a click, if the application listens for it.
@@ -125,15 +126,25 @@ impl ElementWidgetImpl for ButtonElement {
                 .iter()
                 .map(|item| item_width(item, metrics))
                 .collect();
-            let calculated = sum(&widths).with_margin(1, 1);
+            let padding = self.base.padding();
+            let margins = self.base.margins();
+            let calculated = sum(&widths).with_margin(1 + padding.left, 1 + padding.right);
             *self.along.lock() = widths;
-            self.base.get_width_prop().unwrap_or(calculated)
+            self.base
+                .get_width_prop()
+                .unwrap_or(calculated)
+                .with_margin(margins.left, margins.right)
         })
     }
 
     fn layout_height(&self, width: u16) -> SizeConstraint {
         self.base.layout_height(width, || {
-            let inner = allocate_space(width.saturating_sub(2), &self.along.lock());
+            let padding = self.base.padding();
+            let margins = self.base.margins();
+            let inner = allocate_space(
+                width.saturating_sub(2 + margins.horizontal() + padding.horizontal()),
+                &self.along.lock(),
+            );
             let heights: Vec<SizeConstraint> = self
                 .base
                 .slot_items(SLOT_LABEL)
@@ -141,17 +152,21 @@ impl ElementWidgetImpl for ButtonElement {
                 .zip(inner)
                 .map(|(item, width)| item_height(item, width))
                 .collect();
-            let calculated = covering(&heights).with_margin(1, 1);
-            self.base.get_height_prop().unwrap_or(calculated)
+            let calculated = covering(&heights).with_margin(1 + padding.top, 1 + padding.bottom);
+            self.base
+                .get_height_prop()
+                .unwrap_or(calculated)
+                .with_margin(margins.top, margins.bottom)
         })
     }
 
     fn render(&self, area: Rect, buf: &mut Buffer) {
+        let area = self.base.margins().inset(area);
         if self.base.needs_constraints() || area.is_empty() {
             return;
         }
         let block = Block::bordered().border_set(self.variant.border_set());
-        let inner = block.inner(area);
+        let inner = self.base.padding().inset(block.inner(area));
         block.render(area, buf);
         if self.focused.load(Ordering::Relaxed) && area.width >= 2 {
             let y = area.y + area.height / 2;
@@ -177,9 +192,12 @@ impl ElementWidgetImpl for ButtonElement {
 
     fn handle_mouse(&self, event: &mut WidgetEvent<MouseEvent>) -> bool {
         if event.event.kind == MouseEventKind::Down(MouseButton::Left) {
-            if self.take_focus(event) {
+            // The button can take the focus when the application listens for anything.
+            if self.base.has_listeners() {
+                event.focus = true;
                 event.consume();
             }
+            self.focus_changed(event);
             self.click(event);
         }
         false
@@ -187,15 +205,11 @@ impl ElementWidgetImpl for ButtonElement {
 
     fn handle_focus(&self, event: &mut WidgetEvent<FocusEvent>) -> bool {
         if event.event.kind == FocusEventKind::Blur {
-            if self.focused.swap(false, Ordering::Relaxed) {
-                if self.base.listens_for(INPUT_BLUR) {
-                    event.send(self.base.id(), WidgetInput::Event(INPUT_BLUR), false);
-                }
-                event.consume();
-            }
-        } else if self.take_focus(event) {
-            event.consume();
+            event.focus = false;
+        } else if self.base.has_listeners() {
+            event.focus = !event.focus;
         }
+        self.focus_changed(event);
         false
     }
 

@@ -50,9 +50,14 @@
 //! [`WidgetEvent`] it is handling; display-only widgets ignore input.
 //! An element doesn't remember where it was rendered or whether it has the focus for
 //! its parent's benefit: a container remembers the area it rendered each child into and
-//! which child has the focus (the host does the same for the root), and a widget that
-//! takes the focus says so in the event, so that the containers it passes back through
-//! can record it.
+//! which child has the focus (the host does the same for the root).  Every event is sent
+//! with its [`focus`](WidgetEvent::focus) flag saying whether the element it is sent to
+//! has the focus, and the element takes or gives up the focus by changing the flag: a
+//! focusable leaf clears it on a blur and toggles it on any other focus change, and a
+//! container whose child gives the focus up tries its other children, in the
+//! appropriate order, until one takes it.  When a focus change other than a blur leaves
+//! the root without the focus, the host sends it once more, so that the root starts
+//! again from the beginning of its focus order.
 //!
 //! The parent makes every call, so a child's input handler reports a layout change
 //! directly to it through its return value; nothing goes through the host.
@@ -79,8 +84,8 @@ use ratatui::layout::{Position, Rect};
 use retrace::flex::ErrorReporter;
 use retrace::protocol::{ElementId, ElementValue};
 
-pub use crate::constraints::SizeConstraint;
-use crate::constraints::parse_size_constraint;
+pub use crate::constraints::{Insets, SizeConstraint};
+use crate::constraints::{parse_insets, parse_size_constraint};
 
 /// The property in which an application can specify an element's width constraint, in
 /// the form parsed by [`parse_size_constraint`].
@@ -88,6 +93,12 @@ pub const PROP_WIDTH: &str = "width";
 /// The property in which an application can specify an element's height constraint, in
 /// the form parsed by [`parse_size_constraint`].
 pub const PROP_HEIGHT: &str = "height";
+/// The property in which an application can specify the space kept clear around an
+/// element, outside it, in the form parsed by [`parse_insets`].
+pub const PROP_MARGINS: &str = "margins";
+/// The property in which an application can specify the space kept clear around an
+/// element's content, inside its border, in the form parsed by [`parse_insets`].
+pub const PROP_PADDING: &str = "padding";
 
 //=============================================================================
 // Slot content and events
@@ -188,9 +199,10 @@ pub struct WidgetEvent<E> {
     /// and the host doesn't handle it itself (for example, a consumed Tab doesn't move
     /// the focus).
     pub consumed: bool,
-    /// Set by a handler that took the keyboard focus, so that the containers the event
-    /// passes back through can record which child the focus is in.
-    pub took_focus: bool,
+    /// Whether the element the event is being sent to has the keyboard focus.  The
+    /// sender sets it before every call; the element takes or gives up the focus by
+    /// changing it, and the sender reads it afterwards.
+    pub focus: bool,
     /// The input to deliver to the application in response, with the ID of the element
     /// each item comes from.
     pub inputs: Vec<(ElementId, WidgetInput)>,
@@ -202,7 +214,7 @@ impl<E> WidgetEvent<E> {
         Self {
             event,
             consumed: false,
-            took_focus: false,
+            focus: false,
             inputs: Vec::new(),
         }
     }
@@ -302,9 +314,11 @@ pub trait ElementWidget: Send + Sync {
     /// this invalidated the element's layout constraints.
     fn handle_mouse(&self, event: &mut WidgetEvent<MouseEvent>) -> bool;
 
-    /// Handle a change of focus: take, move, or give up the focus, consuming the event
-    /// if it was dealt with.  Returns `true` if this invalidated the element's layout
-    /// constraints.
+    /// Handle a change of focus, taking or giving up the focus through the event's
+    /// [`focus`](WidgetEvent::focus) flag: a focusable leaf clears it on a blur and
+    /// toggles it on any other change, and a container passes the change on to its
+    /// children until one of them has the focus.  Returns `true` if this invalidated
+    /// the element's layout constraints.
     fn handle_focus(&self, event: &mut WidgetEvent<FocusEvent>) -> bool;
 
     /// Handle a change of the terminal's metrics.  This is a broadcast: it is sent to
@@ -582,14 +596,21 @@ impl ElementWidgetBase {
 
     /// The default [`ElementWidgetImpl::set_prop`]: store the property and invalidate
     /// the layout constraints, since most properties can affect layout.  The
-    /// [`width`](PROP_WIDTH) and [`height`](PROP_HEIGHT) properties are checked first:
-    /// an invalid size constraint is reported to the error reporter and clears the
-    /// property instead of being stored.
+    /// [`width`](PROP_WIDTH), [`height`](PROP_HEIGHT), [`margins`](PROP_MARGINS), and
+    /// [`padding`](PROP_PADDING) properties are checked first: an invalid value is
+    /// reported to the error reporter and clears the property instead of being stored.
     pub fn set_prop(&self, name: &str, value: &ElementValue) -> bool {
-        if (name == PROP_WIDTH || name == PROP_HEIGHT) && !valid_size_prop(value) {
+        let valid = match name {
+            PROP_WIDTH | PROP_HEIGHT => {
+                valid_spec(value, |spec| parse_size_constraint(spec).is_ok())
+            }
+            PROP_MARGINS | PROP_PADDING => valid_spec(value, |spec| parse_insets(spec).is_ok()),
+            _ => true,
+        };
+        if !valid {
             self.error_reporter.report(
                 "Setting an element property",
-                &InvalidSizeProp {
+                &InvalidPropValue {
                     property: name.to_owned(),
                     value: value.clone(),
                 },
@@ -638,39 +659,66 @@ impl ElementWidgetBase {
     fn size_prop(&self, name: &str) -> Option<SizeConstraint> {
         parse_size_constraint(self.prop(name).as_str()?).ok()
     }
+
+    /// The margins specified in the element's [`margins`](PROP_MARGINS) property, if it
+    /// is set and valid.
+    pub fn get_margins_prop(&self) -> Option<Insets> {
+        parse_insets(self.prop(PROP_MARGINS).as_str()?).ok()
+    }
+
+    /// The element's margins: those specified in its `margins` property, or none.  A
+    /// widget adds them to its constraints, specified or calculated, and keeps them
+    /// clear outside itself when rendering.
+    pub fn margins(&self) -> Insets {
+        self.get_margins_prop().unwrap_or_default()
+    }
+
+    /// The padding specified in the element's [`padding`](PROP_PADDING) property, if it
+    /// is set and valid.
+    pub fn get_padding_prop(&self) -> Option<Insets> {
+        parse_insets(self.prop(PROP_PADDING).as_str()?).ok()
+    }
+
+    /// The element's padding: that specified in its `padding` property, or none.  A
+    /// widget adds it to the constraints it calculates from its content (a specified
+    /// `width` or `height` includes it), and keeps it clear inside its border when
+    /// rendering.
+    pub fn padding(&self) -> Insets {
+        self.get_padding_prop().unwrap_or_default()
+    }
 }
 
-/// Whether `value` may be stored in a size property: a valid specification, or null to
-/// clear it.
-fn valid_size_prop(value: &ElementValue) -> bool {
+/// Whether `value` may be stored in a property whose string values are specifications:
+/// a string that `parses`, or null to clear the property.
+fn valid_spec(value: &ElementValue, parses: impl Fn(&str) -> bool) -> bool {
     match value {
         ElementValue::Null => true,
-        ElementValue::String(spec) => parse_size_constraint(spec).is_ok(),
+        ElementValue::String(spec) => parses(spec),
         _ => false,
     }
 }
 
-/// The error reported when a size property is set to something that isn't a valid
-/// size constraint specification.
+/// The error reported when a property with a defined format (`width`, `height`,
+/// `margins`, or `padding`) is set to something that doesn't follow it.
 #[derive(Debug)]
-pub struct InvalidSizeProp {
-    /// The property: `width` or `height`.
+pub struct InvalidPropValue {
+    /// The property.
     pub property: String,
     /// The value it was set to.
     pub value: ElementValue,
 }
 
-impl fmt::Display for InvalidSizeProp {
+impl fmt::Display for InvalidPropValue {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
-            "{:?} is not a valid size constraint for the {} property",
+            "{:?} is not a valid value for the {} property",
             self.value, self.property
         )
     }
 }
 
-impl Error for InvalidSizeProp {}
+impl Error for InvalidPropValue {}
 
 impl ElementWidgetBase {
     /// Whether either of the element's layout constraints is undetermined, and so needs
@@ -829,8 +877,8 @@ pub trait ElementWidgetImpl: Send + Sync {
         false
     }
 
-    /// See [`ElementWidget::handle_focus`].  The default ignores the change, so the
-    /// focus passes the element by.
+    /// See [`ElementWidget::handle_focus`].  The default ignores the change and leaves
+    /// the focus flag alone, so the focus passes the element by.
     fn handle_focus(&self, event: &mut WidgetEvent<FocusEvent>) -> bool {
         let _ = event;
         false

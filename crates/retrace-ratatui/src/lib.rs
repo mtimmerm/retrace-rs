@@ -40,7 +40,8 @@ pub mod tree;
 pub mod widget;
 
 pub use constraints::{
-    SizeConstraint, allocate_space, covering, item_height, item_width, sum, wrap_text,
+    Insets, SizeConstraint, allocate_space, covering, item_height, item_width, parse_insets,
+    parse_size_constraint, sum, wrap_text,
 };
 pub use host::{Message, PanelSession, RatatuiUiHost};
 pub use widget::{

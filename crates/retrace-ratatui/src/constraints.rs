@@ -7,7 +7,10 @@
 //! or runs of text; [`item_width`] and [`item_height`] give the constraints of either,
 //! with text wrapped by [`wrap_text`].  An application can also specify an element's
 //! constraints in its `width` and `height` properties, in the form parsed by
-//! [`parse_size_constraint`].
+//! [`parse_size_constraint`], and space around it or around its content in its
+//! `margins` and `padding` properties, in the form parsed by [`parse_insets`].
+
+use ratatui::layout::Rect;
 
 use crate::widget::{SlotItem, TerminalMetrics};
 
@@ -199,6 +202,95 @@ pub fn parse_size_constraint(spec: &str) -> Result<SizeConstraint, ()> {
     Ok(SizeConstraint::new(min, max, grow))
 }
 
+/// Space kept clear on the four sides of something: an element's *margins* (outside
+/// it, within the area it is given) or its *padding* (inside its border, around its
+/// content).  An element adds its margins to its constraints and its padding to the
+/// constraints it calculates from its content, and keeps both clear when rendering.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Insets {
+    /// The rows kept clear at the top.
+    pub top: u16,
+    /// The columns kept clear on the right.
+    pub right: u16,
+    /// The rows kept clear at the bottom.
+    pub bottom: u16,
+    /// The columns kept clear on the left.
+    pub left: u16,
+}
+
+impl Insets {
+    /// The left and right insets together.
+    pub fn horizontal(&self) -> u16 {
+        self.left.saturating_add(self.right)
+    }
+
+    /// The top and bottom insets together.
+    pub fn vertical(&self) -> u16 {
+        self.top.saturating_add(self.bottom)
+    }
+
+    /// The part of `area` inside the insets (empty if they don't fit).
+    pub fn inset(&self, area: Rect) -> Rect {
+        let width = area.width.saturating_sub(self.horizontal());
+        let height = area.height.saturating_sub(self.vertical());
+        if width == 0 || height == 0 {
+            return Rect::default();
+        }
+        Rect::new(area.x + self.left, area.y + self.top, width, height)
+    }
+}
+
+/// Parse an insets specification, as given in an element's `margins` or `padding`
+/// property.
+///
+/// A specification is one to four comma-separated units, each a decimal integer or
+/// left out (which means `0`), with whitespace around the units ignored:
+///
+/// - One unit, which is required: all four sides (`"1"`).
+/// - Two units: top and bottom, then left and right (`"1,2"`, `",2"`).
+/// - Three units: top, then left and right, then bottom (`"1,2,3"`).
+/// - Four units: top, right, bottom, left (`"1,2,3,4"`), as in CSS.
+///
+/// Anything else is an error.  There is nothing to say about an invalid specification
+/// beyond that it is one, so the error type is `()`.
+#[allow(clippy::result_unit_err)]
+pub fn parse_insets(spec: &str) -> Result<Insets, ()> {
+    let unit = |unit: &str| -> Result<Option<u16>, ()> {
+        let unit = unit.trim();
+        if unit.is_empty() {
+            Ok(None)
+        } else {
+            unit.parse().map(Some).map_err(|_| ())
+        }
+    };
+    let mut units = [None; 4];
+    let mut count = 0;
+    for (i, text) in spec.split(',').enumerate() {
+        if i >= 4 {
+            return Err(());
+        }
+        units[i] = unit(text)?;
+        count = i + 1;
+    }
+    let u = |i: usize| units[i].unwrap_or(0);
+    let (top, right, bottom, left) = match count {
+        1 => {
+            let all = units[0].ok_or(())?;
+            (all, all, all, all)
+        }
+        2 => (u(0), u(1), u(0), u(1)),
+        3 => (u(0), u(1), u(2), u(1)),
+        4 => (u(0), u(1), u(2), u(3)),
+        _ => return Err(()),
+    };
+    Ok(Insets {
+        top,
+        right,
+        bottom,
+        left,
+    })
+}
+
 //=============================================================================
 // Items
 //=============================================================================
@@ -285,6 +377,30 @@ pub fn item_height(item: &SlotItem, width: u16) -> SizeConstraint {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn insets_parse_in_their_four_forms_and_inset_an_area() {
+        let m = |top, right, bottom, left| Insets {
+            top,
+            right,
+            bottom,
+            left,
+        };
+        assert_eq!(parse_insets("1"), Ok(m(1, 1, 1, 1)));
+        assert_eq!(parse_insets(" 1 , 2 "), Ok(m(1, 2, 1, 2)));
+        assert_eq!(parse_insets(",2"), Ok(m(0, 2, 0, 2)));
+        assert_eq!(parse_insets("1,2,3"), Ok(m(1, 2, 3, 2)));
+        assert_eq!(parse_insets("1,2,3,4"), Ok(m(1, 2, 3, 4)));
+        assert_eq!(parse_insets(",,,"), Ok(m(0, 0, 0, 0)));
+        for bad in ["", "x", "1,2,3,4,5", "-1", "1 0"] {
+            assert_eq!(parse_insets(bad), Err(()), "{bad:?}");
+        }
+        assert_eq!(
+            m(1, 2, 3, 4).inset(Rect::new(0, 0, 10, 6)),
+            Rect::new(4, 1, 4, 2)
+        );
+        assert_eq!(m(1, 2, 3, 4).inset(Rect::new(0, 0, 5, 6)), Rect::default());
+    }
 
     #[test]
     fn specifications_parse_in_their_three_forms() {

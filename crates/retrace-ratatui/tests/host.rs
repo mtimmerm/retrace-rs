@@ -103,17 +103,16 @@ impl Bracketed {
         })
     }
 
-    /// Take the focus if the button listens for anything and doesn't have it already.
-    fn take_focus<E>(&self, event: &mut WidgetEvent<E>) -> bool {
-        if self.focused.load(Ordering::SeqCst) || !self.base.has_listeners() {
-            return false;
+    /// Record the focus state the event ends up with, reporting the change if listened
+    /// for.
+    fn focus_changed<E>(&self, event: &mut WidgetEvent<E>) {
+        let before = self.focused.swap(event.focus, Ordering::SeqCst);
+        if before != event.focus {
+            let name = if event.focus { INPUT_FOCUS } else { INPUT_BLUR };
+            if self.base.listens_for(name) {
+                event.send(self.base.id(), WidgetInput::Event(name), false);
+            }
         }
-        self.focused.store(true, Ordering::SeqCst);
-        event.took_focus = true;
-        if self.base.listens_for(INPUT_FOCUS) {
-            event.send(self.base.id(), WidgetInput::Event(INPUT_FOCUS), false);
-        }
-        true
     }
 
     fn click(&self, event: &mut WidgetEvent<impl Sized>) {
@@ -153,24 +152,22 @@ impl ElementWidgetImpl for Bracketed {
     }
     fn handle_mouse(&self, event: &mut WidgetEvent<MouseEvent>) -> bool {
         if event.event.kind == MouseEventKind::Down(MouseButton::Left) {
-            if self.take_focus(event) {
+            if self.base.has_listeners() {
+                event.focus = true;
                 event.consume();
             }
+            self.focus_changed(event);
             self.click(event);
         }
         false
     }
     fn handle_focus(&self, event: &mut WidgetEvent<FocusEvent>) -> bool {
         if event.event.kind == FocusEventKind::Blur {
-            if self.focused.swap(false, Ordering::SeqCst) {
-                if self.base.listens_for(INPUT_BLUR) {
-                    event.send(self.base.id(), WidgetInput::Event(INPUT_BLUR), false);
-                }
-                event.consume();
-            }
-        } else if self.take_focus(event) {
-            event.consume();
+            event.focus = false;
+        } else if self.base.has_listeners() {
+            event.focus = !event.focus;
         }
+        self.focus_changed(event);
         false
     }
 }
@@ -457,10 +454,11 @@ fn arrow_keys_move_the_focus_by_alignment() {
     session.handle(key(KeyCode::Left));
     session.handle(key(KeyCode::Down));
     session.handle(key(KeyCode::Enter));
-    // A move with nowhere to go leaves the focus where it is.
+    // A move that runs off the end starts again from the beginning: Down from `c`
+    // enters the first row at the button aligned with it, `a`.
     session.handle(key(KeyCode::Down));
     session.handle(key(KeyCode::Enter));
-    assert_eq!(*clicks.lock().unwrap(), ["d", "b", "c", "c"]);
+    assert_eq!(*clicks.lock().unwrap(), ["d", "b", "c", "a"]);
     assert!(errors.0.lock().unwrap().is_empty());
 }
 
@@ -599,7 +597,7 @@ fn an_invalid_size_property_is_reported_and_cleared() {
     assert_eq!(
         *errors.0.lock().unwrap(),
         [
-            "Setting an element property: String(\"tall\") is not a valid size constraint for the height property"
+            "Setting an element property: String(\"tall\") is not a valid value for the height property"
         ]
     );
 }
@@ -656,5 +654,75 @@ fn button_variants_differ_in_their_borders_and_sizes_can_be_specified() {
     });
     session.draw().unwrap();
     assert_eq!(screen(&session)[..3], ["╔═╗     x", "║P║ B", "╚═╝"]);
+    assert!(errors.0.lock().unwrap().is_empty());
+}
+
+#[test]
+fn margins_are_added_to_the_constraints_and_kept_clear() {
+    let (mut session, _, errors) = session(|site| {
+        let list = site.fragment();
+        let row = list.next().reuse_or_set(
+            |old: &DisplayOnlyElementNode| {
+                old.delegate().reset();
+                true
+            },
+            |ctx| DisplayOnlyElementNode::new(ctx.clone(), "container", "row"),
+        );
+        row.init_prop("margins", "1,2".into());
+        // A specified size doesn't include the margins: they are added on top.
+        row.init_prop("height", "2".into());
+        row.slot(SLOT_MAIN).text("x");
+        list.next().text("Bye");
+    });
+    session.draw().unwrap();
+    assert_eq!(screen(&session), ["", "  x", "", "", "Bye"]);
+    assert!(errors.0.lock().unwrap().is_empty());
+}
+
+#[test]
+fn padding_is_inside_the_border_and_included_in_a_specified_size() {
+    let ds = StandardElementDS::new();
+    let errors = Arc::new(Errors::default());
+    let handler = RetracePanelHandler::new(
+        Arc::new(procedure_root(move |site| {
+            let list = site.fragment();
+            // A padded button beside some text, so that it isn't stretched.
+            let top = ds.container(list.next(), "row");
+            let cells = top.content().fragment();
+            let button = cells.next().reuse_or_set(
+                |old: &DisplayOnlyElementNode| {
+                    old.delegate().reset();
+                    true
+                },
+                |ctx| DisplayOnlyElementNode::new(ctx.clone(), "button", "secondary"),
+            );
+            button.init_prop("padding", ",1".into());
+            button.slot(SLOT_LABEL).text("OK");
+            cells.next().text("x");
+            // A padded row whose specified height includes the padding: three rows in
+            // all, with its content on the middle one.
+            let row = list.next().reuse_or_set(
+                |old: &DisplayOnlyElementNode| {
+                    old.delegate().reset();
+                    true
+                },
+                |ctx| DisplayOnlyElementNode::new(ctx.clone(), "container", "row"),
+            );
+            row.init_prop("padding", "1,2".into());
+            row.init_prop("height", "3".into());
+            row.slot(SLOT_MAIN).text("y");
+            list.next().text("Bye");
+        })),
+        "panel",
+        "",
+        errors.clone(),
+    );
+    let terminal = Terminal::new(TestBackend::new(20, 8)).unwrap();
+    let (mut session, _) = host(&errors).session(terminal, Box::new(handler));
+    session.draw().unwrap();
+    assert_eq!(
+        screen(&session),
+        ["┌────┐x", "│ OK │", "└────┘", "", "  y", "", "Bye", ""]
+    );
     assert!(errors.0.lock().unwrap().is_empty());
 }

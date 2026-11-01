@@ -134,7 +134,10 @@ impl Axis for Vertical {
 /// heights at its full width in the height pass.  A constraint specified in the
 /// element's `width` or `height` property (see
 /// [`parse_size_constraint`](crate::constraints::parse_size_constraint)) is used
-/// instead of the calculated one.
+/// instead of the calculated one, and includes any padding specified in its `padding`
+/// property, which is otherwise added to the calculated one; either way, margins
+/// specified in its `margins` property are added on top.  Margins are kept clear
+/// outside the element when rendering, and padding inside it, around the children.
 #[delegate_trait(ElementWidgetImpl)]
 pub struct LinearElement<A: Axis> {
     base: ElementWidgetBase,
@@ -214,13 +217,23 @@ impl<A: Axis> ElementWidgetImpl for LinearElement<A> {
                 }
                 Direction::Vertical => covering(&widths),
             };
-            self.base.get_width_prop().unwrap_or(calculated)
+            let padding = self.base.padding();
+            let margins = self.base.margins();
+            self.base
+                .get_width_prop()
+                .unwrap_or_else(|| calculated.with_margin(padding.left, padding.right))
+                .with_margin(margins.left, margins.right)
         })
     }
 
     fn layout_height(&self, width: u16) -> SizeConstraint {
         self.base.layout_height(width, || {
             let items = self.items();
+            let padding = self.base.padding();
+            let margins = self.base.margins();
+            let width = width
+                .saturating_sub(margins.horizontal())
+                .saturating_sub(padding.horizontal());
             let calculated = match A::DIRECTION {
                 Direction::Horizontal => {
                     // Each item is as wide as its share of the row.
@@ -241,7 +254,10 @@ impl<A: Axis> ElementWidgetImpl for LinearElement<A> {
                     total
                 }
             };
-            self.base.get_height_prop().unwrap_or(calculated)
+            self.base
+                .get_height_prop()
+                .unwrap_or_else(|| calculated.with_margin(padding.top, padding.bottom))
+                .with_margin(margins.top, margins.bottom)
         })
     }
 
@@ -253,6 +269,7 @@ impl<A: Axis> ElementWidgetImpl for LinearElement<A> {
         }
         let items = self.items();
         let along = self.along.lock().clone();
+        let area = self.base.padding().inset(self.base.margins().inset(area));
         let rendered = render_linear(&items, &along, A::DIRECTION, area, buf);
         self.children.rendered(area, rendered);
     }
@@ -299,7 +316,10 @@ impl<A: Axis> ElementWidgetImpl for LinearElement<A> {
 /// In each dimension it needs the largest of its items' minimums, can take at most the
 /// largest of their maximums, and grows as much as its fastest-growing item, unless a
 /// constraint is specified in its `width` or `height` property (see
-/// [`parse_size_constraint`](crate::constraints::parse_size_constraint)).
+/// [`parse_size_constraint`](crate::constraints::parse_size_constraint)), which
+/// includes any padding specified in its `padding` property, otherwise added to the
+/// calculated one; either way, margins specified in its `margins` property are added
+/// on top.
 #[delegate_trait(ElementWidgetImpl)]
 pub struct StackElement {
     base: ElementWidgetBase,
@@ -349,14 +369,22 @@ impl ElementWidgetImpl for StackElement {
                 .iter()
                 .map(|item| item_width(item, metrics))
                 .collect();
+            let padding = self.base.padding();
+            let margins = self.base.margins();
             self.base
                 .get_width_prop()
-                .unwrap_or_else(|| covering(&widths))
+                .unwrap_or_else(|| covering(&widths).with_margin(padding.left, padding.right))
+                .with_margin(margins.left, margins.right)
         })
     }
 
     fn layout_height(&self, width: u16) -> SizeConstraint {
         self.base.layout_height(width, || {
+            let padding = self.base.padding();
+            let margins = self.base.margins();
+            let width = width
+                .saturating_sub(margins.horizontal())
+                .saturating_sub(padding.horizontal());
             let heights: Vec<SizeConstraint> = self
                 .items()
                 .iter()
@@ -364,7 +392,8 @@ impl ElementWidgetImpl for StackElement {
                 .collect();
             self.base
                 .get_height_prop()
-                .unwrap_or_else(|| covering(&heights))
+                .unwrap_or_else(|| covering(&heights).with_margin(padding.top, padding.bottom))
+                .with_margin(margins.top, margins.bottom)
         })
     }
 
@@ -372,6 +401,7 @@ impl ElementWidgetImpl for StackElement {
         if self.base.needs_constraints() {
             return;
         }
+        let area = self.base.padding().inset(self.base.margins().inset(area));
         let items = self.items();
         let mut rendered = Vec::new();
         for item in &items {

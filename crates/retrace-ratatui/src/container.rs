@@ -4,18 +4,21 @@
 //! them on to their children (see the [widget module docs](crate::widget#input)).
 //! [`Children`] is what a container needs for that: it remembers the area each child
 //! was last rendered into and which child, if any, contains the keyboard focus, and
-//! routes mouse, key, and focus events accordingly.
+//! routes mouse, key, focus, and resize events accordingly.
+//!
+//! Every event is sent to a child with its [`focus`](WidgetEvent::focus) flag telling
+//! the child whether it has the focus, and the child answers by changing the flag if it
+//! takes or gives up the focus.  Each routing method leaves the flag telling the
+//! container's own parent whether the container contains the focus.
 
 use std::sync::Arc;
 
 use parking_lot::Mutex;
 use ratatui::crossterm::event::{KeyEvent, MouseEvent};
 use ratatui::layout::{Direction, Position, Rect};
-use retrace::protocol::ElementId;
 
 use crate::widget::{
-    ElementWidget, FocusEvent, FocusEventKind, TerminalMetrics, WidgetEvent, WidgetInput,
-    rect_center,
+    ElementWidget, FocusEvent, FocusEventKind, TerminalMetrics, WidgetEvent, rect_center,
 };
 
 /// A container's record of its children: where each was last rendered, and which one
@@ -23,11 +26,12 @@ use crate::widget::{
 ///
 /// A container widget owns one of these.  After laying its children out it calls
 /// [`rendered`](Self::rendered), and it implements its input hooks with
-/// [`route_key`](Self::route_key), [`route_mouse`](Self::route_mouse), and
-/// [`route_focus`](Self::route_focus), each of which returns whether a child reported a
-/// layout change (which the container answers with its own `child_layout_changed`
-/// hook), and its focus-center hook with [`focus_center`](Self::focus_center).  When
-/// the container's children change, it calls [`retain`](Self::retain).
+/// [`route_key`](Self::route_key), [`route_mouse`](Self::route_mouse),
+/// [`route_focus`](Self::route_focus), and [`route_resize`](Self::route_resize), each
+/// of which returns whether a child reported a layout change (which the container
+/// answers with its own `child_layout_changed` hook), and its focus-center hook with
+/// [`focus_center`](Self::focus_center).  When the container's children change, it
+/// calls [`retain`](Self::retain).
 #[derive(Default)]
 pub struct Children {
     /// The area the container was last rendered into.
@@ -93,6 +97,117 @@ impl Children {
         Some(focused.get_focus_center(shifted))
     }
 
+    /// Send a key press to the focused child, if any.  If the child gives up the focus,
+    /// it stops being the focused child.
+    pub fn route_key(&self, event: &mut WidgetEvent<KeyEvent>) -> bool {
+        let changed = match self.focused_child() {
+            Some(child) => {
+                event.focus = true;
+                let changed = child.handle_key(event);
+                if !event.focus {
+                    *self.focused.lock() = None;
+                }
+                changed
+            }
+            None => false,
+        };
+        event.focus = self.has_focus();
+        changed
+    }
+
+    /// Send a mouse event to each child whose last rendered area contains the pointer,
+    /// in order, until one consumes it.  If the consuming child takes the focus, it
+    /// becomes the focused child and the previous one is blurred; if it gives the focus
+    /// up, it stops being the focused child.
+    pub fn route_mouse(&self, event: &mut WidgetEvent<MouseEvent>) -> bool {
+        let mut changed = false;
+        let point = (event.event.column, event.event.row).into();
+        let areas = self.areas.lock().clone();
+        for (child, area) in &areas {
+            if !area.contains(point) {
+                continue;
+            }
+            let was_focused = self.is_focused_child(child);
+            event.focus = was_focused;
+            changed |= child.handle_mouse(event);
+            if event.consumed {
+                match (was_focused, event.focus) {
+                    (false, true) => changed |= self.focus_on(child, &mut event.inputs),
+                    (true, false) => *self.focused.lock() = None,
+                    _ => {}
+                }
+                break;
+            }
+        }
+        event.focus = self.has_focus();
+        changed
+    }
+
+    /// Send a focus event to the focused child first, if any, and then, if the child
+    /// gives the focus up (or there was none), to the other `children` in the
+    /// appropriate order until one takes it, which makes that child the focused one.
+    ///
+    /// `direction` is the direction the container lays its children out in, or `None`
+    /// for a container that doesn't lay them out along an axis (such as one that stacks
+    /// them in the same place).  It decides the order:
+    ///
+    /// - A blur goes to the focused child only, which gives the focus up.
+    /// - A move forward or back goes through the children following (or preceding) the
+    ///   focused one in tab order, or all of them from the start (or end) if none is
+    ///   focused.
+    /// - A move along the direction (down or up in a vertical container, right or left
+    ///   in a horizontal one) does the same, as does any directional move in a
+    ///   container without an axis.
+    /// - A move across the direction can't move between the children once one is
+    ///   focused: once the focused child gives the focus up, the container gives it up
+    ///   too, for an enclosing container to move on.  When the focus is entering, it
+    ///   tries the children in order of their alignment with the event's focus center:
+    ///   by horizontal distance for a move down or up, vertical for left or right.
+    pub fn route_focus(
+        &self,
+        children: &[Arc<dyn ElementWidget>],
+        direction: Option<Direction>,
+        event: &mut WidgetEvent<FocusEvent>,
+    ) -> bool {
+        use FocusEventKind::*;
+        let mut changed = false;
+        let kind = event.event.kind;
+        let current = self.focused_child();
+        if let Some(current) = &current {
+            event.focus = true;
+            changed |= current.handle_focus(event);
+            if event.focus {
+                return changed;
+            }
+            *self.focused.lock() = None;
+        }
+        let center = event.event.center;
+        let candidates = match (kind, direction) {
+            (Blur, _) => Vec::new(),
+            (Forward, _)
+            | (Down, Some(Direction::Vertical))
+            | (Right, Some(Direction::Horizontal))
+            | (Down | Right, None) => self.in_order(children, current.as_ref(), true),
+            (Back, _)
+            | (Up, Some(Direction::Vertical))
+            | (Left, Some(Direction::Horizontal))
+            | (Up | Left, None) => self.in_order(children, current.as_ref(), false),
+            _ if current.is_some() => Vec::new(),
+            (Up | Down, Some(Direction::Horizontal)) => self.by_alignment(|p| p.x, center.x),
+            (Left | Right, Some(Direction::Vertical)) => self.by_alignment(|p| p.y, center.y),
+        };
+        for child in candidates {
+            event.focus = false;
+            changed |= child.handle_focus(event);
+            if event.focus {
+                *self.focused.lock() = Some(child);
+                break;
+            }
+        }
+        event.focus = self.has_focus();
+        changed
+    }
+
     /// Pass a change of terminal metrics on to every child (it is a broadcast; the
     /// event's `consumed` flag is ignored).
     pub fn route_resize(
@@ -102,109 +217,19 @@ impl Children {
     ) -> bool {
         let mut changed = false;
         for child in children {
+            event.focus = self.is_focused_child(child);
             changed |= child.handle_resize(event);
         }
+        event.focus = self.has_focus();
         changed
     }
 
-    /// Send a key press to the focused child, if any.
-    pub fn route_key(&self, event: &mut WidgetEvent<KeyEvent>) -> bool {
-        match self.focused_child() {
-            Some(child) => child.handle_key(event),
-            None => false,
-        }
-    }
-
-    /// Send a mouse event to each child whose last rendered area contains the pointer,
-    /// in order, until one consumes it.  If the consuming child took the focus, it
-    /// becomes the focused child and the previous one is blurred.
-    pub fn route_mouse(&self, event: &mut WidgetEvent<MouseEvent>) -> bool {
-        let mut changed = false;
-        let point = (event.event.column, event.event.row).into();
-        let areas = self.areas.lock().clone();
-        for (child, area) in &areas {
-            if !area.contains(point) {
-                continue;
-            }
-            changed |= child.handle_mouse(event);
-            if event.consumed {
-                if event.took_focus {
-                    changed |= self.focus_on(child, &mut event.inputs);
-                }
-                break;
-            }
-        }
-        changed
-    }
-
-    /// Send a focus event to the focused child first, if any, and then, unless it was
-    /// consumed, to the other `children` in the appropriate order until one consumes
-    /// it, which makes that child the focused one and blurs the previous one.
-    ///
-    /// `direction` is the direction the container lays its children out in, or `None`
-    /// for a container that doesn't lay them out along an axis (such as one that stacks
-    /// them in the same place).  It decides the order:
-    ///
-    /// - A move forward or back goes through the children following (or preceding) the
-    ///   focused one in tab order, or all of them from the start (or end) if none is
-    ///   focused.
-    /// - A move along the direction (down or up in a vertical container, right or left
-    ///   in a horizontal one) does the same, as does any directional move in a
-    ///   container without an axis.
-    /// - A move across the direction can't move between the children once one is
-    ///   focused, and is left for an enclosing container.  When the focus is entering,
-    ///   it tries the children in order of their alignment with the event's focus
-    ///   center: by horizontal distance for a move down or up, vertical for left or
-    ///   right.
-    pub fn route_focus(
-        &self,
-        children: &[Arc<dyn ElementWidget>],
-        direction: Option<Direction>,
-        event: &mut WidgetEvent<FocusEvent>,
-    ) -> bool {
-        use FocusEventKind::*;
-        let mut changed = false;
-        let current = self.focused_child();
-        let kind = event.event.kind;
-        if kind == Blur {
-            // Whether or not the focused child consumes the blur, it is no longer
-            // focused.
-            if let Some(current) = current {
-                changed |= current.handle_focus(event);
-                *self.focused.lock() = None;
-                event.consume();
-            }
-            return changed;
-        }
-        if let Some(current) = &current {
-            changed |= current.handle_focus(event);
-            if event.consumed {
-                return changed;
-            }
-        }
-        let center = event.event.center;
-        let candidates = match (kind, direction) {
-            (Forward, _)
-            | (Down, Some(Direction::Vertical))
-            | (Right, Some(Direction::Horizontal))
-            | (Down | Right, None) => self.in_order(children, current.as_ref(), true),
-            (Back, _)
-            | (Up, Some(Direction::Vertical))
-            | (Left, Some(Direction::Horizontal))
-            | (Up | Left, None) => self.in_order(children, current.as_ref(), false),
-            _ if current.is_some() => return changed,
-            (Up | Down, Some(Direction::Horizontal)) => self.by_alignment(|p| p.x, center.x),
-            (Left | Right, Some(Direction::Vertical)) => self.by_alignment(|p| p.y, center.y),
-            (Blur, _) => unreachable!("handled above"),
-        };
-        for child in candidates {
-            changed |= child.handle_focus(event);
-            if event.consumed {
-                changed |= self.focus_on(&child, &mut event.inputs);
-                break;
-            }
-        }
-        changed
+    /// Whether `child` is the focused child.
+    fn is_focused_child(&self, child: &Arc<dyn ElementWidget>) -> bool {
+        self.focused
+            .lock()
+            .as_ref()
+            .is_some_and(|f| Arc::ptr_eq(f, child))
     }
 
     /// The children after `current` in tab order (or before it, in reverse, if not
@@ -244,13 +269,14 @@ impl Children {
     fn focus_on(
         &self,
         child: &Arc<dyn ElementWidget>,
-        inputs: &mut Vec<(ElementId, WidgetInput)>,
+        inputs: &mut Vec<(retrace::protocol::ElementId, crate::widget::WidgetInput)>,
     ) -> bool {
         let previous = self.focused.lock().replace(child.clone());
         match previous {
             Some(previous) if !Arc::ptr_eq(&previous, child) => {
                 let mut blur =
                     WidgetEvent::new(FocusEvent::new(FocusEventKind::Blur, Position::default()));
+                blur.focus = true;
                 let changed = previous.handle_focus(&mut blur);
                 inputs.append(&mut blur.inputs);
                 changed
