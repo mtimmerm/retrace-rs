@@ -130,7 +130,10 @@ impl Axis for Vertical {
 /// minimums, can take at most the largest of their maximums, and grows as much as its
 /// fastest-growing item.  A row determines its items' widths in the width pass and
 /// allocates its width among them to ask their heights; a column asks its items'
-/// heights at its full width in the height pass.
+/// heights at its full width in the height pass.  A constraint specified in the
+/// element's `width` or `height` property (see
+/// [`parse_size_constraint`](crate::constraints::parse_size_constraint)) is used
+/// instead of the calculated one.
 #[delegate_trait(ElementWidgetImpl)]
 pub struct LinearElement<A: Axis> {
     base: ElementWidgetBase,
@@ -191,26 +194,28 @@ impl<A: Axis> ElementWidgetImpl for LinearElement<A> {
 
     fn layout_width(&self, metrics: &TerminalMetrics) -> SizeConstraint {
         self.base.layout_width(|| {
+            // The items' width passes run whatever the element's own width is.
             let widths: Vec<SizeConstraint> = self
                 .items()
                 .iter()
                 .map(|item| item_width(item, metrics))
                 .collect();
-            match A::DIRECTION {
+            let calculated = match A::DIRECTION {
                 Direction::Horizontal => {
                     let total = sum(&widths);
                     *self.along.lock() = widths;
                     total
                 }
                 Direction::Vertical => covering(&widths),
-            }
+            };
+            self.base.get_width_prop().unwrap_or(calculated)
         })
     }
 
     fn layout_height(&self, width: u16) -> SizeConstraint {
         self.base.layout_height(width, || {
             let items = self.items();
-            match A::DIRECTION {
+            let calculated = match A::DIRECTION {
                 Direction::Horizontal => {
                     // Each item is as wide as its share of the row.
                     let widths = allocate_space(width, &self.along.lock());
@@ -229,7 +234,8 @@ impl<A: Axis> ElementWidgetImpl for LinearElement<A> {
                     *self.along.lock() = heights;
                     total
                 }
-            }
+            };
+            self.base.get_height_prop().unwrap_or(calculated)
         })
     }
 
@@ -285,7 +291,9 @@ impl<A: Axis> ElementWidgetImpl for LinearElement<A> {
 /// topmost child under the pointer first.
 ///
 /// In each dimension it needs the largest of its items' minimums, can take at most the
-/// largest of their maximums, and grows as much as its fastest-growing item.
+/// largest of their maximums, and grows as much as its fastest-growing item, unless a
+/// constraint is specified in its `width` or `height` property (see
+/// [`parse_size_constraint`](crate::constraints::parse_size_constraint)).
 #[delegate_trait(ElementWidgetImpl)]
 pub struct StackElement {
     base: ElementWidgetBase,
@@ -330,7 +338,9 @@ impl ElementWidgetImpl for StackElement {
                 .iter()
                 .map(|item| item_width(item, metrics))
                 .collect();
-            covering(&widths)
+            self.base
+                .get_width_prop()
+                .unwrap_or_else(|| covering(&widths))
         })
     }
 
@@ -341,7 +351,9 @@ impl ElementWidgetImpl for StackElement {
                 .iter()
                 .map(|item| item_height(item, width))
                 .collect();
-            covering(&heights)
+            self.base
+                .get_height_prop()
+                .unwrap_or_else(|| covering(&heights))
         })
     }
 

@@ -17,9 +17,11 @@ use ratatui::layout::Rect;
 use ratatui::widgets::{Paragraph, Widget};
 use retrace::components::{BuildResult, ComponentBase, ComponentImpl, EncapsulatedComponent};
 use retrace::core::{ChildPosition, RefreshProc};
-use retrace::element::RetracePanelHandler;
+use retrace::element::{
+    DisplayOnlyElementNode, ElementControl, ElementNodeImpl, RetracePanelHandler,
+};
 use retrace::flex::ErrorReporter;
-use retrace::protocol::{ElementId, INPUT_BLUR, INPUT_CLICK, INPUT_FOCUS};
+use retrace::protocol::{ElementId, INPUT_BLUR, INPUT_CLICK, INPUT_FOCUS, SLOT_MAIN};
 use retrace::standard_controls::StandardDS;
 use retrace::standard_elements::StandardElementDS;
 use retrace_ratatui::standard_containers::ColElement;
@@ -544,5 +546,26 @@ fn a_stack_renders_its_children_in_the_same_place_last_on_top() {
     session.handle(key(KeyCode::BackTab));
     session.handle(key(KeyCode::Enter));
     assert_eq!(*clicks.lock().unwrap(), ["over", "under"]);
+    assert!(errors.0.lock().unwrap().is_empty());
+}
+
+#[test]
+fn size_properties_override_the_calculated_constraints() {
+    let (mut session, _, errors) = session(|site| {
+        let list = site.fragment();
+        // A row that would be one line tall, told to be three; its text keeps its width.
+        let row = list.next().reuse_or_set(
+            |old: &DisplayOnlyElementNode| {
+                old.delegate().reset();
+                true
+            },
+            |ctx| DisplayOnlyElementNode::new(ctx.clone(), "container", "row"),
+        );
+        row.init_prop("height", "3".into());
+        row.slot(SLOT_MAIN).text("tall");
+        list.next().text("Bye");
+    });
+    session.draw().unwrap();
+    assert_eq!(screen(&session), ["tall", "", "", "Bye", ""]);
     assert!(errors.0.lock().unwrap().is_empty());
 }

@@ -77,6 +77,14 @@ use ratatui::layout::{Position, Rect};
 use retrace::protocol::{ElementId, ElementValue};
 
 pub use crate::constraints::SizeConstraint;
+use crate::constraints::parse_size_constraint;
+
+/// The property in which an application can specify an element's width constraint, in
+/// the form parsed by [`parse_size_constraint`].
+pub const PROP_WIDTH: &str = "width";
+/// The property in which an application can specify an element's height constraint, in
+/// the form parsed by [`parse_size_constraint`].
+pub const PROP_HEIGHT: &str = "height";
 
 //=============================================================================
 // Slot content and events
@@ -564,6 +572,23 @@ impl ElementWidgetBase {
     }
 
     // ---- Layout ----------------------------------------------------------------
+
+    /// The width constraint specified in the element's [`width`](PROP_WIDTH) property,
+    /// if it is set and valid.  A widget can use it instead of calculating its width.
+    pub fn get_width_prop(&self) -> Option<SizeConstraint> {
+        self.size_prop(PROP_WIDTH)
+    }
+
+    /// The height constraint specified in the element's [`height`](PROP_HEIGHT)
+    /// property, if it is set and valid.  A widget can use it instead of calculating
+    /// its height.
+    pub fn get_height_prop(&self) -> Option<SizeConstraint> {
+        self.size_prop(PROP_HEIGHT)
+    }
+
+    fn size_prop(&self, name: &str) -> Option<SizeConstraint> {
+        parse_size_constraint(self.prop(name).as_str()?).ok()
+    }
 
     /// Whether either of the element's layout constraints is undetermined, and so needs
     /// to be calculated.

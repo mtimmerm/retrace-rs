@@ -5,7 +5,9 @@
 //! with [`sum`] or [`covering`], and decides with [`allocate_space`] how much of the
 //! space it shares among its children each one gets.  The items of a slot are elements
 //! or runs of text; [`item_width`] and [`item_height`] give the constraints of either,
-//! with text wrapped by [`wrap_text`].
+//! with text wrapped by [`wrap_text`].  An application can also specify an element's
+//! constraints in its `width` and `height` properties, in the form parsed by
+//! [`parse_size_constraint`].
 
 use crate::widget::{SlotItem, TerminalMetrics};
 
@@ -130,6 +132,62 @@ pub fn allocate_space(total: u16, constraints: &[SizeConstraint]) -> Vec<u16> {
 }
 
 //=============================================================================
+// Specifications
+//=============================================================================
+
+/// Parse a size constraint specification, as given in an element's `width` or `height`
+/// property.
+///
+/// A specification is one, two, or three comma-separated units; whitespace around the
+/// units is ignored:
+///
+/// - One unit, a decimal integer: both the minimum and the maximum, with no growth
+///   (`"10"`).
+/// - Two units, the minimum and the maximum, with a growth factor of `1`.  Either can be
+///   left out: the minimum defaults to `0` and the maximum to no limit (`"4,"`, `",20"`,
+///   `"4,20"`).
+/// - Three units, the minimum, the maximum, and the growth factor, a decimal number.
+///   The minimum and maximum can be left out as above; the factor is required
+///   (`",,2"`, `"4,,0.5"`).
+///
+/// Anything else, including a negative or non-numeric growth factor, is an error.  There
+/// is nothing to say about an invalid specification beyond that it is one, so the error
+/// type is `()`.
+#[allow(clippy::result_unit_err)]
+pub fn parse_size_constraint(spec: &str) -> Result<SizeConstraint, ()> {
+    let bound = |unit: &str| -> Result<Option<u16>, ()> {
+        let unit = unit.trim();
+        if unit.is_empty() {
+            Ok(None)
+        } else {
+            unit.parse().map(Some).map_err(|_| ())
+        }
+    };
+    let mut units = spec.split(',');
+    let first = units.next().ok_or(())?;
+    let Some(second) = units.next() else {
+        let size = bound(first)?.ok_or(())?;
+        return Ok(SizeConstraint::fixed(size));
+    };
+    let min = bound(first)?.unwrap_or(0);
+    let max = bound(second)?.unwrap_or(u16::MAX);
+    let grow = match units.next() {
+        None => 1.0,
+        Some(third) => {
+            let grow: f32 = third.trim().parse().map_err(|_| ())?;
+            if !grow.is_finite() || grow < 0.0 {
+                return Err(());
+            }
+            grow
+        }
+    };
+    if units.next().is_some() {
+        return Err(());
+    }
+    Ok(SizeConstraint::new(min, max, grow))
+}
+
+//=============================================================================
 // Items
 //=============================================================================
 
@@ -215,6 +273,41 @@ pub fn item_height(item: &SlotItem, width: u16) -> SizeConstraint {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn specifications_parse_in_their_three_forms() {
+        assert_eq!(parse_size_constraint("10"), Ok(SizeConstraint::fixed(10)));
+        assert_eq!(
+            parse_size_constraint(" 4 , 20 "),
+            Ok(SizeConstraint::new(4, 20, 1.0))
+        );
+        assert_eq!(
+            parse_size_constraint("4,"),
+            Ok(SizeConstraint::new(4, u16::MAX, 1.0))
+        );
+        assert_eq!(
+            parse_size_constraint(",20"),
+            Ok(SizeConstraint::new(0, 20, 1.0))
+        );
+        assert_eq!(
+            parse_size_constraint(",,2"),
+            Ok(SizeConstraint::new(0, u16::MAX, 2.0))
+        );
+        assert_eq!(
+            parse_size_constraint("4,,0.5"),
+            Ok(SizeConstraint::new(4, u16::MAX, 0.5))
+        );
+        assert_eq!(
+            parse_size_constraint("4,20,0"),
+            Ok(SizeConstraint::new(4, 20, 0.0))
+        );
+        assert_eq!(parse_size_constraint(","), Ok(SizeConstraint::fill(1.0)));
+        for bad in [
+            "", "x", "1 0", "1,2,", "1,2,-1", "1,2,nan", "1,2,3,4", "-1", "70000",
+        ] {
+            assert_eq!(parse_size_constraint(bad), Err(()), "{bad:?}");
+        }
+    }
 
     #[test]
     fn text_wraps_between_words_and_breaks_long_ones() {
