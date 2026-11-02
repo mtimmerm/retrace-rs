@@ -12,7 +12,8 @@
 //! widget consumes is turned into a focus change where it is one: Tab and Shift+Tab
 //! move the focus forward and back in tab order, and the arrow keys move it in their
 //! direction, towards the element best aligned with the current focus center.  A move
-//! that runs off the end starts again from the beginning.  Ctrl+C closes the panel.  What an element does with input is
+//! that runs off the end starts again from the beginning.  Ctrl+C (and any other key registered with
+//! [`RatatuiUiHost::close_on`]) closes the panel.  What an element does with input is
 //! up to its widget; the input the widgets generate in response (such as
 //! [`INPUT_CLICK`](retrace::protocol::INPUT_CLICK)) is delivered to the application.
 
@@ -99,6 +100,8 @@ pub struct PanelSession<B: Backend> {
     root_area: Rect,
     root_has_focus: bool,
     sender: Sender<Message>,
+    /// The key presses that close the panel.
+    close_keys: Vec<(KeyCode, KeyModifiers)>,
     closed: bool,
 }
 
@@ -111,6 +114,7 @@ impl<B: Backend> PanelSession<B> {
         mut handler: Box<dyn ElementPanelHandler>,
         factories: FactoryMap,
         error_reporter: Arc<dyn ErrorReporter>,
+        close_keys: Vec<(KeyCode, KeyModifiers)>,
     ) -> (Self, Receiver<Message>) {
         let (sender, receiver) = channel();
         let connection = Arc::new(PanelConnection {
@@ -139,6 +143,7 @@ impl<B: Backend> PanelSession<B> {
             root_area: Rect::default(),
             root_has_focus: false,
             sender,
+            close_keys,
             closed: false,
         };
         (session, receiver)
@@ -203,7 +208,11 @@ impl<B: Backend> PanelSession<B> {
         if key.kind != KeyEventKind::Press {
             return;
         }
-        if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
+        if self
+            .close_keys
+            .iter()
+            .any(|(code, modifiers)| key.code == *code && key.modifiers == *modifiers)
+        {
             self.close();
             return;
         }
@@ -320,6 +329,7 @@ pub struct RatatuiUiHost {
     factories: FactoryMap,
     error_reporter: Arc<dyn ErrorReporter>,
     mouse: bool,
+    close_keys: Vec<(KeyCode, KeyModifiers)>,
 }
 
 impl RatatuiUiHost {
@@ -330,6 +340,7 @@ impl RatatuiUiHost {
             factories: FactoryMap::new(),
             error_reporter,
             mouse: true,
+            close_keys: vec![(KeyCode::Char('c'), KeyModifiers::CONTROL)],
         };
         host.register(
             "container",
@@ -379,6 +390,12 @@ impl RatatuiUiHost {
             .insert((iface.to_owned(), style.to_owned()), Arc::new(factory));
     }
 
+    /// Add a key press that closes the panel, and so exits the application.  Ctrl+C
+    /// does from the start.
+    pub fn close_on(&mut self, code: KeyCode, modifiers: KeyModifiers) {
+        self.close_keys.push((code, modifiers));
+    }
+
     /// Enable or disable mouse input (enabled by default).
     pub fn set_mouse(&mut self, enabled: bool) {
         self.mouse = enabled;
@@ -398,6 +415,7 @@ impl RatatuiUiHost {
             handler,
             self.factories.clone(),
             self.error_reporter.clone(),
+            self.close_keys.clone(),
         )
     }
 
