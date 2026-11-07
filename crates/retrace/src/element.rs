@@ -147,20 +147,24 @@ where
 }
 
 impl ElementInputHandler for dyn ElementNodeImplDelegate {
+    #[inline]
     fn handle_input_event(&self, name: &str) {
         ElementNodeImpl::handle_input_event(self, name);
     }
 
+    #[inline]
     fn handle_input_value(&self, name: &str, value: &ElementValue) {
         ElementNodeImpl::handle_input_value(self, name, value);
     }
 
+    #[inline]
     fn handle_resize(&self, name: &str, width: f64, height: f64) {
         ElementNodeImpl::handle_resize(self, name, width, height);
     }
 
     /// [`ElementInputHandler::handle_content_refresh`] for the element: complete the
     /// named slots and send their content where it changed.
+    #[inline]
     fn handle_content_refresh(
         &self,
         update_sink: &mut dyn ElementPanelUpdateSink,
@@ -315,32 +319,39 @@ pub trait ElementNodeImpl: Send + Sync {
 
 /// The [`Node`] lifecycle of an element instance is that of its base.
 impl Node for dyn ElementNodeImplDelegate {
+    #[inline]
     fn complete(&self, cx: &mut dyn CompletionContext) -> bool {
         ElementNodeImpl::complete_impl(self, cx)
     }
 
+    #[inline]
     fn render(&self, target: &mut dyn FlexObject) {
         ElementNodeImpl::render_impl(self, target)
     }
 
+    #[inline]
     fn archive(&self) {
         ElementNodeImpl::archive_impl(self)
     }
 }
 
 impl ElementControl for dyn ElementNodeImplDelegate {
+    #[inline]
     fn set_prop(&self, name: &'static str, value: ElementValue) {
         ElementNodeImpl::set_prop_impl(self, name, value)
     }
 
+    #[inline]
     fn init_prop(&self, name: &'static str, value: ElementValue) {
         ElementNodeImpl::init_prop_impl(self, name, value)
     }
 
+    #[inline]
     fn slot<'x>(&'x self, name: &'static str) -> &'x dyn ChildPosition {
         ElementNodeImpl::slot_impl(self, name)
     }
 
+    #[inline]
     fn has_event(&self, name: &'static str) -> bool {
         ElementNodeImpl::has_event_impl(self, name)
     }

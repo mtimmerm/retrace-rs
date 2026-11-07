@@ -877,42 +877,55 @@ pub fn rect_center(area: Rect) -> Position {
 /// Every widget built on [`ElementWidgetImpl`] is an [`ElementWidget`], reached through
 /// its `dyn ElementWidgetImplDelegate` target.
 impl ElementWidget for dyn ElementWidgetImplDelegate {
+    #[inline]
     fn id(&self) -> ElementId {
         ElementWidgetImpl::id(self)
     }
+    #[inline]
     fn set_prop(&self, name: &str, value: &ElementValue) -> bool {
         ElementWidgetImpl::set_prop(self, name, value)
     }
+    #[inline]
     fn set_listeners(&self, events: &[&str]) -> bool {
         ElementWidgetImpl::set_listeners(self, events)
     }
+    #[inline]
     fn set_slot(&self, name: &str, items: Vec<SlotItem>) -> bool {
         ElementWidgetImpl::set_slot(self, name, items)
     }
+    #[inline]
     fn child_layout_changed(&self) -> bool {
         ElementWidgetImpl::child_layout_changed(self)
     }
+    #[inline]
     fn layout_width(&self, metrics: &TerminalMetrics) -> SizeConstraint {
         ElementWidgetImpl::layout_width(self, metrics)
     }
+    #[inline]
     fn layout_height(&self, width: u16) -> SizeConstraint {
         ElementWidgetImpl::layout_height(self, width)
     }
+    #[inline]
     fn render(&self, area: Rect, buf: &mut Buffer) {
         ElementWidgetImpl::render(self, area, buf)
     }
+    #[inline]
     fn get_focus_center(&self, area: Rect) -> Position {
         ElementWidgetImpl::get_focus_center(self, area)
     }
+    #[inline]
     fn handle_key(&self, event: &mut WidgetEvent<KeyEvent>) -> bool {
         ElementWidgetImpl::handle_key(self, event)
     }
+    #[inline]
     fn handle_mouse(&self, event: &mut WidgetEvent<MouseEvent>) -> bool {
         ElementWidgetImpl::handle_mouse(self, event)
     }
+    #[inline]
     fn handle_focus(&self, event: &mut WidgetEvent<FocusEvent>) -> bool {
         ElementWidgetImpl::handle_focus(self, event)
     }
+    #[inline]
     fn handle_resize(&self, event: &mut WidgetEvent<TerminalMetrics>) -> bool {
         ElementWidgetImpl::handle_resize(self, event)
     }

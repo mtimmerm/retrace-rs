@@ -139,36 +139,43 @@ impl ElementValue {
 }
 
 impl From<bool> for ElementValue {
+    #[inline]
     fn from(v: bool) -> Self {
         ElementValue::Bool(v)
     }
 }
 impl From<f64> for ElementValue {
+    #[inline]
     fn from(v: f64) -> Self {
         ElementValue::Number(v)
     }
 }
 impl From<f32> for ElementValue {
+    #[inline]
     fn from(v: f32) -> Self {
         ElementValue::Number(v.into())
     }
 }
 impl From<i32> for ElementValue {
+    #[inline]
     fn from(v: i32) -> Self {
         ElementValue::Number(v.into())
     }
 }
 impl From<u32> for ElementValue {
+    #[inline]
     fn from(v: u32) -> Self {
         ElementValue::Number(v.into())
     }
 }
 impl From<&str> for ElementValue {
+    #[inline]
     fn from(v: &str) -> Self {
         ElementValue::String(v.to_owned())
     }
 }
 impl From<String> for ElementValue {
+    #[inline]
     fn from(v: String) -> Self {
         ElementValue::String(v)
     }

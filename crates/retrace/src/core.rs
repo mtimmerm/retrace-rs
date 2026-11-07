@@ -801,6 +801,7 @@ impl RootSite {
 }
 
 impl ChildPosition for RootSite {
+    #[inline]
     fn context(&self) -> &Arc<dyn BuildContext> {
         // SAFETY: the context of a `NodeSite` is set at construction and never written
         // again, and `NodeSite` offers no way to obtain a `&mut` to that field, so reading
@@ -810,10 +811,12 @@ impl ChildPosition for RootSite {
         unsafe { (*self.site.data_ptr()).context() }
     }
 
+    #[inline]
     fn get_child(&self) -> Option<Arc<dyn Node>> {
         self.site.lock().get_child()
     }
 
+    #[inline]
     fn set_child(&self, child: Option<Arc<dyn Node>>) {
         self.site.lock().set_child(child);
     }
@@ -824,6 +827,7 @@ impl ChildPosition for RootSite {
 impl Deref for RootSite {
     type Target = dyn ChildPosition + 'static;
 
+    #[inline]
     fn deref(&self) -> &(dyn ChildPosition + 'static) {
         self
     }

@@ -126,6 +126,7 @@ impl ComponentChildSite {
 }
 
 impl ChildPosition for ComponentChildSite {
+    #[inline]
     fn context(&self) -> &Arc<dyn BuildContext> {
         // SAFETY: the context of a `NodeSite` is set at construction and never written
         // again, and `NodeSite` offers no way to obtain a `&mut` to that field, so reading
@@ -135,10 +136,12 @@ impl ChildPosition for ComponentChildSite {
         unsafe { (*self.site.data_ptr()).context() }
     }
 
+    #[inline]
     fn get_child(&self) -> Option<Arc<dyn Node>> {
         self.site.lock().get_child()
     }
 
+    #[inline]
     fn set_child(&self, child: Option<Arc<dyn Node>>) {
         self.site.lock().set_child(child);
     }
@@ -149,6 +152,7 @@ impl ChildPosition for ComponentChildSite {
 impl Deref for ComponentChildSite {
     type Target = dyn ChildPosition + 'static;
 
+    #[inline]
     fn deref(&self) -> &(dyn ChildPosition + 'static) {
         self
     }
@@ -284,14 +288,17 @@ pub trait ComponentImpl: Send + Sync {
 /// blanket implementation of `Node` for [`DelegateProvider`](delegate_trait::DelegateProvider)s
 /// reaches this one through the instance's `dyn ComponentImplDelegate` target.
 impl Node for dyn ComponentImplDelegate {
+    #[inline]
     fn complete(&self, cx: &mut dyn CompletionContext) -> bool {
         ComponentImpl::complete_impl(self, cx)
     }
 
+    #[inline]
     fn render(&self, target: &mut dyn FlexObject) {
         ComponentImpl::render_impl(self, target)
     }
 
+    #[inline]
     fn archive(&self) {
         ComponentImpl::archive_impl(self)
     }
