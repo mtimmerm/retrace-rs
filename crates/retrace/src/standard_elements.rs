@@ -45,15 +45,14 @@ use crate::element::{
     DisplayOnlyElementNode, ElementControl, ElementNodeBase, ElementNodeImpl,
     ElementNodeImplDelegate,
 };
-use crate::protocol::{
-    ElementValue, INPUT_CLICK, INPUT_COLLAPSE, INPUT_EXPAND, INPUT_VALUE, SLOT_MAIN,
-};
+use crate::prop_value::PropValue;
+use crate::protocol::{INPUT_CLICK, INPUT_COLLAPSE, INPUT_EXPAND, INPUT_VALUE, SLOT_MAIN};
 use crate::standard_controls::{
     BooleanComponent, ButtonComponent, ButtonControl, ContainerComponent, ContainerControl,
-    DisplayComponent, ExpanderComponent, ExpanderControl, FormatterComponent, IconComponent,
-    ImageComponent, ImageControl, InputControl, ListComponent, NumberComponent, PageComponent,
-    PageControl, StandardDSComponents, StandardDSProvider, StandardDSProviderDelegate,
-    StringComponent, StringControl,
+    DisplayComponent, DisplayControl, ExpanderComponent, ExpanderControl, FormatterComponent,
+    IconComponent, ImageComponent, ImageControl, InputControl, ListComponent, NumberComponent,
+    PageComponent, PageControl, StandardDSComponents, StandardDSProvider,
+    StandardDSProviderDelegate, StringComponent, StringControl,
 };
 
 //=============================================================================
@@ -143,7 +142,7 @@ fn display_only(
     site: &dyn ChildPosition,
     iface: &'static str,
     style: &'static str,
-) -> Arc<dyn ElementControl> {
+) -> Arc<DisplayOnlyElementNode> {
     site.reuse_or_set(
         |old: &DisplayOnlyElementNode| {
             let base = old.base();
@@ -159,8 +158,8 @@ fn display_only(
 }
 
 /// A page count or number as a protocol value.
-fn number(n: usize) -> ElementValue {
-    ElementValue::Number(n as f64)
+fn number(n: usize) -> PropValue {
+    PropValue::Number(n as f64)
 }
 
 //=============================================================================
@@ -172,8 +171,8 @@ fn number(n: usize) -> ElementValue {
 pub struct ElementIconComponent;
 
 impl IconComponent for ElementIconComponent {
-    fn at(&self, site: &dyn ChildPosition, name: &'static str) {
-        display_only(site, IFACE_ICON, name);
+    fn at(&self, site: &dyn ChildPosition, name: &'static str) -> Arc<dyn DisplayControl> {
+        display_only(site, IFACE_ICON, name)
     }
 }
 
@@ -182,8 +181,8 @@ impl IconComponent for ElementIconComponent {
 pub struct ElementDisplayComponent;
 
 impl DisplayComponent for ElementDisplayComponent {
-    fn at(&self, site: &dyn ChildPosition, style: &'static str) {
-        display_only(site, IFACE_DISPLAY, style);
+    fn at(&self, site: &dyn ChildPosition, style: &'static str) -> Arc<dyn DisplayControl> {
+        display_only(site, IFACE_DISPLAY, style)
     }
 }
 
@@ -195,7 +194,7 @@ impl DisplayComponent for ElementDisplayComponent {
 #[delegate_trait(ElementNodeImplDelegate)]
 struct FormatterNode {
     base: ElementNodeBase,
-    value: Mutex<ElementValue>,
+    value: Mutex<PropValue>,
 }
 
 impl ElementNodeImpl for FormatterNode {
@@ -210,7 +209,7 @@ impl FormatterNode {
         site: &dyn ChildPosition,
         iface: &'static str,
         style: &'static str,
-        value: ElementValue,
+        value: PropValue,
     ) -> Arc<Self> {
         site.reuse_or_set(
             |old: &Self| {
@@ -244,8 +243,13 @@ impl FormatterNode {
 pub struct ElementStringFormatterComponent;
 
 impl FormatterComponent<str> for ElementStringFormatterComponent {
-    fn at(&self, site: &dyn ChildPosition, style: &'static str, data: &str) {
-        FormatterNode::at(site, IFACE_STRING_FORMATTER, style, data.into());
+    fn at(
+        &self,
+        site: &dyn ChildPosition,
+        style: &'static str,
+        data: &str,
+    ) -> Arc<dyn DisplayControl> {
+        FormatterNode::at(site, IFACE_STRING_FORMATTER, style, data.into())
     }
 }
 
@@ -255,8 +259,13 @@ impl FormatterComponent<str> for ElementStringFormatterComponent {
 pub struct ElementNumberFormatterComponent;
 
 impl FormatterComponent<f64> for ElementNumberFormatterComponent {
-    fn at(&self, site: &dyn ChildPosition, style: &'static str, data: &f64) {
-        FormatterNode::at(site, IFACE_NUMBER_FORMATTER, style, (*data).into());
+    fn at(
+        &self,
+        site: &dyn ChildPosition,
+        style: &'static str,
+        data: &f64,
+    ) -> Arc<dyn DisplayControl> {
+        FormatterNode::at(site, IFACE_NUMBER_FORMATTER, style, (*data).into())
     }
 }
 
@@ -416,7 +425,7 @@ impl ElementNodeImpl for PageNode {
     }
 
     /// The user changed the page: the element's value is the new page number.
-    fn handle_input_value(&self, name: &str, value: &ElementValue) {
+    fn handle_input_value(&self, name: &str, value: &PropValue) {
         if name == INPUT_VALUE
             && let Some(page_number) = value.as_number()
         {
@@ -763,7 +772,7 @@ struct InputBase<V> {
     state: Mutex<InputState<V>>,
 }
 
-impl<V: PartialEq + Clone + Into<ElementValue>> InputBase<V> {
+impl<V: PartialEq + Clone + Into<PropValue>> InputBase<V> {
     /// Create the base for an input element, and queue its initial props.
     fn new(
         ctx: Arc<dyn BuildContext>,
@@ -882,7 +891,7 @@ impl ElementNodeImpl for BooleanNode {
         &self.input.base
     }
 
-    fn handle_input_value(&self, name: &str, value: &ElementValue) {
+    fn handle_input_value(&self, name: &str, value: &PropValue) {
         if name == INPUT_VALUE
             && let Some(value) = value.as_bool()
         {
@@ -956,7 +965,7 @@ impl ElementNodeImpl for NumberNode {
         &self.input.base
     }
 
-    fn handle_input_value(&self, name: &str, value: &ElementValue) {
+    fn handle_input_value(&self, name: &str, value: &PropValue) {
         if name == INPUT_VALUE
             && let Some(value) = value.as_number()
         {
@@ -1053,7 +1062,7 @@ impl ElementNodeImpl for StringNode {
         &self.input.base
     }
 
-    fn handle_input_value(&self, name: &str, value: &ElementValue) {
+    fn handle_input_value(&self, name: &str, value: &PropValue) {
         if name == INPUT_VALUE
             && let Some(value) = value.as_str()
         {

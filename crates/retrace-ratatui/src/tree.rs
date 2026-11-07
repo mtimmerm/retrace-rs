@@ -10,9 +10,9 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use retrace::core::TextContentSink;
 use retrace::flex::ErrorReporter;
+use retrace::prop_value::PropValue;
 use retrace::protocol::{
-    ElementContentProvider, ElementContentSink, ElementId, ElementPanelUpdateSink, ElementValue,
-    TARGET_ID_ROOT,
+    ElementContentProvider, ElementContentSink, ElementId, ElementPanelUpdateSink, TARGET_ID_ROOT,
 };
 
 use crate::widget::{
@@ -79,7 +79,7 @@ impl ElementWidgetImpl for UnsupportedWidget {
 
     // Nothing changes its (empty) layout, so its constraints are never invalidated:
     // updates are only stored.
-    fn set_prop(&self, name: &str, value: &ElementValue) -> bool {
+    fn set_prop(&self, name: &str, value: &PropValue) -> bool {
         self.base.store_prop(name, value);
         false
     }
@@ -209,7 +209,7 @@ impl ElementPanelUpdateSink for TreeUpdater<'_> {
         }
     }
 
-    fn set_element_prop(&mut self, target_id: ElementId, name: &str, value: &ElementValue) {
+    fn set_element_prop(&mut self, target_id: ElementId, name: &str, value: &PropValue) {
         if let Some(element) = self.tree.get(target_id)
             && element.set_prop(name, value)
         {

@@ -85,7 +85,8 @@ use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyEvent, MouseEvent};
 use ratatui::layout::{Position, Rect};
 use retrace::flex::ErrorReporter;
-use retrace::protocol::{ElementId, ElementValue};
+use retrace::prop_value::PropValue;
+use retrace::protocol::ElementId;
 
 pub use crate::constraints::{Insets, SizeConstraint};
 use crate::constraints::{parse_insets, parse_size_constraint};
@@ -145,7 +146,7 @@ pub enum WidgetInput {
     Event(&'static str),
     /// A changed value; the name is normally
     /// [`INPUT_VALUE`](retrace::protocol::INPUT_VALUE).
-    Value(&'static str, ElementValue),
+    Value(&'static str, PropValue),
 }
 
 /// The kinds of change of keyboard focus.
@@ -265,7 +266,7 @@ pub trait ElementWidget: Send + Sync {
     /// Set a property.  See
     /// [`ElementPanelUpdateSink::set_element_prop`](retrace::protocol::ElementPanelUpdateSink::set_element_prop).
     /// Returns `true` if this invalidated the element's layout constraints.
-    fn set_prop(&self, name: &str, value: &ElementValue) -> bool;
+    fn set_prop(&self, name: &str, value: &PropValue) -> bool;
 
     /// Set the complete set of events the element listens for.  See
     /// [`ElementPanelUpdateSink::set_element_listeners`](retrace::protocol::ElementPanelUpdateSink::set_element_listeners).
@@ -376,7 +377,7 @@ where
     fn id(&self) -> ElementId {
         self.delegate_ref().id()
     }
-    fn set_prop(&self, name: &str, value: &ElementValue) -> bool {
+    fn set_prop(&self, name: &str, value: &PropValue) -> bool {
         self.delegate_ref().set_prop(name, value)
     }
     fn set_listeners(&self, events: &[&str]) -> bool {
@@ -426,7 +427,7 @@ struct Slot {
 
 /// The lock-protected state of a [`ElementWidgetBase`].
 struct BaseState {
-    props: Vec<(String, ElementValue)>,
+    props: Vec<(String, PropValue)>,
     listeners: Vec<String>,
     slots: Vec<Slot>,
     /// The width constraint, once determined.
@@ -498,8 +499,8 @@ impl ElementWidgetBase {
 
     // ---- Props, listeners, and slots -------------------------------------------
 
-    /// The value of the named property, or [`ElementValue::Null`] if it was never set.
-    pub fn prop(&self, name: &str) -> ElementValue {
+    /// The value of the named property, or [`PropValue::Null`] if it was never set.
+    pub fn prop(&self, name: &str) -> PropValue {
         self.state
             .lock()
             .props
@@ -541,7 +542,7 @@ impl ElementWidgetBase {
     }
 
     /// Store a property, whatever its value, leaving the layout constraints as they are.
-    pub fn store_prop(&self, name: &str, value: &ElementValue) {
+    pub fn store_prop(&self, name: &str, value: &PropValue) {
         let mut state = self.state.lock();
         match state.props.iter_mut().find(|(n, _)| n == name) {
             Some((_, v)) => *v = value.clone(),
@@ -571,7 +572,7 @@ impl ElementWidgetBase {
     /// [`width`](PROP_WIDTH), [`height`](PROP_HEIGHT), [`margins`](PROP_MARGINS), and
     /// [`padding`](PROP_PADDING) properties are checked first: an invalid value is
     /// reported to the error reporter and clears the property instead of being stored.
-    pub fn set_prop(&self, name: &str, value: &ElementValue) -> bool {
+    pub fn set_prop(&self, name: &str, value: &PropValue) -> bool {
         let valid = match name {
             PROP_WIDTH | PROP_HEIGHT => {
                 valid_spec(value, |spec| parse_size_constraint(spec).is_ok())
@@ -662,10 +663,10 @@ impl ElementWidgetBase {
 
 /// Whether `value` may be stored in a property whose string values are specifications:
 /// a string that `parses`, or null to clear the property.
-fn valid_spec(value: &ElementValue, parses: impl Fn(&str) -> bool) -> bool {
+fn valid_spec(value: &PropValue, parses: impl Fn(&str) -> bool) -> bool {
     match value {
-        ElementValue::Null => true,
-        ElementValue::String(spec) => parses(spec),
+        PropValue::Null => true,
+        PropValue::String(spec) => parses(spec),
         _ => false,
     }
 }
@@ -677,7 +678,7 @@ pub struct InvalidPropValue {
     /// The property.
     pub property: String,
     /// The value it was set to.
-    pub value: ElementValue,
+    pub value: PropValue,
 }
 
 impl fmt::Display for InvalidPropValue {
@@ -802,7 +803,7 @@ pub trait ElementWidgetImpl: Send + Sync {
     }
 
     /// See [`ElementWidget::set_prop`].  The default is [`ElementWidgetBase::set_prop`].
-    fn set_prop(&self, name: &str, value: &ElementValue) -> bool {
+    fn set_prop(&self, name: &str, value: &PropValue) -> bool {
         self.base().set_prop(name, value)
     }
 
@@ -882,7 +883,7 @@ impl ElementWidget for dyn ElementWidgetImplDelegate {
         ElementWidgetImpl::id(self)
     }
     #[inline]
-    fn set_prop(&self, name: &str, value: &ElementValue) -> bool {
+    fn set_prop(&self, name: &str, value: &PropValue) -> bool {
         ElementWidgetImpl::set_prop(self, name, value)
     }
     #[inline]

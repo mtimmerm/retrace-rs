@@ -11,13 +11,19 @@
 //!   thread, so components are `Send + Sync`.
 //! - A *control* trait (for example [`ButtonControl`]) that `at` returns, through which
 //!   the build procedure fills in the control's slots, reads input, and adjusts its
-//!   presentation for the rest of the build.
+//!   presentation for the rest of the build.  Every control trait extends
+//!   [`DisplayControl`], the property-setting interface that is all the display-only
+//!   components (icons, displays, and formatters) return.
 //!
 //! `()` implements every component trait as a component that does nothing: it leaves
-//! the site alone and returns `()` as the control, which implements every control trait
-//! inertly (its slots are the inert position `()`, it never reports input, and settings
-//! are ignored).  These stand in for the controls that a design system doesn't
-//! implement.
+//! the site alone and returns a control that implements every control trait inertly
+//! (its slots are the inert position `()`, it never reports input, and settings are
+//! ignored).  These stand in for the controls that a design system doesn't implement.
+//!
+//! Every control trait has a blanket implementation for
+//! [`DelegateProvider`]s whose target implements it,
+//! so a control's node can be a `#[delegate_trait(..)]` struct whose delegate target
+//! supplies the control interface.
 //!
 //! The `element` implementations of these traits (which use the element protocol and so
 //! work with any element presenter that supports the standard element interfaces) are
@@ -81,6 +87,76 @@ use std::sync::Arc;
 use delegate_trait::{DelegateProvider, delegate_trait};
 
 use crate::core::{ChildPosition, Fragment};
+use crate::prop_value::PropValue;
+
+/// This struct has do-nothing implementations of all the standard control traits.  It's
+/// useful when you need to return one and you don't want to implement it.
+pub(crate) struct StandardNullControl {}
+
+//=============================================================================
+// Display control
+//=============================================================================
+
+/// The control interface that every control offers: its properties.
+///
+/// Properties adjust a control's presentation and behaviour beyond what its slots and
+/// its component's `at` parameters express.  Every other control trait extends this
+/// one, and the display-only components return it directly.
+pub trait DisplayControl {
+    /// Set a property on the control.  The set of properties that a control supports is
+    /// determined by its kind and style, and by the presenter in use.
+    ///
+    /// It is not an error to set a property that isn't supported by the targeted
+    /// control.  It simply won't have the desired effect.
+    ///
+    /// It is also not an error to set a property with the wrong type of value.  It may
+    /// work, or the property may be cleared.
+    ///
+    /// Callers must generally know that the properties they use are supported.
+    ///
+    /// Note that no attempt is made to avoid sending the prop to the presenter
+    /// unnecessarily by comparing the new value of the property to the old one.  If this
+    /// method is called, then the prop will be sent when the control's node is
+    /// completed.
+    fn set_prop(&self, name: &'static str, value: PropValue);
+
+    /// Set a default property value on the control.
+    ///
+    /// This is equivalent to [`set_prop`](Self::set_prop), but it only takes effect if
+    /// the control is being newly added to the UI: if it was just created or it's being
+    /// reused after being archived.
+    fn init_prop(&self, name: &'static str, value: PropValue);
+}
+
+/// Every [`DelegateProvider`] whose delegate target is a `DisplayControl` is a
+/// `DisplayControl` itself: the calls are forwarded to the target.  An implementation
+/// trait (such as `ElementNodeImpl`) opts its types in by implementing `DisplayControl`
+/// for the `dyn` provider trait that `#[delegate_trait(..)]` declares for it.  The
+/// other control traits have the same blanket implementation.
+impl<T> DisplayControl for T
+where
+    T: DelegateProvider,
+    T::Target: DisplayControl,
+{
+    #[inline]
+    fn set_prop(&self, name: &'static str, value: PropValue) {
+        self.delegate_ref().set_prop(name, value);
+    }
+
+    #[inline]
+    fn init_prop(&self, name: &'static str, value: PropValue) {
+        self.delegate_ref().init_prop(name, value);
+    }
+}
+
+impl DisplayControl for StandardNullControl {
+    fn set_prop(&self, name: &'static str, value: PropValue) {
+        let _ = (name, value);
+    }
+    fn init_prop(&self, name: &'static str, value: PropValue) {
+        let _ = (name, value);
+    }
+}
 
 //=============================================================================
 // Icon and Display
@@ -92,12 +168,13 @@ pub trait IconComponent: Send + Sync {
     ///
     /// * `site`: where to put it.
     /// * `name`: the name that identifies the icon image.
-    fn at(&self, site: &dyn ChildPosition, name: &'static str);
+    fn at(&self, site: &dyn ChildPosition, name: &'static str) -> Arc<dyn DisplayControl>;
 }
 
 impl IconComponent for () {
-    fn at(&self, site: &dyn ChildPosition, name: &'static str) {
+    fn at(&self, site: &dyn ChildPosition, name: &'static str) -> Arc<dyn DisplayControl> {
         let _ = (site, name);
+        Arc::new(StandardNullControl {})
     }
 }
 
@@ -107,12 +184,13 @@ pub trait DisplayComponent: Send + Sync {
     ///
     /// * `site`: where to put it.
     /// * `style`: the type of display component to use.
-    fn at(&self, site: &dyn ChildPosition, style: &'static str);
+    fn at(&self, site: &dyn ChildPosition, style: &'static str) -> Arc<dyn DisplayControl>;
 }
 
 impl DisplayComponent for () {
-    fn at(&self, site: &dyn ChildPosition, style: &'static str) {
+    fn at(&self, site: &dyn ChildPosition, style: &'static str) -> Arc<dyn DisplayControl> {
         let _ = (site, style);
+        Arc::new(StandardNullControl {})
     }
 }
 
@@ -125,12 +203,23 @@ pub trait FormatterComponent<D: ?Sized>: Send + Sync {
     /// * `site`: where to put it.
     /// * `style`: what style of formatter to use.
     /// * `data`: the data to format.
-    fn at(&self, site: &dyn ChildPosition, style: &'static str, data: &D);
+    fn at(
+        &self,
+        site: &dyn ChildPosition,
+        style: &'static str,
+        data: &D,
+    ) -> Arc<dyn DisplayControl>;
 }
 
 impl<D: ?Sized> FormatterComponent<D> for () {
-    fn at(&self, site: &dyn ChildPosition, style: &'static str, data: &D) {
+    fn at(
+        &self,
+        site: &dyn ChildPosition,
+        style: &'static str,
+        data: &D,
+    ) -> Arc<dyn DisplayControl> {
         let _ = (site, style, data);
+        Arc::new(StandardNullControl {})
     }
 }
 
@@ -139,7 +228,7 @@ impl<D: ?Sized> FormatterComponent<D> for () {
 //=============================================================================
 
 /// The control interface for a simple container component that displays its children.
-pub trait ContainerControl {
+pub trait ContainerControl: DisplayControl {
     /// Get the site of the container title.  Not all containers will display this.
     fn title(&self) -> &dyn ChildPosition;
 
@@ -147,12 +236,30 @@ pub trait ContainerControl {
     fn content(&self) -> &dyn ChildPosition;
 }
 
-impl ContainerControl for () {
+/// Every [`DelegateProvider`] whose delegate target is a `ContainerControl` is a `ContainerControl`
+/// itself: the calls are forwarded to the target.
+impl<T> ContainerControl for T
+where
+    T: DelegateProvider,
+    T::Target: ContainerControl,
+{
+    #[inline]
     fn title(&self) -> &dyn ChildPosition {
-        self
+        self.delegate_ref().title()
+    }
+
+    #[inline]
+    fn content(&self) -> &dyn ChildPosition {
+        self.delegate_ref().content()
+    }
+}
+
+impl ContainerControl for StandardNullControl {
+    fn title(&self) -> &dyn ChildPosition {
+        &()
     }
     fn content(&self) -> &dyn ChildPosition {
-        self
+        &()
     }
 }
 
@@ -168,12 +275,12 @@ pub trait ContainerComponent: Send + Sync {
 impl ContainerComponent for () {
     fn at(&self, site: &dyn ChildPosition, style: &'static str) -> Arc<dyn ContainerControl> {
         let _ = (site, style);
-        Arc::new(())
+        Arc::new(StandardNullControl {})
     }
 }
 
 /// The control interface for an image.
-pub trait ImageControl {
+pub trait ImageControl: DisplayControl {
     /// Get the site for the image description, which will be read by assistive devices,
     /// shown in tool tips, and used for other similar purposes.
     fn description(&self) -> &dyn ChildPosition;
@@ -183,12 +290,30 @@ pub trait ImageControl {
     fn alt(&self) -> &dyn ChildPosition;
 }
 
-impl ImageControl for () {
+/// Every [`DelegateProvider`] whose delegate target is a `ImageControl` is a `ImageControl`
+/// itself: the calls are forwarded to the target.
+impl<T> ImageControl for T
+where
+    T: DelegateProvider,
+    T::Target: ImageControl,
+{
+    #[inline]
     fn description(&self) -> &dyn ChildPosition {
-        self
+        self.delegate_ref().description()
+    }
+
+    #[inline]
+    fn alt(&self) -> &dyn ChildPosition {
+        self.delegate_ref().alt()
+    }
+}
+
+impl ImageControl for StandardNullControl {
+    fn description(&self) -> &dyn ChildPosition {
+        &()
     }
     fn alt(&self) -> &dyn ChildPosition {
-        self
+        &()
     }
 }
 
@@ -219,7 +344,7 @@ impl ImageComponent for () {
         src: Option<&str>,
     ) -> Arc<dyn ImageControl> {
         let _ = (site, style, src);
-        Arc::new(())
+        Arc::new(StandardNullControl {})
     }
 }
 
@@ -244,7 +369,7 @@ impl ListComponent for () {
 /// Control interface for a paginated UI.
 ///
 /// Page numbers are zero-based.
-pub trait PageControl {
+pub trait PageControl: DisplayControl {
     /// Set the number of available pages and the current page number.
     ///
     /// The current page is *moved* to its new page number.  Calling this method doesn't
@@ -286,7 +411,60 @@ pub trait PageControl {
     fn set_enabled(&self, enabled: bool);
 }
 
-impl PageControl for () {
+/// Every [`DelegateProvider`] whose delegate target is a `PageControl` is a `PageControl`
+/// itself: the calls are forwarded to the target.
+impl<T> PageControl for T
+where
+    T: DelegateProvider,
+    T::Target: PageControl,
+{
+    #[inline]
+    fn set_pages(&self, page_count: usize, page_number: usize) {
+        self.delegate_ref().set_pages(page_count, page_number)
+    }
+
+    #[inline]
+    fn page_count(&self) -> usize {
+        self.delegate_ref().page_count()
+    }
+
+    #[inline]
+    fn page_number(&self) -> usize {
+        self.delegate_ref().page_number()
+    }
+
+    #[inline]
+    fn change_page(&self, page_number: isize) {
+        self.delegate_ref().change_page(page_number)
+    }
+
+    #[inline]
+    fn current_page(&self) -> &dyn ChildPosition {
+        self.delegate_ref().current_page()
+    }
+
+    #[inline]
+    fn prev_page(&self) -> &dyn ChildPosition {
+        self.delegate_ref().prev_page()
+    }
+
+    #[inline]
+    fn next_page(&self) -> &dyn ChildPosition {
+        self.delegate_ref().next_page()
+    }
+
+    #[inline]
+    fn is_changed(&self) -> bool {
+        self.delegate_ref().is_changed()
+    }
+
+    #[inline]
+    fn set_enabled(&self, enabled: bool) {
+        self.delegate_ref().set_enabled(enabled)
+    }
+}
+
+impl PageControl for StandardNullControl {
     fn set_pages(&self, page_count: usize, page_number: usize) {
         let _ = (page_count, page_number);
     }
@@ -300,13 +478,13 @@ impl PageControl for () {
         let _ = page_number;
     }
     fn current_page(&self) -> &dyn ChildPosition {
-        self
+        &()
     }
     fn prev_page(&self) -> &dyn ChildPosition {
-        self
+        &()
     }
     fn next_page(&self) -> &dyn ChildPosition {
-        self
+        &()
     }
     fn is_changed(&self) -> bool {
         false
@@ -346,12 +524,12 @@ impl PageComponent for () {
         initial_page: usize,
     ) -> Arc<dyn PageControl> {
         let _ = (site, style, id, page_count, initial_page);
-        Arc::new(())
+        Arc::new(StandardNullControl {})
     }
 }
 
 /// Control interface for expandable content.
-pub trait ExpanderControl {
+pub trait ExpanderControl: DisplayControl {
     /// Get the site of the component's label area, which is displayed whether or not the
     /// content is visible.
     fn label(&self) -> &dyn ChildPosition;
@@ -379,15 +557,58 @@ pub trait ExpanderControl {
     fn set_enabled(&self, enabled: bool);
 }
 
-impl ExpanderControl for () {
+/// Every [`DelegateProvider`] whose delegate target is a `ExpanderControl` is a `ExpanderControl`
+/// itself: the calls are forwarded to the target.
+impl<T> ExpanderControl for T
+where
+    T: DelegateProvider,
+    T::Target: ExpanderControl,
+{
+    #[inline]
     fn label(&self) -> &dyn ChildPosition {
-        self
+        self.delegate_ref().label()
+    }
+
+    #[inline]
+    fn description(&self) -> &dyn ChildPosition {
+        self.delegate_ref().description()
+    }
+
+    #[inline]
+    fn content(&self) -> &dyn ChildPosition {
+        self.delegate_ref().content()
+    }
+
+    #[inline]
+    fn set_expanded(&self, expanded: bool) {
+        self.delegate_ref().set_expanded(expanded)
+    }
+
+    #[inline]
+    fn is_expanded(&self) -> bool {
+        self.delegate_ref().is_expanded()
+    }
+
+    #[inline]
+    fn is_changed(&self) -> bool {
+        self.delegate_ref().is_changed()
+    }
+
+    #[inline]
+    fn set_enabled(&self, enabled: bool) {
+        self.delegate_ref().set_enabled(enabled)
+    }
+}
+
+impl ExpanderControl for StandardNullControl {
+    fn label(&self) -> &dyn ChildPosition {
+        &()
     }
     fn description(&self) -> &dyn ChildPosition {
-        self
+        &()
     }
     fn content(&self) -> &dyn ChildPosition {
-        self
+        &()
     }
     fn set_expanded(&self, expanded: bool) {
         let _ = expanded;
@@ -426,7 +647,7 @@ impl ExpanderComponent for () {
         id: &str,
     ) -> Arc<dyn ExpanderControl> {
         let _ = (site, style, id);
-        Arc::new(())
+        Arc::new(StandardNullControl {})
     }
 }
 
@@ -435,7 +656,7 @@ impl ExpanderComponent for () {
 //=============================================================================
 
 /// The control interface for a button.
-pub trait ButtonControl {
+pub trait ButtonControl: DisplayControl {
     /// Get the site of the button label.
     fn label(&self) -> &dyn ChildPosition;
 
@@ -459,18 +680,56 @@ pub trait ButtonControl {
     fn set_enabled(&self, enabled: bool);
 }
 
-impl ButtonControl for () {
+/// Every [`DelegateProvider`] whose delegate target is a `ButtonControl` is a `ButtonControl`
+/// itself: the calls are forwarded to the target.
+impl<T> ButtonControl for T
+where
+    T: DelegateProvider,
+    T::Target: ButtonControl,
+{
+    #[inline]
     fn label(&self) -> &dyn ChildPosition {
-        self
+        self.delegate_ref().label()
+    }
+
+    #[inline]
+    fn badge(&self) -> &dyn ChildPosition {
+        self.delegate_ref().badge()
+    }
+
+    #[inline]
+    fn icon(&self) -> &dyn ChildPosition {
+        self.delegate_ref().icon()
+    }
+
+    #[inline]
+    fn description(&self) -> &dyn ChildPosition {
+        self.delegate_ref().description()
+    }
+
+    #[inline]
+    fn is_clicked(&self) -> bool {
+        self.delegate_ref().is_clicked()
+    }
+
+    #[inline]
+    fn set_enabled(&self, enabled: bool) {
+        self.delegate_ref().set_enabled(enabled)
+    }
+}
+
+impl ButtonControl for StandardNullControl {
+    fn label(&self) -> &dyn ChildPosition {
+        &()
     }
     fn badge(&self) -> &dyn ChildPosition {
-        self
+        &()
     }
     fn icon(&self) -> &dyn ChildPosition {
-        self
+        &()
     }
     fn description(&self) -> &dyn ChildPosition {
-        self
+        &()
     }
     fn is_clicked(&self) -> bool {
         false
@@ -499,7 +758,7 @@ impl ButtonComponent for () {
         id: &str,
     ) -> Arc<dyn ButtonControl> {
         let _ = (site, style, id);
-        Arc::new(())
+        Arc::new(StandardNullControl {})
     }
 }
 
@@ -515,7 +774,7 @@ impl ButtonComponent for () {
 /// method that responds to input is called.
 ///
 /// `V` is the type of value collected.
-pub trait InputControl<V> {
+pub trait InputControl<V>: DisplayControl {
     /// Get the site of the component's label.
     fn label(&self) -> &dyn ChildPosition;
 
@@ -546,21 +805,75 @@ pub trait InputControl<V> {
     fn set_enabled(&self, enabled: bool);
 }
 
-/// Implement [`InputControl<V>`] inertly for `()`, with `$value` as the (unset) value.
+/// Every [`DelegateProvider`] whose delegate target is a `InputControl` is a `InputControl`
+/// itself: the calls are forwarded to the target.
+impl<T, V> InputControl<V> for T
+where
+    T: DelegateProvider,
+    T::Target: InputControl<V>,
+{
+    #[inline]
+    fn label(&self) -> &dyn ChildPosition {
+        self.delegate_ref().label()
+    }
+
+    #[inline]
+    fn description(&self) -> &dyn ChildPosition {
+        self.delegate_ref().description()
+    }
+
+    #[inline]
+    fn help(&self) -> &dyn ChildPosition {
+        self.delegate_ref().help()
+    }
+
+    #[inline]
+    fn error(&self) -> &dyn ChildPosition {
+        self.delegate_ref().error()
+    }
+
+    #[inline]
+    fn value(&self) -> V {
+        self.delegate_ref().value()
+    }
+
+    #[inline]
+    fn set_value(&self, value: V) {
+        self.delegate_ref().set_value(value)
+    }
+
+    #[inline]
+    fn is_set(&self) -> bool {
+        self.delegate_ref().is_set()
+    }
+
+    #[inline]
+    fn is_changed(&self) -> bool {
+        self.delegate_ref().is_changed()
+    }
+
+    #[inline]
+    fn set_enabled(&self, enabled: bool) {
+        self.delegate_ref().set_enabled(enabled)
+    }
+}
+
+/// Implement [`InputControl<V>`] inertly for [`StandardNullControl`], with `$value` as
+/// the (unset) value.
 macro_rules! inert_input_control {
     ($value_type:ty, $value:expr) => {
-        impl InputControl<$value_type> for () {
+        impl InputControl<$value_type> for StandardNullControl {
             fn label(&self) -> &dyn ChildPosition {
-                self
+                &()
             }
             fn description(&self) -> &dyn ChildPosition {
-                self
+                &()
             }
             fn help(&self) -> &dyn ChildPosition {
-                self
+                &()
             }
             fn error(&self) -> &dyn ChildPosition {
-                self
+                &()
             }
             fn value(&self) -> $value_type {
                 $value
@@ -620,7 +933,7 @@ impl BooleanComponent for () {
         default_value: Option<bool>,
     ) -> Arc<dyn InputControl<Option<bool>>> {
         let _ = (site, style, id, required, default_value);
-        Arc::new(())
+        Arc::new(StandardNullControl {})
     }
 }
 
@@ -674,7 +987,7 @@ impl NumberComponent for () {
             max_value,
             default_value,
         );
-        Arc::new(())
+        Arc::new(StandardNullControl {})
     }
 }
 
@@ -688,9 +1001,22 @@ pub trait StringControl: InputControl<String> {
     fn placeholder(&self) -> &dyn ChildPosition;
 }
 
-impl StringControl for () {
+/// Every [`DelegateProvider`] whose delegate target is a `StringControl` is a `StringControl`
+/// itself: the calls are forwarded to the target.
+impl<T> StringControl for T
+where
+    T: DelegateProvider,
+    T::Target: StringControl,
+{
+    #[inline]
     fn placeholder(&self) -> &dyn ChildPosition {
-        self
+        self.delegate_ref().placeholder()
+    }
+}
+
+impl StringControl for StandardNullControl {
+    fn placeholder(&self) -> &dyn ChildPosition {
+        &()
     }
 }
 
@@ -724,7 +1050,7 @@ impl StringComponent for () {
         default_value: &str,
     ) -> Arc<dyn StringControl> {
         let _ = (site, style, id, required, default_value);
-        Arc::new(())
+        Arc::new(StandardNullControl {})
     }
 }
 
@@ -752,22 +1078,32 @@ impl StringComponent for () {
 /// `Send + Sync`.
 pub trait StandardDS: Send + Sync {
     /// Add an icon to the UI.  See [`IconComponent::at`].
-    fn icon(&self, site: &dyn ChildPosition, name: &'static str) {
+    fn icon(&self, site: &dyn ChildPosition, name: &'static str) -> Arc<dyn DisplayControl> {
         IconComponent::at(&(), site, name)
     }
 
     /// Add a display-only component.  See [`DisplayComponent::at`].
-    fn display(&self, site: &dyn ChildPosition, style: &'static str) {
+    fn display(&self, site: &dyn ChildPosition, style: &'static str) -> Arc<dyn DisplayControl> {
         DisplayComponent::at(&(), site, style)
     }
 
     /// Add a formatted string.  See [`FormatterComponent::at`].
-    fn string_formatter(&self, site: &dyn ChildPosition, style: &'static str, data: &str) {
+    fn string_formatter(
+        &self,
+        site: &dyn ChildPosition,
+        style: &'static str,
+        data: &str,
+    ) -> Arc<dyn DisplayControl> {
         FormatterComponent::<str>::at(&(), site, style, data)
     }
 
     /// Add a formatted number.  See [`FormatterComponent::at`].
-    fn number_formatter(&self, site: &dyn ChildPosition, style: &'static str, data: f64) {
+    fn number_formatter(
+        &self,
+        site: &dyn ChildPosition,
+        style: &'static str,
+        data: f64,
+    ) -> Arc<dyn DisplayControl> {
         FormatterComponent::<f64>::at(&(), site, style, &data)
     }
 
@@ -883,28 +1219,38 @@ where
     T: DelegateProvider + Send + Sync,
     T::Target: StandardDSProvider,
 {
-    fn icon(&self, site: &dyn ChildPosition, name: &'static str) {
+    fn icon(&self, site: &dyn ChildPosition, name: &'static str) -> Arc<dyn DisplayControl> {
         self.delegate_ref()
             .standard_components()
             .icon_impl
             .at(site, name)
     }
 
-    fn display(&self, site: &dyn ChildPosition, style: &'static str) {
+    fn display(&self, site: &dyn ChildPosition, style: &'static str) -> Arc<dyn DisplayControl> {
         self.delegate_ref()
             .standard_components()
             .display_impl
             .at(site, style)
     }
 
-    fn string_formatter(&self, site: &dyn ChildPosition, style: &'static str, data: &str) {
+    fn string_formatter(
+        &self,
+        site: &dyn ChildPosition,
+        style: &'static str,
+        data: &str,
+    ) -> Arc<dyn DisplayControl> {
         self.delegate_ref()
             .standard_components()
             .string_formatter_impl
             .at(site, style, data)
     }
 
-    fn number_formatter(&self, site: &dyn ChildPosition, style: &'static str, data: f64) {
+    fn number_formatter(
+        &self,
+        site: &dyn ChildPosition,
+        style: &'static str,
+        data: f64,
+    ) -> Arc<dyn DisplayControl> {
         self.delegate_ref()
             .standard_components()
             .number_formatter_impl

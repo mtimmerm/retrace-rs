@@ -33,6 +33,8 @@
 //!   implementing [`ComponentImpl`](components::ComponentImpl) with a build
 //!   procedure, which owns a [`ComponentBase`](components::ComponentBase) that
 //!   supplies the node machinery.
+//! - [`prop_value`] defines [`PropValue`](prop_value::PropValue), the dynamically typed
+//!   value of a control's properties and inputs.
 //! - [`protocol`] defines the element-based UI protocol, a native-language contract
 //!   between an application and a *presenter* that owns windows and element trees.
 //! - [`element`] links the protocol to the core: [`ElementNodeBase`](element::ElementNodeBase)
@@ -125,6 +127,7 @@ pub mod components;
 pub mod core;
 pub mod element;
 pub mod flex;
+pub mod prop_value;
 pub mod protocol;
 pub mod standard_controls;
 pub mod standard_elements;

@@ -65,10 +65,12 @@ use crate::core::{
     TextContentSink,
 };
 use crate::flex::{ErrorReporter, FlexObject, InterfaceKey, InterfaceRequest};
+use crate::prop_value::PropValue;
 use crate::protocol::{
     ElementContentProvider, ElementContentSink, ElementId, ElementPanelConnection,
-    ElementPanelHandler, ElementPanelUpdateSink, ElementValue, SLOT_MAIN, TARGET_ID_ROOT,
+    ElementPanelHandler, ElementPanelUpdateSink, SLOT_MAIN, TARGET_ID_ROOT,
 };
+use crate::standard_controls::DisplayControl;
 
 //=============================================================================
 // Input handling
@@ -97,7 +99,7 @@ pub trait ElementInputHandler: Send + Sync {
     ///
     /// `name` is [`INPUT_VALUE`](crate::protocol::INPUT_VALUE) to indicate the "value of
     /// the element" for the element input controls.
-    fn handle_input_value(&self, name: &str, value: &ElementValue) {
+    fn handle_input_value(&self, name: &str, value: &PropValue) {
         let _ = (name, value);
     }
 
@@ -128,7 +130,7 @@ where
         self.delegate_ref().handle_input_event(name)
     }
 
-    fn handle_input_value(&self, name: &str, value: &ElementValue) {
+    fn handle_input_value(&self, name: &str, value: &PropValue) {
         self.delegate_ref().handle_input_value(name, value)
     }
 
@@ -153,7 +155,7 @@ impl ElementInputHandler for dyn ElementNodeImplDelegate {
     }
 
     #[inline]
-    fn handle_input_value(&self, name: &str, value: &ElementValue) {
+    fn handle_input_value(&self, name: &str, value: &PropValue) {
         ElementNodeImpl::handle_input_value(self, name, value);
     }
 
@@ -209,6 +211,8 @@ impl ElementInputHandler for dyn ElementNodeImplDelegate {
 /// # use delegate_trait::delegate_trait;
 /// # use retrace::core::*;
 /// # use retrace::element::*;
+/// # use retrace::prop_value::PropValue;
+/// # use retrace::standard_controls::DisplayControl;
 /// # use retrace::protocol::*;
 /// /// A boolean input element that keeps the value the user chose.
 /// #[delegate_trait(ElementNodeImplDelegate)]
@@ -220,7 +224,7 @@ impl ElementInputHandler for dyn ElementNodeImplDelegate {
 ///     fn base(&self) -> &ElementNodeBase {
 ///         &self.base
 ///     }
-///     fn handle_input_value(&self, name: &str, value: &ElementValue) {
+///     fn handle_input_value(&self, name: &str, value: &PropValue) {
 ///         if name == INPUT_VALUE && let Some(v) = value.as_bool() {
 ///             self.value.store(v, Ordering::Relaxed);
 ///         }
@@ -269,7 +273,7 @@ pub trait ElementNodeImpl: Send + Sync {
     ///
     /// `name` is [`INPUT_VALUE`](crate::protocol::INPUT_VALUE) to indicate the "value of
     /// the element" for the element input controls.
-    fn handle_input_value(&self, name: &str, value: &ElementValue) {
+    fn handle_input_value(&self, name: &str, value: &PropValue) {
         self.base().input_received(name);
         let _ = value;
     }
@@ -293,14 +297,14 @@ pub trait ElementNodeImpl: Send + Sync {
             base.complete_slots(id, Some(slot_names), false, update_sink);
         }
     }
-    /// [`ElementControl::set_prop`] for the element: set a property on the element.
-    fn set_prop_impl(&self, name: &'static str, value: ElementValue) {
+    /// [`DisplayControl::set_prop`] for the element: set a property on the element.
+    fn set_prop_impl(&self, name: &'static str, value: PropValue) {
         self.base().set_prop(name, value)
     }
 
-    /// [`ElementControl::init_prop`] for the element: set a default property value on
+    /// [`DisplayControl::init_prop`] for the element: set a default property value on
     /// the element, if it is being newly added to the UI.
-    fn init_prop_impl(&self, name: &'static str, value: ElementValue) {
+    fn init_prop_impl(&self, name: &'static str, value: PropValue) {
         self.base().init_prop(name, value)
     }
 
@@ -335,17 +339,19 @@ impl Node for dyn ElementNodeImplDelegate {
     }
 }
 
-impl ElementControl for dyn ElementNodeImplDelegate {
+impl DisplayControl for dyn ElementNodeImplDelegate {
     #[inline]
-    fn set_prop(&self, name: &'static str, value: ElementValue) {
+    fn set_prop(&self, name: &'static str, value: PropValue) {
         ElementNodeImpl::set_prop_impl(self, name, value)
     }
 
     #[inline]
-    fn init_prop(&self, name: &'static str, value: ElementValue) {
+    fn init_prop(&self, name: &'static str, value: PropValue) {
         ElementNodeImpl::init_prop_impl(self, name, value)
     }
+}
 
+impl ElementControl for dyn ElementNodeImplDelegate {
     #[inline]
     fn slot<'x>(&'x self, name: &'static str) -> &'x dyn ChildPosition {
         ElementNodeImpl::slot_impl(self, name)
@@ -361,36 +367,12 @@ impl ElementControl for dyn ElementNodeImplDelegate {
 // Element control interface
 //=============================================================================
 
-/// This is the basic control interface that is returned when a display-only element node
-/// is added to the UI.  Nodes that accept user input will return a sub-trait.
+/// This is the basic control interface that is returned when an element node is added
+/// to the UI.  Nodes that accept user input will return a sub-trait.
 ///
-/// This interface allows all the properties of the element to be set and all the slots
-/// to be filled.
-pub trait ElementControl {
-    /// Set a property on the element.  The set of properties that an element supports is
-    /// determined by the element's `iface` and `style`, and by the presenter in use.
-    ///
-    /// It is not an error to set a property that isn't supported by the targeted element.
-    /// It simply won't have the desired effect.
-    ///
-    /// It is also not an error to set a property with the wrong type of value.  It may
-    /// work, or the property may be cleared.
-    ///
-    /// Callers must generally know that the properties they use are supported.
-    ///
-    /// Note that no attempt is made to avoid sending the prop to the underlying element
-    /// unnecessarily by comparing the new value of the property to the old one.  If this
-    /// method is called, then the prop will be set on the underlying element when the
-    /// node is completed.
-    fn set_prop(&self, name: &'static str, value: ElementValue);
-
-    /// Set a default property value on the element.
-    ///
-    /// This is equivalent to [`set_prop`](Self::set_prop), but it only takes effect if
-    /// the element is being newly added to the UI: if it was just created or it's being
-    /// reused after being archived.
-    fn init_prop(&self, name: &'static str, value: ElementValue);
-
+/// This interface allows all the properties of the element to be set (through
+/// [`DisplayControl`]), all the slots to be filled, and its events to be read.
+pub trait ElementControl: DisplayControl {
     /// Get the [`NodeSite`] corresponding to a slot of the element.  Use [`SLOT_MAIN`]
     /// (the empty string) for the default/main slot.
     ///
@@ -416,17 +398,9 @@ pub trait ElementControl {
 /// `#[delegate_trait(ElementNodeImplDelegate)]`.
 impl<T> ElementControl for T
 where
-    T: DelegateProvider,
+    T: DelegateProvider + DisplayControl,
     T::Target: ElementControl,
 {
-    fn set_prop(&self, name: &'static str, value: ElementValue) {
-        self.delegate_ref().set_prop(name, value)
-    }
-
-    fn init_prop(&self, name: &'static str, value: ElementValue) {
-        self.delegate_ref().init_prop(name, value)
-    }
-
     fn slot<'x>(&'x self, name: &'static str) -> &'x dyn ChildPosition {
         self.delegate_ref().slot(name)
     }
@@ -517,7 +491,7 @@ struct ElementState {
     /// The element's ID in the presenter, once created.
     id: Option<ElementId>,
     /// Properties set since the last `complete`, in order, without duplicate names.
-    props: Vec<(&'static str, ElementValue)>,
+    props: Vec<(&'static str, PropValue)>,
     /// Listener flags per event name; see the `LF_*` constants.
     listener_flags: Vec<(&'static str, u8)>,
 }
@@ -538,9 +512,9 @@ impl ElementState {
 /// A base is owned by an [`ElementNodeImpl`], which returns it from
 /// [`ElementNodeImpl::base`].  The base's methods are the default behaviour of the
 /// instance's `Node` lifecycle ([`complete`](Self::complete), [`render`](Self::render),
-/// [`archive`](Self::archive)) and of its [`ElementControl`] interface
-/// ([`set_prop`](Self::set_prop), [`init_prop`](Self::init_prop), [`slot`](Self::slot),
-/// [`has_event`](Self::has_event)); an instance that overrides one of the `*_impl`
+/// [`archive`](Self::archive)) and of its [`DisplayControl`] and [`ElementControl`]
+/// interfaces ([`set_prop`](Self::set_prop), [`init_prop`](Self::init_prop),
+/// [`slot`](Self::slot), [`has_event`](Self::has_event)); an instance that overrides one of the `*_impl`
 /// methods calls the base's version for the default, like a subclass calling `super`.
 /// Slots are reached through [`ElementControl::slot`], which hands out the slot's own
 /// position, valid for as long as the node lives.
@@ -688,7 +662,7 @@ impl ElementNodeBase {
     }
     /// Set the value of a property on the element: the default behaviour of
     /// [`ElementNodeImpl::set_prop_impl`].
-    pub fn set_prop(&self, name: &'static str, value: ElementValue) {
+    pub fn set_prop(&self, name: &'static str, value: PropValue) {
         let mut state = self.state.lock();
         if let Some((_, v)) = state.props.iter_mut().find(|(n, _)| *n == name) {
             *v = value;
@@ -699,7 +673,7 @@ impl ElementNodeBase {
 
     /// Set the value of a property on the element if it is being newly added to the UI:
     /// the default behaviour of [`ElementNodeImpl::init_prop_impl`].
-    pub fn init_prop(&self, name: &'static str, value: ElementValue) {
+    pub fn init_prop(&self, name: &'static str, value: PropValue) {
         if self.state.lock().id.is_none() {
             self.set_prop(name, value);
         }
@@ -745,7 +719,7 @@ impl ElementNodeBase {
         // Gather everything to send while holding the lock, then send it without.
         let (props, listeners) = {
             let mut state = self.state.lock();
-            let props: Vec<(&'static str, ElementValue)> = state.props.drain(..).collect();
+            let props: Vec<(&'static str, PropValue)> = state.props.drain(..).collect();
             let mut changes = false;
             for (_, flags) in &mut state.listener_flags {
                 if ((*flags ^ (*flags >> 6)) & LF_SET) != 0 {
@@ -1183,7 +1157,7 @@ impl ElementPanelHandler for RetracePanelHandler {
         target_id: ElementId,
         update_sink: &mut dyn ElementPanelUpdateSink,
         name: &str,
-        value: &ElementValue,
+        value: &PropValue,
     ) {
         self.dispatch_input(target_id, update_sink, name, |handler| {
             handler.handle_input_value(name, value)

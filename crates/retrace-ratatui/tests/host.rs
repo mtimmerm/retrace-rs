@@ -24,7 +24,7 @@ use retrace::element::{
 };
 use retrace::flex::ErrorReporter;
 use retrace::protocol::{ElementId, INPUT_BLUR, INPUT_CLICK, INPUT_FOCUS, SLOT_MAIN};
-use retrace::standard_controls::StandardDS;
+use retrace::standard_controls::{DisplayControl, StandardDS};
 use retrace::standard_elements::{SLOT_LABEL, StandardElementDS};
 use retrace_ratatui::standard_containers::ColElement;
 use retrace_ratatui::{

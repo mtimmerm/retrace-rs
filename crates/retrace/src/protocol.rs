@@ -36,6 +36,7 @@
 use std::sync::Arc;
 
 use crate::core::TextContentSink;
+use crate::prop_value::PropValue;
 
 //=============================================================================
 // Input event / value names
@@ -86,105 +87,6 @@ pub type ElementId = u32;
 
 /// The element ID of the panel root, which the application creates before using it.
 pub const TARGET_ID_ROOT: ElementId = 0;
-
-//=============================================================================
-// Values
-//=============================================================================
-
-/// A value that can be specified for an element property, or reported as an input
-/// value from an element.
-///
-/// `From` conversions exist for the natural Rust types, and `Option<T>` maps `None` to
-/// [`Null`](Self::Null), so `node.set_prop("enabled", true.into())` and
-/// `ElementValue::from(Some(3.0))` both work.
-#[derive(Clone, Debug, PartialEq, Default)]
-pub enum ElementValue {
-    /// No value / cleared.
-    #[default]
-    Null,
-    /// A boolean.
-    Bool(bool),
-    /// A number.  All numeric values in the protocol are floating point.
-    Number(f64),
-    /// A string.
-    String(String),
-}
-
-impl ElementValue {
-    /// Is this the `Null` value?
-    pub fn is_null(&self) -> bool {
-        matches!(self, ElementValue::Null)
-    }
-    /// The boolean, if this is a `Bool`.
-    pub fn as_bool(&self) -> Option<bool> {
-        match self {
-            ElementValue::Bool(b) => Some(*b),
-            _ => None,
-        }
-    }
-    /// The number, if this is a `Number`.
-    pub fn as_number(&self) -> Option<f64> {
-        match self {
-            ElementValue::Number(n) => Some(*n),
-            _ => None,
-        }
-    }
-    /// The string, if this is a `String`.
-    pub fn as_str(&self) -> Option<&str> {
-        match self {
-            ElementValue::String(s) => Some(s),
-            _ => None,
-        }
-    }
-}
-
-impl From<bool> for ElementValue {
-    #[inline]
-    fn from(v: bool) -> Self {
-        ElementValue::Bool(v)
-    }
-}
-impl From<f64> for ElementValue {
-    #[inline]
-    fn from(v: f64) -> Self {
-        ElementValue::Number(v)
-    }
-}
-impl From<f32> for ElementValue {
-    #[inline]
-    fn from(v: f32) -> Self {
-        ElementValue::Number(v.into())
-    }
-}
-impl From<i32> for ElementValue {
-    #[inline]
-    fn from(v: i32) -> Self {
-        ElementValue::Number(v.into())
-    }
-}
-impl From<u32> for ElementValue {
-    #[inline]
-    fn from(v: u32) -> Self {
-        ElementValue::Number(v.into())
-    }
-}
-impl From<&str> for ElementValue {
-    #[inline]
-    fn from(v: &str) -> Self {
-        ElementValue::String(v.to_owned())
-    }
-}
-impl From<String> for ElementValue {
-    #[inline]
-    fn from(v: String) -> Self {
-        ElementValue::String(v)
-    }
-}
-impl<T: Into<ElementValue>> From<Option<T>> for ElementValue {
-    fn from(v: Option<T>) -> Self {
-        v.map_or(ElementValue::Null, Into::into)
-    }
-}
 
 //=============================================================================
 // Host and handler
@@ -254,7 +156,7 @@ pub trait ElementPanelHandler: Send {
         target_id: ElementId,
         update_sink: &mut dyn ElementPanelUpdateSink,
         name: &str,
-        value: &ElementValue,
+        value: &PropValue,
     ) {
         let _ = (target_id, update_sink, name, value);
     }
@@ -339,7 +241,7 @@ pub trait ElementPanelUpdateSink {
     fn set_element_listeners(&mut self, target_id: ElementId, events: &[&str]);
 
     /// Set a property of the element at `target_id`.
-    fn set_element_prop(&mut self, target_id: ElementId, name: &str, value: &ElementValue);
+    fn set_element_prop(&mut self, target_id: ElementId, name: &str, value: &PropValue);
 
     /// Update the content of the element at `target_id`.  Use [`TARGET_ID_ROOT`] to
     /// update the panel root content.
@@ -369,20 +271,4 @@ pub trait ElementContentProvider {
 pub trait ElementContentSink: TextContentSink {
     /// Append the element with ID `target_id` to the content.
     fn add_element(&mut self, target_id: ElementId);
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn value_conversions() {
-        assert_eq!(ElementValue::from(true), ElementValue::Bool(true));
-        assert_eq!(ElementValue::from(2), ElementValue::Number(2.0));
-        assert_eq!(ElementValue::from("x"), ElementValue::String("x".into()));
-        assert_eq!(ElementValue::from(None::<bool>), ElementValue::Null);
-        assert_eq!(ElementValue::from(Some(1.5)), ElementValue::Number(1.5));
-        assert_eq!(ElementValue::from("s").as_str(), Some("s"));
-        assert!(ElementValue::default().is_null());
-    }
 }
