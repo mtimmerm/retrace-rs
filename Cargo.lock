@@ -260,6 +260,8 @@ dependencies = [
 [[package]]
 name = "delegate-trait"
 version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0861b9083a80025ca9eb1d8a258d2fcdb7e6bdf50c5a7cf9f3e6d6500f4966b5"
 dependencies = [
  "delegate-trait-macros",
 ]
@@ -267,6 +269,8 @@ dependencies = [
 [[package]]
 name = "delegate-trait-macros"
 version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8f653e90c8dcde301c0c056a13e02a4b1281ff5b402d5db2de3387f147d3f1cf"
 dependencies = [
  "proc-macro2",
  "quote",

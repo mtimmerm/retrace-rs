@@ -13,7 +13,7 @@ rust-version = "1.88"
 # Dependency versions shared by the crates, so that they stay consistent.
 [workspace.dependencies]
 retrace = { path = "crates/retrace", version = "0.1.0" }
-delegate-trait = { path = "../delegate-target/delegate-trait"}
+delegate-trait = "1.0.0"
 # Small, non-poisoning mutexes for the interior mutability of nodes and sites.
 parking_lot = "0.12"
 # The terminal UI library that `retrace-ratatui` presents to.
