@@ -158,7 +158,7 @@ fn display_only(
 }
 
 /// A page count or number as a protocol value.
-fn number(n: usize) -> PropValue {
+fn number(n: usize) -> PropValue<'static> {
     PropValue::Number(n as f64)
 }
 
@@ -194,7 +194,7 @@ impl DisplayComponent for ElementDisplayComponent {
 #[delegate_trait(ElementNodeImplDelegate)]
 struct FormatterNode {
     base: ElementNodeBase,
-    value: Mutex<PropValue>,
+    value: Mutex<PropValue<'static>>,
 }
 
 impl ElementNodeImpl for FormatterNode {
@@ -209,7 +209,7 @@ impl FormatterNode {
         site: &dyn ChildPosition,
         iface: &'static str,
         style: &'static str,
-        value: PropValue,
+        value: PropValue<'_>,
     ) -> Arc<Self> {
         site.reuse_or_set(
             |old: &Self| {
@@ -218,7 +218,7 @@ impl FormatterNode {
                     let mut current = old.value.lock();
                     if *current != value {
                         old.base.set_prop(PROP_VALUE, value.clone());
-                        *current = value.clone();
+                        current.set_value(&value);
                     }
                     true
                 } else {
@@ -228,7 +228,7 @@ impl FormatterNode {
             |ctx| {
                 let node = Arc::new_cyclic(|weak: &Weak<Self>| Self {
                     base: ElementNodeBase::new(ctx.clone(), iface, style, weak.clone()),
-                    value: Mutex::new(value.clone()),
+                    value: Mutex::new(value.clone_static()),
                 });
                 node.base.init_prop(PROP_VALUE, value.clone());
                 node
@@ -425,7 +425,7 @@ impl ElementNodeImpl for PageNode {
     }
 
     /// The user changed the page: the element's value is the new page number.
-    fn handle_input_value(&self, name: &str, value: &PropValue) {
+    fn handle_input_value(&self, name: &str, value: &PropValue<'_>) {
         if name == INPUT_VALUE
             && let Some(page_number) = value.as_number()
         {
@@ -772,7 +772,7 @@ struct InputBase<V> {
     state: Mutex<InputState<V>>,
 }
 
-impl<V: PartialEq + Clone + Into<PropValue>> InputBase<V> {
+impl<V: PartialEq + Clone + Into<PropValue<'static>>> InputBase<V> {
     /// Create the base for an input element, and queue its initial props.
     fn new(
         ctx: Arc<dyn BuildContext>,
@@ -891,7 +891,7 @@ impl ElementNodeImpl for BooleanNode {
         &self.input.base
     }
 
-    fn handle_input_value(&self, name: &str, value: &PropValue) {
+    fn handle_input_value(&self, name: &str, value: &PropValue<'_>) {
         if name == INPUT_VALUE
             && let Some(value) = value.as_bool()
         {
@@ -965,7 +965,7 @@ impl ElementNodeImpl for NumberNode {
         &self.input.base
     }
 
-    fn handle_input_value(&self, name: &str, value: &PropValue) {
+    fn handle_input_value(&self, name: &str, value: &PropValue<'_>) {
         if name == INPUT_VALUE
             && let Some(value) = value.as_number()
         {
@@ -1062,7 +1062,7 @@ impl ElementNodeImpl for StringNode {
         &self.input.base
     }
 
-    fn handle_input_value(&self, name: &str, value: &PropValue) {
+    fn handle_input_value(&self, name: &str, value: &PropValue<'_>) {
         if name == INPUT_VALUE
             && let Some(value) = value.as_str()
         {

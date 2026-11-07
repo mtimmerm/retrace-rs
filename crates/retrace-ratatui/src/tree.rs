@@ -79,7 +79,7 @@ impl ElementWidgetImpl for UnsupportedWidget {
 
     // Nothing changes its (empty) layout, so its constraints are never invalidated:
     // updates are only stored.
-    fn set_prop(&self, name: &str, value: &PropValue) -> bool {
+    fn set_prop(&self, name: &str, value: &PropValue<'_>) -> bool {
         self.base.store_prop(name, value);
         false
     }
@@ -209,7 +209,7 @@ impl ElementPanelUpdateSink for TreeUpdater<'_> {
         }
     }
 
-    fn set_element_prop(&mut self, target_id: ElementId, name: &str, value: &PropValue) {
+    fn set_element_prop(&mut self, target_id: ElementId, name: &str, value: &PropValue<'_>) {
         if let Some(element) = self.tree.get(target_id)
             && element.set_prop(name, value)
         {

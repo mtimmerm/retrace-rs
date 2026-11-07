@@ -78,7 +78,7 @@ impl ElementNodeImpl for ToggleNode {
     fn base(&self) -> &ElementNodeBase {
         &self.base
     }
-    fn handle_input_value(&self, name: &str, value: &PropValue) {
+    fn handle_input_value(&self, name: &str, value: &PropValue<'_>) {
         if name == INPUT_VALUE
             && let Some(v) = value.as_bool()
             && v != self.value.load(Ordering::SeqCst)

@@ -99,7 +99,7 @@ pub trait ElementInputHandler: Send + Sync {
     ///
     /// `name` is [`INPUT_VALUE`](crate::protocol::INPUT_VALUE) to indicate the "value of
     /// the element" for the element input controls.
-    fn handle_input_value(&self, name: &str, value: &PropValue) {
+    fn handle_input_value(&self, name: &str, value: &PropValue<'_>) {
         let _ = (name, value);
     }
 
@@ -130,7 +130,7 @@ where
         self.delegate_ref().handle_input_event(name)
     }
 
-    fn handle_input_value(&self, name: &str, value: &PropValue) {
+    fn handle_input_value(&self, name: &str, value: &PropValue<'_>) {
         self.delegate_ref().handle_input_value(name, value)
     }
 
@@ -155,7 +155,7 @@ impl ElementInputHandler for dyn ElementNodeImplDelegate {
     }
 
     #[inline]
-    fn handle_input_value(&self, name: &str, value: &PropValue) {
+    fn handle_input_value(&self, name: &str, value: &PropValue<'_>) {
         ElementNodeImpl::handle_input_value(self, name, value);
     }
 
@@ -224,7 +224,7 @@ impl ElementInputHandler for dyn ElementNodeImplDelegate {
 ///     fn base(&self) -> &ElementNodeBase {
 ///         &self.base
 ///     }
-///     fn handle_input_value(&self, name: &str, value: &PropValue) {
+///     fn handle_input_value(&self, name: &str, value: &PropValue<'_>) {
 ///         if name == INPUT_VALUE && let Some(v) = value.as_bool() {
 ///             self.value.store(v, Ordering::Relaxed);
 ///         }
@@ -273,7 +273,7 @@ pub trait ElementNodeImpl: Send + Sync {
     ///
     /// `name` is [`INPUT_VALUE`](crate::protocol::INPUT_VALUE) to indicate the "value of
     /// the element" for the element input controls.
-    fn handle_input_value(&self, name: &str, value: &PropValue) {
+    fn handle_input_value(&self, name: &str, value: &PropValue<'_>) {
         self.base().input_received(name);
         let _ = value;
     }
@@ -298,13 +298,13 @@ pub trait ElementNodeImpl: Send + Sync {
         }
     }
     /// [`DisplayControl::set_prop`] for the element: set a property on the element.
-    fn set_prop_impl(&self, name: &'static str, value: PropValue) {
+    fn set_prop_impl(&self, name: &'static str, value: PropValue<'_>) {
         self.base().set_prop(name, value)
     }
 
     /// [`DisplayControl::init_prop`] for the element: set a default property value on
     /// the element, if it is being newly added to the UI.
-    fn init_prop_impl(&self, name: &'static str, value: PropValue) {
+    fn init_prop_impl(&self, name: &'static str, value: PropValue<'_>) {
         self.base().init_prop(name, value)
     }
 
@@ -341,12 +341,12 @@ impl Node for dyn ElementNodeImplDelegate {
 
 impl DisplayControl for dyn ElementNodeImplDelegate {
     #[inline]
-    fn set_prop(&self, name: &'static str, value: PropValue) {
+    fn set_prop(&self, name: &'static str, value: PropValue<'_>) {
         ElementNodeImpl::set_prop_impl(self, name, value)
     }
 
     #[inline]
-    fn init_prop(&self, name: &'static str, value: PropValue) {
+    fn init_prop(&self, name: &'static str, value: PropValue<'_>) {
         ElementNodeImpl::init_prop_impl(self, name, value)
     }
 }
@@ -491,7 +491,7 @@ struct ElementState {
     /// The element's ID in the presenter, once created.
     id: Option<ElementId>,
     /// Properties set since the last `complete`, in order, without duplicate names.
-    props: Vec<(&'static str, PropValue)>,
+    props: Vec<(&'static str, PropValue<'static>)>,
     /// Listener flags per event name; see the `LF_*` constants.
     listener_flags: Vec<(&'static str, u8)>,
 }
@@ -662,18 +662,18 @@ impl ElementNodeBase {
     }
     /// Set the value of a property on the element: the default behaviour of
     /// [`ElementNodeImpl::set_prop_impl`].
-    pub fn set_prop(&self, name: &'static str, value: PropValue) {
+    pub fn set_prop(&self, name: &'static str, value: PropValue<'_>) {
         let mut state = self.state.lock();
         if let Some((_, v)) = state.props.iter_mut().find(|(n, _)| *n == name) {
-            *v = value;
+            *v = value.to_static();
         } else {
-            state.props.push((name, value));
+            state.props.push((name, value.to_static()));
         }
     }
 
     /// Set the value of a property on the element if it is being newly added to the UI:
     /// the default behaviour of [`ElementNodeImpl::init_prop_impl`].
-    pub fn init_prop(&self, name: &'static str, value: PropValue) {
+    pub fn init_prop(&self, name: &'static str, value: PropValue<'_>) {
         if self.state.lock().id.is_none() {
             self.set_prop(name, value);
         }
@@ -719,7 +719,7 @@ impl ElementNodeBase {
         // Gather everything to send while holding the lock, then send it without.
         let (props, listeners) = {
             let mut state = self.state.lock();
-            let props: Vec<(&'static str, PropValue)> = state.props.drain(..).collect();
+            let props: Vec<(&'static str, PropValue<'static>)> = state.props.drain(..).collect();
             let mut changes = false;
             for (_, flags) in &mut state.listener_flags {
                 if ((*flags ^ (*flags >> 6)) & LF_SET) != 0 {
@@ -1157,7 +1157,7 @@ impl ElementPanelHandler for RetracePanelHandler {
         target_id: ElementId,
         update_sink: &mut dyn ElementPanelUpdateSink,
         name: &str,
-        value: &PropValue,
+        value: &PropValue<'_>,
     ) {
         self.dispatch_input(target_id, update_sink, name, |handler| {
             handler.handle_input_value(name, value)

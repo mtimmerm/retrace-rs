@@ -156,7 +156,7 @@ pub trait ElementPanelHandler: Send {
         target_id: ElementId,
         update_sink: &mut dyn ElementPanelUpdateSink,
         name: &str,
-        value: &PropValue,
+        value: &PropValue<'_>,
     ) {
         let _ = (target_id, update_sink, name, value);
     }
@@ -241,7 +241,7 @@ pub trait ElementPanelUpdateSink {
     fn set_element_listeners(&mut self, target_id: ElementId, events: &[&str]);
 
     /// Set a property of the element at `target_id`.
-    fn set_element_prop(&mut self, target_id: ElementId, name: &str, value: &PropValue);
+    fn set_element_prop(&mut self, target_id: ElementId, name: &str, value: &PropValue<'_>);
 
     /// Update the content of the element at `target_id`.  Use [`TARGET_ID_ROOT`] to
     /// update the panel root content.

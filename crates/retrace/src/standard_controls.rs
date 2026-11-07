@@ -118,14 +118,14 @@ pub trait DisplayControl {
     /// unnecessarily by comparing the new value of the property to the old one.  If this
     /// method is called, then the prop will be sent when the control's node is
     /// completed.
-    fn set_prop(&self, name: &'static str, value: PropValue);
+    fn set_prop(&self, name: &'static str, value: PropValue<'_>);
 
     /// Set a default property value on the control.
     ///
     /// This is equivalent to [`set_prop`](Self::set_prop), but it only takes effect if
     /// the control is being newly added to the UI: if it was just created or it's being
     /// reused after being archived.
-    fn init_prop(&self, name: &'static str, value: PropValue);
+    fn init_prop(&self, name: &'static str, value: PropValue<'_>);
 }
 
 /// Every [`DelegateProvider`] whose delegate target is a `DisplayControl` is a
@@ -139,21 +139,21 @@ where
     T::Target: DisplayControl,
 {
     #[inline]
-    fn set_prop(&self, name: &'static str, value: PropValue) {
+    fn set_prop(&self, name: &'static str, value: PropValue<'_>) {
         self.delegate_ref().set_prop(name, value);
     }
 
     #[inline]
-    fn init_prop(&self, name: &'static str, value: PropValue) {
+    fn init_prop(&self, name: &'static str, value: PropValue<'_>) {
         self.delegate_ref().init_prop(name, value);
     }
 }
 
 impl DisplayControl for StandardNullControl {
-    fn set_prop(&self, name: &'static str, value: PropValue) {
+    fn set_prop(&self, name: &'static str, value: PropValue<'_>) {
         let _ = (name, value);
     }
-    fn init_prop(&self, name: &'static str, value: PropValue) {
+    fn init_prop(&self, name: &'static str, value: PropValue<'_>) {
         let _ = (name, value);
     }
 }

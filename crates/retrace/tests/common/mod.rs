@@ -65,7 +65,7 @@ impl ElementPanelUpdateSink for RecordingSink {
         self.log
             .push(format!("listeners #{target_id} {}", events.join(",")));
     }
-    fn set_element_prop(&mut self, target_id: ElementId, name: &str, value: &PropValue) {
+    fn set_element_prop(&mut self, target_id: ElementId, name: &str, value: &PropValue<'_>) {
         self.log.push(format!("prop #{target_id} {name}={value:?}"));
     }
     fn set_element_slot(
@@ -123,7 +123,11 @@ impl Harness {
         std::mem::take(&mut self.sink.log)
     }
 
-    pub fn input_value(&mut self, id: ElementId, value: impl Into<PropValue>) -> Vec<String> {
+    pub fn input_value<'v>(
+        &mut self,
+        id: ElementId,
+        value: impl Into<PropValue<'v>>,
+    ) -> Vec<String> {
         self.handler
             .handle_input_value(id, &mut self.sink, INPUT_VALUE, &value.into());
         self.take_log()
