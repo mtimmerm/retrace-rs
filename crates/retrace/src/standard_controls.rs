@@ -880,7 +880,8 @@ pub trait StandardDS: Send + Sync {
 /// method to the corresponding component.
 impl<T> StandardDS for T
 where
-    T: DelegateProvider<Target = dyn StandardDSProvider> + Send + Sync,
+    T: DelegateProvider + Send + Sync,
+    T::Target: StandardDSProvider,
 {
     fn icon(&self, site: &dyn ChildPosition, name: &'static str) {
         self.delegate_ref()
@@ -1046,7 +1047,7 @@ where
 /// replace the ones that are implemented.
 #[derive(Clone)]
 #[non_exhaustive]
-#[delegate_trait(StandardDSProvider)]
+#[delegate_trait(StandardDSProviderDelegate)]
 pub struct StandardDSComponents {
     /// The [`IconComponent`] implementation.
     pub icon_impl: Arc<dyn IconComponent>,
@@ -1100,7 +1101,8 @@ impl Default for StandardDSComponents {
 /// A provider of the components of the standard design system.
 ///
 /// A design system implementation gets a blanket implementation of [`StandardDS`] by
-/// implementing this trait and declaring `#[delegate_trait(StandardDSProvider)]`.
+/// implementing this trait and declaring `#[delegate_trait(StandardDSProviderDelegate)]`.
+#[delegate_trait(StandardDSProviderDelegate)]
 pub trait StandardDSProvider {
     /// Get the standard components.
     fn standard_components(&self) -> &StandardDSComponents;

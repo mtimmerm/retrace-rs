@@ -16,8 +16,8 @@ use retrace::protocol::{
 };
 
 use crate::widget::{
-    ElementWidget, ElementWidgetBase, ElementWidgetFactory, ElementWidgetImpl, SizeConstraint,
-    SlotItem, TerminalMetrics,
+    ElementWidget, ElementWidgetBase, ElementWidgetFactory, ElementWidgetImpl,
+    ElementWidgetImplDelegate, SizeConstraint, SlotItem, TerminalMetrics,
 };
 
 //=============================================================================
@@ -53,7 +53,7 @@ impl Error for UnsupportedElement {}
 /// The widget that stands in for an element with no registered factory.  It takes no
 /// space and draws nothing, but it keeps the element's props, listeners, and slots like
 /// any other widget, so the rest of the UI is unaffected.
-#[delegate_trait(ElementWidgetImpl)]
+#[delegate_trait(ElementWidgetImplDelegate)]
 pub struct UnsupportedWidget {
     base: ElementWidgetBase,
 }

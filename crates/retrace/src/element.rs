@@ -13,10 +13,10 @@
 //!   element-based UI provides (`InterfaceKey::<dyn ElementPanelContext>::get(ctx)`),
 //!   through which element nodes allocate IDs, register for input, and request
 //!   refreshes.
-//! - [`ElementNodeBase`] and [`ElementNodeImpl`]: the [`Node`](crate::core::Node) implementation for
+//! - [`ElementNodeBase`] and [`ElementNodeImpl`]: the [`Node`] implementation for
 //!   elements, in the same delegation shape as the [`components`](crate::components)
 //!   module.  An element node is a struct that owns an `ElementNodeBase`, implements
-//!   `ElementNodeImpl`, and declares `#[delegate_trait(ElementNodeImpl)]`; blanket
+//!   `ElementNodeImpl`, and declares `#[delegate_trait(ElementNodeImplDelegate)]`; blanket
 //!   implementations then make it a `Node`, the [`ElementControl`] returned when the
 //!   element is added to the UI, and the [`ElementInputHandler`] for the element.
 //!   [`DisplayOnlyElementNode`] is the ready-made node for display-only elements.
@@ -56,12 +56,12 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock, Weak};
 
-use delegate_trait::{DelegateProvider, DelegateRef, delegate_trait};
+use delegate_trait::{DelegateProvider, delegate_trait};
 use parking_lot::Mutex;
 
 use crate::components::EncapsulatedComponent;
 use crate::core::{
-    BuildContext, ChildPosition, CompletionContext, NodeDelegate, NodeSite, RefreshProc, RootSite,
+    BuildContext, ChildPosition, CompletionContext, Node, NodeSite, RefreshProc, RootSite,
     TextContentSink,
 };
 use crate::flex::{ErrorReporter, FlexObject, InterfaceKey, InterfaceRequest};
@@ -121,7 +121,8 @@ pub trait ElementInputHandler: Send + Sync {
 /// [`ElementNodeImpl`].
 impl<T> ElementInputHandler for T
 where
-    T: DelegateProvider<Target = dyn ElementNodeImpl> + Send + Sync,
+    T: DelegateProvider + Send + Sync,
+    T::Target: ElementInputHandler,
 {
     fn handle_input_event(&self, name: &str) {
         self.delegate_ref().handle_input_event(name)
@@ -141,8 +142,31 @@ where
         slot_names: &[&'static str],
     ) {
         self.delegate_ref()
-            .delegate()
             .handle_content_refresh(update_sink, slot_names)
+    }
+}
+
+impl ElementInputHandler for dyn ElementNodeImplDelegate {
+    fn handle_input_event(&self, name: &str) {
+        ElementNodeImpl::handle_input_event(self, name);
+    }
+
+    fn handle_input_value(&self, name: &str, value: &ElementValue) {
+        ElementNodeImpl::handle_input_value(self, name, value);
+    }
+
+    fn handle_resize(&self, name: &str, width: f64, height: f64) {
+        ElementNodeImpl::handle_resize(self, name, width, height);
+    }
+
+    /// [`ElementInputHandler::handle_content_refresh`] for the element: complete the
+    /// named slots and send their content where it changed.
+    fn handle_content_refresh(
+        &self,
+        update_sink: &mut dyn ElementPanelUpdateSink,
+        slot_names: &[&'static str],
+    ) {
+        ElementNodeImpl::handle_content_refresh(self, update_sink, slot_names);
     }
 }
 
@@ -152,12 +176,13 @@ where
 
 /// The trait for element node instances that delegate to an [`ElementNodeBase`].
 ///
-/// An implementation should normally declare `#[delegate_trait(ElementNodeImpl)]`, to pick
-/// up some blanket implementations:
+/// An implementation should normally declare `#[delegate_trait(ElementNodeImplDelegate)]`,
+/// which makes it a provider of the `dyn ElementNodeImplDelegate` target and so picks
+/// up the blanket implementations of the traits implemented for that target:
 ///
-/// - a [`Node`](crate::core::Node) whose lifecycle is run by the base;
+/// - a [`Node`] whose lifecycle is run by the base (through the `*_impl` methods);
 /// - an [`ElementControl`], the base control interface returned when the element is added to
-///   the UI, forwarding to the base;
+///   the UI, forwarding to the base (through the `*_impl` methods);
 /// - the [`ElementInputHandler`] for the element, which forwards input to the hooks
 ///   below.
 ///
@@ -167,8 +192,9 @@ where
 /// the element.  Input controls override them to update their input state, and must then
 /// call `input_received` themselves (as a subclass would call `super`).  They also
 /// implement their own control interface for the instance struct, which a component's
-/// `at` method can then return as an `Arc` of that trait.  [`DisplayOnlyElementNode`]
-/// is the instance for elements that need no hooks.
+/// `at` method can then return as an `Arc` of that trait.  The `*_impl` methods likewise
+/// have defaults that call the base, for an instance to override where it needs to.
+/// [`DisplayOnlyElementNode`] is the instance for elements that need no hooks.
 ///
 /// Like every node, an instance is used through `&self`; input state needs interior
 /// mutability (atomics or mutexes).
@@ -181,20 +207,20 @@ where
 /// # use retrace::element::*;
 /// # use retrace::protocol::*;
 /// /// A boolean input element that keeps the value the user chose.
-/// #[delegate_trait(ElementNodeImpl)]
+/// #[delegate_trait(ElementNodeImplDelegate)]
 /// struct Toggle {
 ///     base: ElementNodeBase,
 ///     value: AtomicBool,
 /// }
 /// impl ElementNodeImpl for Toggle {
-///     fn delegate(&self) -> &ElementNodeBase {
+///     fn base(&self) -> &ElementNodeBase {
 ///         &self.base
 ///     }
 ///     fn handle_input_value(&self, name: &str, value: &ElementValue) {
 ///         if name == INPUT_VALUE && let Some(v) = value.as_bool() {
 ///             self.value.store(v, Ordering::Relaxed);
 ///         }
-///         self.delegate().input_received(name);
+///         self.base().input_received(name);
 ///     }
 /// }
 ///
@@ -207,15 +233,31 @@ where
 ///     toggle
 /// }
 /// ```
+#[delegate_trait(ElementNodeImplDelegate)]
 pub trait ElementNodeImpl: Send + Sync {
     /// The base that supplies this instance's element and node machinery.
-    fn delegate(&self) -> &ElementNodeBase;
+    fn base(&self) -> &ElementNodeBase;
+
+    /// [`Node::complete`] for the element: create the element in the presenter on first
+    /// completion, send its pending properties and listener changes, and complete its
+    /// slots.  Returns `true` when the element was just created.
+    fn complete_impl(&self, cx: &mut dyn CompletionContext) -> bool {
+        self.base().complete(cx)
+    }
+    /// [`Node::render`] for the element: render the element's content into the target.
+    fn render_impl(&self, target: &mut dyn FlexObject) {
+        self.base().render(target)
+    }
+    /// [`Node::archive`] for the element: free the element in the presenter and clear its ID.
+    fn archive_impl(&self) {
+        self.base().archive();
+    }
 
     /// Handle an event notification sent from the element.
     ///
     /// `name` may be one of the `INPUT_*` constants, or a custom event name.
     fn handle_input_event(&self, name: &str) {
-        self.delegate().input_received(name);
+        self.base().input_received(name);
     }
 
     /// Called when a value related to the element is changed via the UI (*not* when it
@@ -224,30 +266,83 @@ pub trait ElementNodeImpl: Send + Sync {
     /// `name` is [`INPUT_VALUE`](crate::protocol::INPUT_VALUE) to indicate the "value of
     /// the element" for the element input controls.
     fn handle_input_value(&self, name: &str, value: &ElementValue) {
-        self.delegate().input_received(name);
+        self.base().input_received(name);
         let _ = value;
     }
 
     /// Called when the size of the element changes, if the element reports size changes
     /// (most don't).
     fn handle_resize(&self, name: &str, width: f64, height: f64) {
-        self.delegate().input_received(name);
+        self.base().input_received(name);
         let _ = (width, height);
+    }
+
+    /// [`ElementInputHandler::handle_content_refresh`] for the element: complete the
+    /// named slots and send their content where it changed.
+    fn handle_content_refresh(
+        &self,
+        update_sink: &mut dyn ElementPanelUpdateSink,
+        slot_names: &[&'static str],
+    ) {
+        let base = self.base();
+        if let Some(id) = base.id() {
+            base.complete_slots(id, Some(slot_names), false, update_sink);
+        }
+    }
+    /// [`ElementControl::set_prop`] for the element: set a property on the element.
+    fn set_prop_impl(&self, name: &'static str, value: ElementValue) {
+        self.base().set_prop(name, value)
+    }
+
+    /// [`ElementControl::init_prop`] for the element: set a default property value on
+    /// the element, if it is being newly added to the UI.
+    fn init_prop_impl(&self, name: &'static str, value: ElementValue) {
+        self.base().init_prop(name, value)
+    }
+
+    /// [`ElementControl::slot`] for the element: get the position corresponding to a
+    /// slot of the element.
+    fn slot_impl<'x>(&'x self, name: &'static str) -> &'x dyn ChildPosition {
+        self.base().slot(name)
+    }
+
+    /// [`ElementControl::has_event`] for the element: check whether the element received
+    /// the named event in the previous UI iteration.
+    fn has_event_impl(&self, name: &'static str) -> bool {
+        self.base().has_event(name)
     }
 }
 
-/// The [`Node`](crate::core::Node) lifecycle of an element instance is that of its base.
-impl NodeDelegate for DelegateRef<'_, dyn ElementNodeImpl> {
+/// The [`Node`] lifecycle of an element instance is that of its base.
+impl Node for dyn ElementNodeImplDelegate {
     fn complete(&self, cx: &mut dyn CompletionContext) -> bool {
-        self.target.delegate().complete(cx)
+        ElementNodeImpl::complete_impl(self, cx)
     }
 
     fn render(&self, target: &mut dyn FlexObject) {
-        self.target.delegate().render(target)
+        ElementNodeImpl::render_impl(self, target)
     }
 
     fn archive(&self) {
-        self.target.delegate().archive()
+        ElementNodeImpl::archive_impl(self)
+    }
+}
+
+impl ElementControl for dyn ElementNodeImplDelegate {
+    fn set_prop(&self, name: &'static str, value: ElementValue) {
+        ElementNodeImpl::set_prop_impl(self, name, value)
+    }
+
+    fn init_prop(&self, name: &'static str, value: ElementValue) {
+        ElementNodeImpl::init_prop_impl(self, name, value)
+    }
+
+    fn slot<'x>(&'x self, name: &'static str) -> &'x dyn ChildPosition {
+        ElementNodeImpl::slot_impl(self, name)
+    }
+
+    fn has_event(&self, name: &'static str) -> bool {
+        ElementNodeImpl::has_event_impl(self, name)
     }
 }
 
@@ -307,25 +402,26 @@ pub trait ElementControl {
 }
 
 /// Implement [`ElementControl`] for any ElementNodeImpl implementation that uses
-/// `#[delegate_trait(ElementNodeImpl)]`.
+/// `#[delegate_trait(ElementNodeImplDelegate)]`.
 impl<T> ElementControl for T
 where
-    T: DelegateProvider<Target = dyn ElementNodeImpl>,
+    T: DelegateProvider,
+    T::Target: ElementControl,
 {
     fn set_prop(&self, name: &'static str, value: ElementValue) {
-        self.delegate_ref().delegate().set_prop(name, value)
+        self.delegate_ref().set_prop(name, value)
     }
 
     fn init_prop(&self, name: &'static str, value: ElementValue) {
-        self.delegate_ref().delegate().init_prop(name, value)
+        self.delegate_ref().init_prop(name, value)
     }
 
-    fn slot(&self, name: &'static str) -> &dyn ChildPosition {
-        self.delegate_ref().target.delegate().slot(name)
+    fn slot<'x>(&'x self, name: &'static str) -> &'x dyn ChildPosition {
+        self.delegate_ref().slot(name)
     }
 
     fn has_event(&self, name: &'static str) -> bool {
-        self.delegate_ref().delegate().has_event(name)
+        self.delegate_ref().has_event(name)
     }
 }
 
@@ -425,13 +521,17 @@ impl ElementState {
 }
 
 /// The element and node machinery of an element instance: the element's identity,
-/// pending properties, listener flags, and slots, together with the [`Node`](crate::core::Node) lifecycle
+/// pending properties, listener flags, and slots, together with the [`Node`] lifecycle
 /// that creates, updates, and releases the element in the presenter.
 ///
 /// A base is owned by an [`ElementNodeImpl`], which returns it from
-/// [`ElementNodeImpl::delegate`].  The base implements [`NodeDelegate`] (the instance's
-/// `Node` lifecycle) and [`ElementControl`] (the instance's control interface).  Its
-/// slots are reached through [`ElementControl::slot`], which hands out the slot's own
+/// [`ElementNodeImpl::base`].  The base's methods are the default behaviour of the
+/// instance's `Node` lifecycle ([`complete`](Self::complete), [`render`](Self::render),
+/// [`archive`](Self::archive)) and of its [`ElementControl`] interface
+/// ([`set_prop`](Self::set_prop), [`init_prop`](Self::init_prop), [`slot`](Self::slot),
+/// [`has_event`](Self::has_event)); an instance that overrides one of the `*_impl`
+/// methods calls the base's version for the default, like a subclass calling `super`.
+/// Slots are reached through [`ElementControl::slot`], which hands out the slot's own
 /// position, valid for as long as the node lives.
 ///
 /// The base registers the *instance* with the panel as the element's
@@ -557,7 +657,7 @@ impl ElementNodeBase {
     /// Complete the element's slots (all of them, or only those named in `only`), and
     /// send the content of each to `sink` where it changed (or unconditionally, if
     /// `force`).
-    fn complete_slots(
+    pub fn complete_slots(
         &self,
         id: ElementId,
         only: Option<&[&'static str]>,
@@ -575,22 +675,9 @@ impl ElementNodeBase {
             }
         }
     }
-
-    /// [`ElementInputHandler::handle_content_refresh`] for the element: complete the
-    /// named slots and send their content where it changed.
-    pub fn handle_content_refresh(
-        &self,
-        update_sink: &mut dyn ElementPanelUpdateSink,
-        slot_names: &[&'static str],
-    ) {
-        if let Some(id) = self.id() {
-            self.complete_slots(id, Some(slot_names), false, update_sink);
-        }
-    }
-}
-
-impl ElementControl for ElementNodeBase {
-    fn set_prop(&self, name: &'static str, value: ElementValue) {
+    /// Set the value of a property on the element: the default behaviour of
+    /// [`ElementNodeImpl::set_prop_impl`].
+    pub fn set_prop(&self, name: &'static str, value: ElementValue) {
         let mut state = self.state.lock();
         if let Some((_, v)) = state.props.iter_mut().find(|(n, _)| *n == name) {
             *v = value;
@@ -599,17 +686,24 @@ impl ElementControl for ElementNodeBase {
         }
     }
 
-    fn init_prop(&self, name: &'static str, value: ElementValue) {
+    /// Set the value of a property on the element if it is being newly added to the UI:
+    /// the default behaviour of [`ElementNodeImpl::init_prop_impl`].
+    pub fn init_prop(&self, name: &'static str, value: ElementValue) {
         if self.state.lock().id.is_none() {
             self.set_prop(name, value);
         }
     }
 
-    fn slot(&self, name: &'static str) -> &dyn ChildPosition {
+    /// Get the position of a slot of the element, creating the slot if it doesn't exist
+    /// yet: the default behaviour of [`ElementNodeImpl::slot_impl`].
+    pub fn slot(&self, name: &'static str) -> &dyn ChildPosition {
         &self.slots.get_or_add(name, &self.ctx).site
     }
 
-    fn has_event(&self, name: &'static str) -> bool {
+    /// Check whether the element received the named event in the previous UI
+    /// iteration, and listen for it: the default behaviour of
+    /// [`ElementNodeImpl::has_event_impl`].
+    pub fn has_event(&self, name: &'static str) -> bool {
         // Add the event to the listener set so that it will be monitored.
         let mut state = self.state.lock();
         if state.flags_mut(name).is_none() {
@@ -620,13 +714,10 @@ impl ElementControl for ElementNodeBase {
         *flags |= LF_SET;
         received
     }
-}
-
-impl NodeDelegate for ElementNodeBase {
     /// Create the element in the presenter on first completion, send pending properties
     /// and listener changes, and complete the slots.  Returns `true` when the element was
     /// just created, so that the parent re-renders to include it.
-    fn complete(&self, cx: &mut dyn CompletionContext) -> bool {
+    pub fn complete(&self, cx: &mut dyn CompletionContext) -> bool {
         // Allocate the element on first completion.
         let (id, is_new) = match self.id() {
             Some(id) => (id, false),
@@ -684,7 +775,7 @@ impl NodeDelegate for ElementNodeBase {
     }
 
     /// Add the element to the content being rendered.
-    fn render(&self, target: &mut dyn FlexObject) {
+    pub fn render(&self, target: &mut dyn FlexObject) {
         if let Some(id) = self.id()
             && let Some(sink) = InterfaceKey::<dyn ElementContentSink>::get_mut(target)
         {
@@ -693,7 +784,7 @@ impl NodeDelegate for ElementNodeBase {
     }
 
     /// Archive the slots and release the element.
-    fn archive(&self) {
+    pub fn archive(&self) {
         for slot in self.slots.iter() {
             slot.site.archive();
         }
@@ -716,7 +807,7 @@ impl Drop for ElementNodeBase {
 /// The element node for display-only elements: an [`ElementNodeBase`] and nothing else.
 /// Display-only elements don't collect input, but they may still receive events that
 /// they support (see [`ElementControl::has_event`]).
-#[delegate_trait(ElementNodeImpl)]
+#[delegate_trait(ElementNodeImplDelegate)]
 pub struct DisplayOnlyElementNode {
     base: ElementNodeBase,
 }
@@ -734,7 +825,7 @@ impl DisplayOnlyElementNode {
 }
 
 impl ElementNodeImpl for DisplayOnlyElementNode {
-    fn delegate(&self) -> &ElementNodeBase {
+    fn base(&self) -> &ElementNodeBase {
         &self.base
     }
 }
@@ -769,7 +860,7 @@ pub trait ElementPanelContext {
     /// Allocate a new element ID.  This must be freed by calling
     /// [`free_id`](Self::free_id).
     ///
-    /// Typically an ID will be allocated when a [`Node`](crate::core::Node) representing an element is added
+    /// Typically an ID will be allocated when a [`Node`] representing an element is added
     /// to a UI, and freed when the node is archived.
     ///
     /// Element IDs are used as array indexes, so they must be > 0 (the root panel has ID
@@ -795,7 +886,7 @@ pub trait ElementPanelContext {
 // Rendered content
 //=============================================================================
 
-/// The render target passed to [`Node::render`](crate::core::Node::render) in an
+/// The render target passed to [`Node::render`] in an
 /// element-based UI.  It lends the presenter's [`ElementContentSink`] to the nodes being
 /// rendered, both as itself and as the [`TextContentSink`] that the standard text nodes
 /// use (both by `get_mut`).
@@ -850,7 +941,7 @@ impl ElementContentProvider for SiteContent<'_> {
 // Contexts
 //=============================================================================
 
-/// The [`CompletionContext`] passed to [`Node::complete`](crate::core::Node::complete)
+/// The [`CompletionContext`] passed to [`Node::complete`]
 /// for nodes inside an element slot (or the panel root).  It provides the
 /// [`ElementPanelUpdateSink`] of the current handler call by `get_mut`, and its child build
 /// contexts refresh the slot it was created for.

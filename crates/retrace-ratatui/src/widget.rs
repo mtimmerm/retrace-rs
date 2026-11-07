@@ -65,18 +65,21 @@
 //! # Delegation
 //!
 //! `ElementWidget` is implemented for a widget type through the `delegate_trait`
-//! technique: the type declares `#[delegate_trait(ElementWidgetImpl)]` and implements
-//! [`ElementWidgetImpl`], whose methods are those of `ElementWidget` with defaults
-//! built on [`ElementWidgetBase`], and the blanket implementation of `ElementWidget` for
-//! [`DelegateProvider`]s whose delegate implements [`ElementWidgetDelegate`] does the
-//! rest.  Other kinds of elements can add their own implementation traits by
-//! implementing `ElementWidgetDelegate` for `DelegateRef<'_, dyn TheirTrait>`.
+//! technique: the type implements [`ElementWidgetImpl`], whose methods are those of
+//! `ElementWidget` with defaults built on [`ElementWidgetBase`], and declares
+//! `#[delegate_trait(ElementWidgetImplDelegate)]`, which makes it a
+//! [`DelegateProvider`] with the `dyn ElementWidgetImplDelegate` provider trait as its
+//! target.  `ElementWidget` is implemented for that target, and the blanket
+//! implementation of `ElementWidget` for every `DelegateProvider` whose target is an
+//! `ElementWidget` does the rest.  Other kinds of elements can add their own
+//! implementation traits, each declaring its own provider trait with
+//! `#[delegate_trait(..)]` and implementing `ElementWidget` for it.
 
 use std::error::Error;
 use std::fmt;
 use std::sync::Arc;
 
-use delegate_trait::{DelegateProvider, DelegateRef};
+use delegate_trait::{DelegateProvider, delegate_trait};
 use parking_lot::Mutex;
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyEvent, MouseEvent};
@@ -251,7 +254,7 @@ impl<E> WidgetEvent<E> {
 /// update the host then calls [`child_layout_changed`](Self::child_layout_changed) on
 /// the parent; for input, the parent made the call and sees the result itself.
 ///
-/// Implement this trait through [`ElementWidgetImpl`] (or another delegate kind) rather
+/// Implement this trait through [`ElementWidgetImpl`] (or another implementation trait) rather
 /// than directly.
 pub trait ElementWidget: Send + Sync {
     /// The element's ID.
@@ -364,42 +367,11 @@ where
 // Delegation
 //=============================================================================
 
-/// The delegate counterpart of [`ElementWidget`]: implementing this for
-/// `DelegateRef<'_, dyn SomeInstanceTrait>` makes every `#[delegate_trait(SomeInstanceTrait)]`
-/// type an `ElementWidget`.  The methods are those of `ElementWidget`.
-pub trait ElementWidgetDelegate {
-    /// The delegate's implementation of [`ElementWidget::id`].
-    fn id(&self) -> ElementId;
-    /// The delegate's implementation of [`ElementWidget::set_prop`].
-    fn set_prop(&self, name: &str, value: &ElementValue) -> bool;
-    /// The delegate's implementation of [`ElementWidget::set_listeners`].
-    fn set_listeners(&self, events: &[&str]) -> bool;
-    /// The delegate's implementation of [`ElementWidget::set_slot`].
-    fn set_slot(&self, name: &str, items: Vec<SlotItem>) -> bool;
-    /// The delegate's implementation of [`ElementWidget::child_layout_changed`].
-    fn child_layout_changed(&self) -> bool;
-    /// The delegate's implementation of [`ElementWidget::layout_width`].
-    fn layout_width(&self, metrics: &TerminalMetrics) -> SizeConstraint;
-    /// The delegate's implementation of [`ElementWidget::layout_height`].
-    fn layout_height(&self, width: u16) -> SizeConstraint;
-    /// The delegate's implementation of [`ElementWidget::render`].
-    fn render(&self, area: Rect, buf: &mut Buffer);
-    /// The delegate's implementation of [`ElementWidget::get_focus_center`].
-    fn get_focus_center(&self, area: Rect) -> Position;
-    /// The delegate's implementation of [`ElementWidget::handle_key`].
-    fn handle_key(&self, event: &mut WidgetEvent<KeyEvent>) -> bool;
-    /// The delegate's implementation of [`ElementWidget::handle_mouse`].
-    fn handle_mouse(&self, event: &mut WidgetEvent<MouseEvent>) -> bool;
-    /// The delegate's implementation of [`ElementWidget::handle_focus`].
-    fn handle_focus(&self, event: &mut WidgetEvent<FocusEvent>) -> bool;
-    /// The delegate's implementation of [`ElementWidget::handle_resize`].
-    fn handle_resize(&self, event: &mut WidgetEvent<TerminalMetrics>) -> bool;
-}
-
+/// Every [`DelegateProvider`] whose delegate target is an `ElementWidget` is one itself.
 impl<T> ElementWidget for T
 where
     T: DelegateProvider + Send + Sync,
-    for<'a> DelegateRef<'a, T::Target>: ElementWidgetDelegate,
+    T::Target: ElementWidget,
 {
     fn id(&self) -> ElementId {
         self.delegate_ref().id()
@@ -770,7 +742,8 @@ impl ElementWidgetBase {
 
 /// The implementation of an [`ElementWidget`] built on a [`ElementWidgetBase`].
 ///
-/// A widget type declares `#[delegate_trait(ElementWidgetImpl)]`, owns a `ElementWidgetBase`,
+/// A widget type declares `#[delegate_trait(ElementWidgetImplDelegate)]`, owns an
+/// `ElementWidgetBase`,
 /// and implements this trait; it is then an `ElementWidget`.  The methods are those of
 /// `ElementWidget`, with defaults that do the bookkeeping through the base (see
 /// [`ElementWidgetBase`]), plus `base`.  A widget overrides the methods whose behaviour it
@@ -788,11 +761,13 @@ impl ElementWidgetBase {
 /// use ratatui::buffer::Buffer;
 /// use ratatui::layout::Rect;
 /// use ratatui::widgets::{Paragraph, Widget};
-/// use retrace_ratatui::widget::{ElementWidgetImpl, SizeConstraint, TerminalMetrics, ElementWidgetBase};
+/// use retrace_ratatui::widget::{
+///     ElementWidgetBase, ElementWidgetImpl, ElementWidgetImplDelegate, SizeConstraint, TerminalMetrics,
+/// };
 ///
 /// /// Shows its `text` prop on one line.  A factory creates it with
 /// /// `ElementWidgetBase::new(id, iface, style, error_reporter)`.
-/// #[delegate_trait(ElementWidgetImpl)]
+/// #[delegate_trait(ElementWidgetImplDelegate)]
 /// struct Label {
 ///     base: ElementWidgetBase,
 /// }
@@ -816,6 +791,7 @@ impl ElementWidgetBase {
 ///     }
 /// }
 /// ```
+#[delegate_trait(ElementWidgetImplDelegate)]
 pub trait ElementWidgetImpl: Send + Sync {
     /// The base that holds the element's state.
     fn base(&self) -> &ElementWidgetBase;
@@ -898,44 +874,46 @@ pub fn rect_center(area: Rect) -> Position {
     Position::new(area.x + area.width / 2, area.y + area.height / 2)
 }
 
-impl ElementWidgetDelegate for DelegateRef<'_, dyn ElementWidgetImpl> {
+/// Every widget built on [`ElementWidgetImpl`] is an [`ElementWidget`], reached through
+/// its `dyn ElementWidgetImplDelegate` target.
+impl ElementWidget for dyn ElementWidgetImplDelegate {
     fn id(&self) -> ElementId {
-        self.target.id()
+        ElementWidgetImpl::id(self)
     }
     fn set_prop(&self, name: &str, value: &ElementValue) -> bool {
-        self.target.set_prop(name, value)
+        ElementWidgetImpl::set_prop(self, name, value)
     }
     fn set_listeners(&self, events: &[&str]) -> bool {
-        self.target.set_listeners(events)
+        ElementWidgetImpl::set_listeners(self, events)
     }
     fn set_slot(&self, name: &str, items: Vec<SlotItem>) -> bool {
-        self.target.set_slot(name, items)
+        ElementWidgetImpl::set_slot(self, name, items)
     }
     fn child_layout_changed(&self) -> bool {
-        self.target.child_layout_changed()
+        ElementWidgetImpl::child_layout_changed(self)
     }
     fn layout_width(&self, metrics: &TerminalMetrics) -> SizeConstraint {
-        self.target.layout_width(metrics)
+        ElementWidgetImpl::layout_width(self, metrics)
     }
     fn layout_height(&self, width: u16) -> SizeConstraint {
-        self.target.layout_height(width)
+        ElementWidgetImpl::layout_height(self, width)
     }
     fn render(&self, area: Rect, buf: &mut Buffer) {
-        self.target.render(area, buf)
+        ElementWidgetImpl::render(self, area, buf)
     }
     fn get_focus_center(&self, area: Rect) -> Position {
-        self.target.get_focus_center(area)
+        ElementWidgetImpl::get_focus_center(self, area)
     }
     fn handle_key(&self, event: &mut WidgetEvent<KeyEvent>) -> bool {
-        self.target.handle_key(event)
+        ElementWidgetImpl::handle_key(self, event)
     }
     fn handle_mouse(&self, event: &mut WidgetEvent<MouseEvent>) -> bool {
-        self.target.handle_mouse(event)
+        ElementWidgetImpl::handle_mouse(self, event)
     }
     fn handle_focus(&self, event: &mut WidgetEvent<FocusEvent>) -> bool {
-        self.target.handle_focus(event)
+        ElementWidgetImpl::handle_focus(self, event)
     }
     fn handle_resize(&self, event: &mut WidgetEvent<TerminalMetrics>) -> bool {
-        self.target.handle_resize(event)
+        ElementWidgetImpl::handle_resize(self, event)
     }
 }

@@ -31,8 +31,8 @@ use crate::constraints::{
 };
 use crate::container::Children;
 use crate::widget::{
-    ElementWidget, ElementWidgetBase, ElementWidgetImpl, FocusEvent, SlotItem, TerminalMetrics,
-    WidgetEvent, rect_center,
+    ElementWidget, ElementWidgetBase, ElementWidgetImpl, ElementWidgetImplDelegate, FocusEvent,
+    SlotItem, TerminalMetrics, WidgetEvent, rect_center,
 };
 
 //=============================================================================
@@ -138,7 +138,7 @@ impl Axis for Vertical {
 /// property, which is otherwise added to the calculated one; either way, margins
 /// specified in its `margins` property are added on top.  Margins are kept clear
 /// outside the element when rendering, and padding inside it, around the children.
-#[delegate_trait(ElementWidgetImpl)]
+#[delegate_trait(ElementWidgetImplDelegate)]
 pub struct LinearElement<A: Axis> {
     base: ElementWidgetBase,
     /// The items' constraints along the axis, determined during layout, which is all
@@ -320,7 +320,7 @@ impl<A: Axis> ElementWidgetImpl for LinearElement<A> {
 /// includes any padding specified in its `padding` property, otherwise added to the
 /// calculated one; either way, margins specified in its `margins` property are added
 /// on top.
-#[delegate_trait(ElementWidgetImpl)]
+#[delegate_trait(ElementWidgetImplDelegate)]
 pub struct StackElement {
     base: ElementWidgetBase,
     children: Children,

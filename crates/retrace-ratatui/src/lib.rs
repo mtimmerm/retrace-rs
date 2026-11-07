@@ -45,6 +45,7 @@ pub use constraints::{
 };
 pub use host::{Message, PanelSession, RatatuiUiHost};
 pub use widget::{
-    ElementWidget, ElementWidgetBase, ElementWidgetFactory, ElementWidgetImpl, FocusEvent,
-    FocusEventKind, SlotItem, TerminalMetrics, WidgetEvent, WidgetInput,
+    ElementWidget, ElementWidgetBase, ElementWidgetFactory, ElementWidgetImpl,
+    ElementWidgetImplDelegate, FocusEvent, FocusEventKind, SlotItem, TerminalMetrics, WidgetEvent,
+    WidgetInput,
 };

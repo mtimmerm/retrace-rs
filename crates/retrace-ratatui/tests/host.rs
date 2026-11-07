@@ -15,7 +15,9 @@ use ratatui::crossterm::event::{
 };
 use ratatui::layout::Rect;
 use ratatui::widgets::{Paragraph, Widget};
-use retrace::components::{BuildResult, ComponentBase, ComponentImpl, EncapsulatedComponent};
+use retrace::components::{
+    BuildResult, ComponentBase, ComponentImpl, ComponentImplDelegate, EncapsulatedComponent,
+};
 use retrace::core::{ChildPosition, RefreshProc};
 use retrace::element::{
     DisplayOnlyElementNode, ElementControl, ElementNodeImpl, RetracePanelHandler,
@@ -26,9 +28,9 @@ use retrace::standard_controls::StandardDS;
 use retrace::standard_elements::{SLOT_LABEL, StandardElementDS};
 use retrace_ratatui::standard_containers::ColElement;
 use retrace_ratatui::{
-    ElementWidget, ElementWidgetBase, ElementWidgetImpl, FocusEvent, FocusEventKind, Message,
-    PanelSession, RatatuiUiHost, SizeConstraint, SlotItem, TerminalMetrics, WidgetEvent,
-    WidgetInput,
+    ElementWidget, ElementWidgetBase, ElementWidgetImpl, ElementWidgetImplDelegate, FocusEvent,
+    FocusEventKind, Message, PanelSession, RatatuiUiHost, SizeConstraint, SlotItem,
+    TerminalMetrics, WidgetEvent, WidgetInput,
 };
 
 // ---------------------------------------------------------------------------
@@ -39,15 +41,15 @@ use retrace_ratatui::{
 type BuildProc = Arc<dyn Fn(&dyn ChildPosition) + Send + Sync>;
 
 /// A component that runs a closure as its build procedure, so that refreshes re-run it.
-#[delegate_trait(ComponentImpl)]
+#[delegate_trait(ComponentImplDelegate)]
 struct Procedure {
-    delegate: ComponentBase,
+    base: ComponentBase,
     build: BuildProc,
 }
 
 impl ComponentImpl for Procedure {
-    fn delegate(&self) -> &ComponentBase {
-        &self.delegate
+    fn base(&self) -> &ComponentBase {
+        &self.base
     }
     fn build(&self, target: &dyn ChildPosition) -> BuildResult {
         (self.build)(target);
@@ -62,7 +64,7 @@ fn procedure_root(
     let build: BuildProc = Arc::new(build);
     move |site: &dyn ChildPosition| {
         site.set(Procedure {
-            delegate: ComponentBase::new(site.context().clone()),
+            base: ComponentBase::new(site.context().clone()),
             build: build.clone(),
         });
     }
@@ -84,7 +86,7 @@ impl ErrorReporter for Errors {
 // A button widget: draws `[label]` on one line, and is an input control
 // ---------------------------------------------------------------------------
 
-#[delegate_trait(ElementWidgetImpl)]
+#[delegate_trait(ElementWidgetImplDelegate)]
 struct Bracketed {
     base: ElementWidgetBase,
     focused: AtomicBool,
@@ -465,7 +467,7 @@ fn arrow_keys_move_the_focus_by_alignment() {
 #[test]
 fn terminal_metrics_reach_every_element_and_resizes_are_broadcast() {
     /// Takes half the terminal's width, and shows the width it was given.
-    #[delegate_trait(ElementWidgetImpl)]
+    #[delegate_trait(ElementWidgetImplDelegate)]
     struct Ruler {
         base: ElementWidgetBase,
     }
@@ -564,7 +566,7 @@ fn size_properties_override_the_calculated_constraints() {
         // A row that would be one line tall, told to be three; its text keeps its width.
         let row = list.next().reuse_or_set(
             |old: &DisplayOnlyElementNode| {
-                old.delegate().reset();
+                old.base().reset();
                 true
             },
             |ctx| DisplayOnlyElementNode::new(ctx.clone(), "container", "row"),
@@ -583,7 +585,7 @@ fn an_invalid_size_property_is_reported_and_cleared() {
     let (mut session, _, errors) = session(|site| {
         let row = site.reuse_or_set(
             |old: &DisplayOnlyElementNode| {
-                old.delegate().reset();
+                old.base().reset();
                 true
             },
             |ctx| DisplayOnlyElementNode::new(ctx.clone(), "container", "row"),
@@ -643,7 +645,7 @@ fn button_variants_differ_in_their_borders_and_sizes_can_be_specified() {
         // A bare button whose width is specified (border included).
         let bare = cells.next().reuse_or_set(
             |old: &DisplayOnlyElementNode| {
-                old.delegate().reset();
+                old.base().reset();
                 true
             },
             |ctx| DisplayOnlyElementNode::new(ctx.clone(), "button", "bare"),
@@ -663,7 +665,7 @@ fn margins_are_added_to_the_constraints_and_kept_clear() {
         let list = site.fragment();
         let row = list.next().reuse_or_set(
             |old: &DisplayOnlyElementNode| {
-                old.delegate().reset();
+                old.base().reset();
                 true
             },
             |ctx| DisplayOnlyElementNode::new(ctx.clone(), "container", "row"),
@@ -691,7 +693,7 @@ fn padding_is_inside_the_border_and_included_in_a_specified_size() {
             let cells = top.content().fragment();
             let button = cells.next().reuse_or_set(
                 |old: &DisplayOnlyElementNode| {
-                    old.delegate().reset();
+                    old.base().reset();
                     true
                 },
                 |ctx| DisplayOnlyElementNode::new(ctx.clone(), "button", "secondary"),
@@ -703,7 +705,7 @@ fn padding_is_inside_the_border_and_included_in_a_specified_size() {
             // all, with its content on the middle one.
             let row = list.next().reuse_or_set(
                 |old: &DisplayOnlyElementNode| {
-                    old.delegate().reset();
+                    old.base().reset();
                     true
                 },
                 |ctx| DisplayOnlyElementNode::new(ctx.clone(), "container", "row"),

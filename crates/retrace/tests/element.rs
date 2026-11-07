@@ -21,7 +21,7 @@ fn component<I: ComponentImpl + Node>(
 ) -> Arc<I> {
     site.reuse_or_set(
         |old: &I| {
-            old.delegate().reset();
+            old.base().reset();
             true
         },
         |ctx| make(ComponentBase::new(ctx.clone())),
@@ -65,7 +65,7 @@ fn refresh_root(refresh: &Arc<Mutex<Option<RefreshProc>>>) {
 
 /// A boolean input element that keeps the value the user chose and whether it changed
 /// through input since the node was last reused.
-#[delegate_trait(ElementNodeImpl)]
+#[delegate_trait(ElementNodeImplDelegate)]
 struct ToggleNode {
     base: ElementNodeBase,
     value: AtomicBool,
@@ -73,7 +73,7 @@ struct ToggleNode {
 }
 
 impl ElementNodeImpl for ToggleNode {
-    fn delegate(&self) -> &ElementNodeBase {
+    fn base(&self) -> &ElementNodeBase {
         &self.base
     }
     fn handle_input_value(&self, name: &str, value: &ElementValue) {
@@ -85,7 +85,7 @@ impl ElementNodeImpl for ToggleNode {
             self.changed.store(true, Ordering::SeqCst);
         }
         // Like calling `super` in TypeScript: record the event and refresh the owner.
-        self.delegate().input_received(name);
+        self.base().input_received(name);
     }
 }
 
@@ -96,7 +96,7 @@ impl Toggle {
     fn at(&self, site: &dyn ChildPosition, label: &str) -> Arc<ToggleNode> {
         let node = site.reuse_or_set(
             |old: &ToggleNode| {
-                old.delegate().reset();
+                old.base().reset();
                 old.changed.store(false, Ordering::SeqCst);
                 true
             },
@@ -129,14 +129,14 @@ struct Counters {
 
 /// A component with one toggle and a status line that reflects the toggle's value and
 /// whether the value event was received since the previous iteration.
-#[delegate_trait(ComponentImpl)]
+#[delegate_trait(ComponentImplDelegate)]
 struct Inner {
-    delegate: ComponentBase,
+    base: ComponentBase,
     counters: Arc<Counters>,
 }
 impl ComponentImpl for Inner {
-    fn delegate(&self) -> &ComponentBase {
-        &self.delegate
+    fn base(&self) -> &ComponentBase {
+        &self.base
     }
     fn build(&self, target: &dyn ChildPosition) -> BuildResult {
         self.counters.inner_builds.fetch_add(1, Ordering::SeqCst);
@@ -152,29 +152,26 @@ impl ComponentImpl for Inner {
 }
 
 /// A component with a container element whose main slot holds an `Inner`.
-#[delegate_trait(ComponentImpl)]
+#[delegate_trait(ComponentImplDelegate)]
 struct Outer {
-    delegate: ComponentBase,
+    base: ComponentBase,
     counters: Arc<Counters>,
 }
 impl ComponentImpl for Outer {
-    fn delegate(&self) -> &ComponentBase {
-        &self.delegate
+    fn base(&self) -> &ComponentBase {
+        &self.base
     }
     fn build(&self, target: &dyn ChildPosition) -> BuildResult {
         self.counters.outer_builds.fetch_add(1, Ordering::SeqCst);
         let container = target.reuse_or_set(
             |old: &DisplayOnlyElementNode| {
-                old.delegate().reset();
+                old.base().reset();
                 true
             },
             |ctx| DisplayOnlyElementNode::new(ctx.clone(), "container", "panel"),
         );
         let counters = self.counters.clone();
-        component(container.slot(SLOT_MAIN), |delegate| Inner {
-            delegate,
-            counters,
-        });
+        component(container.slot(SLOT_MAIN), |base| Inner { base, counters });
         Ok(())
     }
 }
@@ -183,7 +180,7 @@ fn outer_root(counters: &Arc<Counters>) -> impl EncapsulatedComponent + Send + '
     let counters = counters.clone();
     move |site: &dyn ChildPosition| {
         let counters = counters.clone();
-        component(site, |delegate| Outer { delegate, counters });
+        component(site, |base| Outer { base, counters });
     }
 }
 
@@ -246,19 +243,19 @@ fn input_is_pushed_to_the_node_and_refreshes_only_the_enclosing_slot() {
 
 #[test]
 fn has_event_sees_events_from_the_previous_iteration() {
-    #[delegate_trait(ComponentImpl)]
+    #[delegate_trait(ComponentImplDelegate)]
     struct Clicker {
-        delegate: ComponentBase,
+        base: ComponentBase,
         seen: Arc<Mutex<Vec<bool>>>,
     }
     impl ComponentImpl for Clicker {
-        fn delegate(&self) -> &ComponentBase {
-            &self.delegate
+        fn base(&self) -> &ComponentBase {
+            &self.base
         }
         fn build(&self, target: &dyn ChildPosition) -> BuildResult {
             let node = target.reuse_or_set(
                 |old: &DisplayOnlyElementNode| {
-                    old.delegate().reset();
+                    old.base().reset();
                     true
                 },
                 |ctx| DisplayOnlyElementNode::new(ctx.clone(), "display", "button"),
@@ -272,7 +269,7 @@ fn has_event_sees_events_from_the_previous_iteration() {
     let seen2 = seen.clone();
     let (root, refresh) = RootWithRefresh::new(move |site: &dyn ChildPosition| {
         let seen = seen2.clone();
-        component(site, |delegate| Clicker { delegate, seen });
+        component(site, |base| Clicker { base, seen });
     });
     let mut h = Harness::new(root);
     let log = h.create();
@@ -295,15 +292,15 @@ fn has_event_sees_events_from_the_previous_iteration() {
 
 #[test]
 fn refresh_proc_from_another_thread_pings_once_and_rebuilds_on_pong() {
-    #[delegate_trait(ComponentImpl)]
+    #[delegate_trait(ComponentImplDelegate)]
     struct Capture {
-        delegate: ComponentBase,
+        base: ComponentBase,
         refresh: Arc<Mutex<Option<RefreshProc>>>,
         builds: Arc<AtomicUsize>,
     }
     impl ComponentImpl for Capture {
-        fn delegate(&self) -> &ComponentBase {
-            &self.delegate
+        fn base(&self) -> &ComponentBase {
+            &self.base
         }
         fn build(&self, target: &dyn ChildPosition) -> BuildResult {
             *self.refresh.lock().unwrap() = Some(target.context().refresh_proc());
@@ -317,8 +314,8 @@ fn refresh_proc_from_another_thread_pings_once_and_rebuilds_on_pong() {
     let (captured2, builds2) = (captured.clone(), builds.clone());
     let mut h = Harness::new(move |site: &dyn ChildPosition| {
         let (refresh, builds) = (captured2.clone(), builds2.clone());
-        component(site, |delegate| Capture {
-            delegate,
+        component(site, |base| Capture {
+            base,
             refresh,
             builds,
         });
@@ -345,10 +342,10 @@ fn refresh_proc_from_another_thread_pings_once_and_rebuilds_on_pong() {
 
 #[test]
 fn root_refresh_recompletes_the_tree_without_rerunning_the_root_component() {
-    #[delegate_trait(ComponentImpl)]
+    #[delegate_trait(ComponentImplDelegate)]
     struct Counter(ComponentBase, Arc<AtomicUsize>);
     impl ComponentImpl for Counter {
-        fn delegate(&self) -> &ComponentBase {
+        fn base(&self) -> &ComponentBase {
             &self.0
         }
         fn build(&self, target: &dyn ChildPosition) -> BuildResult {
@@ -363,7 +360,7 @@ fn root_refresh_recompletes_the_tree_without_rerunning_the_root_component() {
     let (root, refresh) = RootWithRefresh::new(move |site: &dyn ChildPosition| {
         at_runs2.fetch_add(1, Ordering::SeqCst);
         let builds = builds2.clone();
-        component(site, |delegate| Counter(delegate, builds));
+        component(site, |base| Counter(base, builds));
     });
     let mut h = Harness::new(root);
     assert_eq!(
@@ -384,17 +381,17 @@ fn root_refresh_recompletes_the_tree_without_rerunning_the_root_component() {
 #[test]
 fn archived_elements_free_their_ids_and_new_ones_reuse_them() {
     /// Shows one of two elements depending on a flag; the other is archived.
-    #[delegate_trait(ComponentImpl)]
+    #[delegate_trait(ComponentImplDelegate)]
     struct Switcher(ComponentBase, Arc<Mutex<bool>>);
     impl ComponentImpl for Switcher {
-        fn delegate(&self) -> &ComponentBase {
+        fn base(&self) -> &ComponentBase {
             &self.0
         }
         fn build(&self, target: &dyn ChildPosition) -> BuildResult {
             let which = if *self.1.lock().unwrap() { "a" } else { "b" };
             target.select(which).reuse_or_set(
                 |old: &DisplayOnlyElementNode| {
-                    old.delegate().reset();
+                    old.base().reset();
                     true
                 },
                 |ctx| DisplayOnlyElementNode::new(ctx.clone(), "display", which),
@@ -406,7 +403,7 @@ fn archived_elements_free_their_ids_and_new_ones_reuse_them() {
     let flag2 = flag.clone();
     let (root, refresh) = RootWithRefresh::new(move |site: &dyn ChildPosition| {
         let flag = flag2.clone();
-        component(site, |delegate| Switcher(delegate, flag));
+        component(site, |base| Switcher(base, flag));
     });
     let mut h = Harness::new(root);
     assert_eq!(
@@ -434,10 +431,10 @@ fn archived_elements_free_their_ids_and_new_ones_reuse_them() {
 fn dropped_element_nodes_release_their_ids() {
     /// Alternates between two elements with weight 1.0, so the deselected alternative
     /// is forgotten (dropped) rather than kept.
-    #[delegate_trait(ComponentImpl)]
+    #[delegate_trait(ComponentImplDelegate)]
     struct Switcher(ComponentBase, Arc<Mutex<bool>>);
     impl ComponentImpl for Switcher {
-        fn delegate(&self) -> &ComponentBase {
+        fn base(&self) -> &ComponentBase {
             &self.0
         }
         fn build(&self, target: &dyn ChildPosition) -> BuildResult {
@@ -447,7 +444,7 @@ fn dropped_element_nodes_release_their_ids() {
             // element is only reachable through it (and thus dropped with it).
             site.fragment().next().reuse_or_set(
                 |old: &DisplayOnlyElementNode| {
-                    old.delegate().reset();
+                    old.base().reset();
                     true
                 },
                 |ctx| DisplayOnlyElementNode::new(ctx.clone(), "display", which),
@@ -459,7 +456,7 @@ fn dropped_element_nodes_release_their_ids() {
     let flag2 = flag.clone();
     let (root, refresh) = RootWithRefresh::new(move |site: &dyn ChildPosition| {
         let flag = flag2.clone();
-        component(site, |delegate| Switcher(delegate, flag));
+        component(site, |base| Switcher(base, flag));
     });
     let mut h = Harness::new(root);
     assert_eq!(
@@ -483,16 +480,16 @@ fn dropped_element_nodes_release_their_ids() {
 #[test]
 fn child_site_shares_a_node_between_caller_and_component() {
     /// A card component whose caller fills its body.
-    #[delegate_trait(ComponentImpl)]
+    #[delegate_trait(ComponentImplDelegate)]
     struct Card {
-        delegate: ComponentBase,
+        base: ComponentBase,
         title: Mutex<String>,
         child: ComponentChildSite,
     }
 
     impl ComponentImpl for Card {
-        fn delegate(&self) -> &ComponentBase {
-            &self.delegate
+        fn base(&self) -> &ComponentBase {
+            &self.base
         }
         fn build(&self, target: &dyn ChildPosition) -> BuildResult {
             let list = target.fragment();
@@ -509,11 +506,11 @@ fn child_site_shares_a_node_between_caller_and_component() {
         fn at(&self, site: &dyn ChildPosition, title: &str) -> Arc<Card> {
             let card = site.reuse_or_set(
                 |old: &Card| {
-                    old.delegate().reset();
+                    old.base().reset();
                     true
                 },
                 |ctx| Card {
-                    delegate: ComponentBase::new(ctx.clone()),
+                    base: ComponentBase::new(ctx.clone()),
                     title: Mutex::new(String::new()),
                     child: ComponentChildSite::new(ctx.clone()),
                 },
@@ -523,10 +520,10 @@ fn child_site_shares_a_node_between_caller_and_component() {
         }
     }
     /// The page that uses the card and fills its body from shared state.
-    #[delegate_trait(ComponentImpl)]
+    #[delegate_trait(ComponentImplDelegate)]
     struct Page(ComponentBase, Arc<Mutex<String>>);
     impl ComponentImpl for Page {
-        fn delegate(&self) -> &ComponentBase {
+        fn base(&self) -> &ComponentBase {
             &self.0
         }
         fn build(&self, target: &dyn ChildPosition) -> BuildResult {
@@ -540,7 +537,7 @@ fn child_site_shares_a_node_between_caller_and_component() {
     let body_text2 = body_text.clone();
     let (root, refresh) = RootWithRefresh::new(move |site: &dyn ChildPosition| {
         let text = body_text2.clone();
-        component(site, |delegate| Page(delegate, text));
+        component(site, |base| Page(base, text));
     });
     let mut h = Harness::new(root);
     assert_eq!(
@@ -563,16 +560,16 @@ fn child_site_shares_a_node_between_caller_and_component() {
 #[test]
 fn slot_positions_stay_valid_and_can_be_held_together() {
     /// A card element with two slots, filled while both positions are held.
-    #[delegate_trait(ComponentImpl)]
+    #[delegate_trait(ComponentImplDelegate)]
     struct Card(ComponentBase);
     impl ComponentImpl for Card {
-        fn delegate(&self) -> &ComponentBase {
+        fn base(&self) -> &ComponentBase {
             &self.0
         }
         fn build(&self, target: &dyn ChildPosition) -> BuildResult {
             let card = target.reuse_or_set(
                 |old: &DisplayOnlyElementNode| {
-                    old.delegate().reset();
+                    old.base().reset();
                     true
                 },
                 |ctx| DisplayOnlyElementNode::new(ctx.clone(), "card", "plain"),
@@ -603,10 +600,10 @@ fn slot_positions_stay_valid_and_can_be_held_together() {
 
 #[test]
 fn build_errors_are_reported_not_propagated() {
-    #[delegate_trait(ComponentImpl)]
+    #[delegate_trait(ComponentImplDelegate)]
     struct Failing(ComponentBase);
     impl ComponentImpl for Failing {
-        fn delegate(&self) -> &ComponentBase {
+        fn base(&self) -> &ComponentBase {
             &self.0
         }
         fn build(&self, target: &dyn ChildPosition) -> BuildResult {

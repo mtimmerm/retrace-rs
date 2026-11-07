@@ -17,8 +17,8 @@ use retrace::standard_elements::SLOT_LABEL;
 use crate::constraints::{SizeConstraint, allocate_space, covering, item_height, item_width, sum};
 use crate::standard_containers::{child_elements, render_linear};
 use crate::widget::{
-    ElementWidgetBase, ElementWidgetImpl, FocusEvent, FocusEventKind, TerminalMetrics, WidgetEvent,
-    WidgetInput,
+    ElementWidgetBase, ElementWidgetImpl, ElementWidgetImplDelegate, FocusEvent, FocusEventKind,
+    TerminalMetrics, WidgetEvent, WidgetInput,
 };
 
 /// The look of a [`ButtonElement`]: what its border is drawn with.
@@ -65,7 +65,7 @@ impl ButtonVariant {
 /// A left mouse button press on it, or Enter or Space while it has the focus, sends an
 /// [`INPUT_CLICK`] event if the application listens for it; the button can take the
 /// focus when the application listens for anything.
-#[delegate_trait(ElementWidgetImpl)]
+#[delegate_trait(ElementWidgetImplDelegate)]
 pub struct ButtonElement {
     base: ElementWidgetBase,
     variant: ButtonVariant,

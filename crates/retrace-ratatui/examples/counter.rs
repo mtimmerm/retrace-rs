@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 
 use delegate_trait::delegate_trait;
 use ratatui::crossterm::event::{KeyCode, KeyModifiers};
-use retrace::components::{BuildResult, ComponentBase, ComponentImpl};
+use retrace::components::{BuildResult, ComponentBase, ComponentImpl, ComponentImplDelegate};
 use retrace::core::ChildPosition;
 use retrace::element::RetracePanelHandler;
 use retrace::flex::ErrorReporter;
@@ -19,7 +19,7 @@ use retrace::standard_elements::StandardElementDS;
 use retrace_ratatui::RatatuiUiHost;
 
 /// The counter: its count, and the design system it draws itself with.
-#[delegate_trait(ComponentImpl)]
+#[delegate_trait(ComponentImplDelegate)]
 struct Counter {
     base: ComponentBase,
     ds: StandardElementDS,
@@ -27,7 +27,7 @@ struct Counter {
 }
 
 impl ComponentImpl for Counter {
-    fn delegate(&self) -> &ComponentBase {
+    fn base(&self) -> &ComponentBase {
         &self.base
     }
 

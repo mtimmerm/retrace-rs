@@ -32,9 +32,11 @@
 //! This module provides some common traits and types to facilitate component
 //! development.  To implement a component using these facilities, define the component's
 //! instance struct and implement [`ComponentImpl`] for it.  The struct must have a
-//! [`ComponentBase`] that the `delegate` method returns.  A blanket implementation
-//! of [`Node`] for all `ComponentImpl`s delegates to the delegate, and the delegate
-//! will call the [`ComponentImpl`] methods as necessary.
+//! [`ComponentBase`] that the `base` method returns.  Every `ComponentImpl` is a
+//! [`Node`] whose lifecycle methods are the trait's `*_impl` methods; their defaults
+//! delegate to the [`ComponentBase`], which calls [`ComponentImpl::build`] and
+//! [`ComponentImpl::archive`] as necessary.  An instance may override any `*_impl`
+//! method to customize its handling.
 //!
 //! If the component's at method returns a control interface, it should be an `Arc` that
 //! contains either the instance struct itself or a trait object that the instance struct
@@ -45,13 +47,11 @@ use std::ops::Deref;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
+use delegate_trait::delegate_trait;
 use parking_lot::{Mutex, MutexGuard};
 
-use crate::core::{
-    BuildContext, ChildPosition, CompletionContext, Node, NodeDelegate, NodeSite, RootSite,
-};
+use crate::core::{BuildContext, ChildPosition, CompletionContext, Node, NodeSite, RootSite};
 use crate::flex::FlexObject;
-use delegate_trait::DelegateRef;
 
 /// The result of a component build procedure.
 ///
@@ -196,9 +196,9 @@ impl EncapsulatedComponent for ComponentChildSite {
 /// and defines its build procedure.
 ///
 /// The instance struct owns a [`ComponentBase`] and returns it from
-/// [`delegate`](Self::delegate).  In exchange, every `ComponentImpl` is a [`Node`]
+/// [`base`](Self::base).  In exchange, every `ComponentImpl` is a [`Node`]
 /// (through a blanket implementation) whose `complete`, `render`, and `archive` call the
-/// corresponding methods of the delegate, which in turn runs [`build`](Self::build).
+/// corresponding methods of the base, which in turn runs [`build`](Self::build).
 /// Because the instance struct is the node, a component's `at` method can return it as
 /// an `Arc` of any user-defined control trait the struct implements.
 ///
@@ -211,14 +211,14 @@ impl EncapsulatedComponent for ComponentChildSite {
 /// # use retrace::core::*;
 /// # use retrace::components::*;
 /// # use delegate_trait::delegate_trait;
-/// #[delegate_trait(ComponentImpl)]
+/// #[delegate_trait(ComponentImplDelegate)]
 /// struct Greeting {
-///     delegate: ComponentBase,
+///     base: ComponentBase,
 ///     name: Mutex<String>,
 /// }
 /// impl ComponentImpl for Greeting {
-///     fn delegate(&self) -> &ComponentBase {
-///         &self.delegate
+///     fn base(&self) -> &ComponentBase {
+///         &self.base
 ///     }
 ///     fn build(&self, target: &dyn ChildPosition) -> BuildResult {
 ///         target.text(&format!("Hello, {}!", self.name.lock()));
@@ -232,21 +232,22 @@ impl EncapsulatedComponent for ComponentChildSite {
 ///     fn at(&self, position: &dyn ChildPosition, name: &str) -> Arc<Greeting> {
 ///         position.reuse_or_set(
 ///             |old: &Greeting| {
-///                 old.delegate().reset();
+///                 old.base().reset();
 ///                 *old.name.lock() = name.to_owned();
 ///                 true
 ///             },
 ///             |ctx| Greeting {
-///                 delegate: ComponentBase::new(ctx.clone()),
+///                 base: ComponentBase::new(ctx.clone()),
 ///                 name: Mutex::new(name.to_owned()),
 ///             },
 ///         )
 ///     }
 /// }
 /// ```
-pub trait ComponentImpl {
-    /// The delegate that supplies this instance's node machinery.
-    fn delegate(&self) -> &ComponentBase;
+#[delegate_trait(ComponentImplDelegate)]
+pub trait ComponentImpl: Send + Sync {
+    /// The base that supplies this instance's node machinery.
+    fn base(&self) -> &ComponentBase;
 
     /// The build procedure.  Fill `target` with the component's UI, reusing what is
     /// already there wherever possible.
@@ -257,27 +258,50 @@ pub trait ComponentImpl {
     /// Called when the instance is archived, after its internal site.  Instances that
     /// own [`ComponentChildSite`]s lent to their caller must archive them here.
     fn archive(&self) {}
+
+    /// [`Node::complete`] for the component: run the build procedure if the component
+    /// is being built, and complete the internal site.  The default is
+    /// [`ComponentBase::complete`].
+    fn complete_impl(&self, cx: &mut dyn CompletionContext) -> bool {
+        self.base().complete(self, cx)
+    }
+
+    /// [`Node::render`] for the component: render the internal site.  The default is
+    /// [`ComponentBase::render`].
+    fn render_impl(&self, target: &mut dyn FlexObject) {
+        self.base().render(self, target)
+    }
+
+    /// [`Node::archive`] for the component: archive the internal site, then the
+    /// instance (see [`archive`](Self::archive)).  The default is
+    /// [`ComponentBase::archive`].
+    fn archive_impl(&self) {
+        self.base().archive(self)
+    }
 }
 
-impl NodeDelegate for DelegateRef<'_, dyn ComponentImpl> {
+/// Every component instance is a [`Node`] whose lifecycle is its `*_impl` methods: the
+/// blanket implementation of `Node` for [`DelegateProvider`](delegate_trait::DelegateProvider)s
+/// reaches this one through the instance's `dyn ComponentImplDelegate` target.
+impl Node for dyn ComponentImplDelegate {
     fn complete(&self, cx: &mut dyn CompletionContext) -> bool {
-        self.target.delegate().complete(self.target, cx)
+        ComponentImpl::complete_impl(self, cx)
     }
 
     fn render(&self, target: &mut dyn FlexObject) {
-        self.target.delegate().render(self.target, target)
+        ComponentImpl::render_impl(self, target)
     }
 
     fn archive(&self) {
-        self.target.delegate().archive(self.target)
+        ComponentImpl::archive_impl(self)
     }
 }
 
 /// The node machinery of a component instance: the internal site the instance builds
 /// into, and the BUILDING state flag.
 ///
-/// A delegate is owned by a [`ComponentImpl`], which returns it from
-/// [`ComponentImpl::delegate`].  Its [`complete`](Self::complete),
+/// A base is owned by a [`ComponentImpl`], which returns it from
+/// [`ComponentImpl::base`].  Its [`complete`](Self::complete),
 /// [`render`](Self::render), and [`archive`](Self::archive) are the instance's [`Node`]
 /// methods, with the instance passed in so that `complete` can run the instance's build
 /// procedure.  The internal site's build context is the one supplied by
@@ -293,7 +317,7 @@ pub struct ComponentBase {
 }
 
 impl ComponentBase {
-    /// Create a delegate for a new instance in the BUILDING state.
+    /// Create a base for a new instance in the BUILDING state.
     ///
     /// `ctx` is the context of the position the instance is being placed in.
     pub fn new(ctx: Arc<dyn BuildContext>) -> Self {
@@ -324,7 +348,11 @@ impl ComponentBase {
 
     /// [`Node::complete`] for `instance`: run its build procedure into the internal
     /// site, reporting a failed build to the site's context, then complete the site.
-    pub fn complete(&self, instance: &dyn ComponentImpl, cx: &mut dyn CompletionContext) -> bool {
+    pub fn complete<I: ComponentImpl + ?Sized>(
+        &self,
+        instance: &I,
+        cx: &mut dyn CompletionContext,
+    ) -> bool {
         let site = self
             .internal
             .get_or_init(|| RootSite::new(cx.child_build_context()));
@@ -339,7 +367,7 @@ impl ComponentBase {
 
     /// [`Node::render`] for `instance`: render the internal site.  The instance is not
     /// consulted, but is taken for uniformity with the other lifecycle methods.
-    pub fn render(&self, _instance: &dyn ComponentImpl, target: &mut dyn FlexObject) {
+    pub fn render<I: ComponentImpl + ?Sized>(&self, _instance: &I, target: &mut dyn FlexObject) {
         if let Some(site) = self.internal.get() {
             site.render(target);
         }
@@ -347,7 +375,7 @@ impl ComponentBase {
 
     /// [`Node::archive`] for `instance`: archive the internal site, then call the
     /// instance's [`archive`](ComponentImpl::archive) hook.
-    pub fn archive(&self, instance: &dyn ComponentImpl) {
+    pub fn archive<I: ComponentImpl + ?Sized>(&self, instance: &I) {
         if let Some(site) = self.internal.get() {
             site.archive();
         }

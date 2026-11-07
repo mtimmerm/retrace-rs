@@ -56,7 +56,7 @@ use std::sync::{Arc, LazyLock};
 use parking_lot::{Mutex, MutexGuard};
 
 use crate::flex::{ErrorReporter, FlexObject, InterfaceKey};
-use delegate_trait::{DelegateProvider, DelegateRef};
+use delegate_trait::DelegateProvider;
 
 //=============================================================================
 // Contexts
@@ -1383,21 +1383,14 @@ impl Node for MapNode {
 // Delegation support for node
 //=============================================================================
 
-/// A blanket implementation of Node covers all instances of DelegateProvider<DelegateRef = T>,
-/// where T has NodeDelegate + Any + Send + Sync
-pub trait NodeDelegate {
-    /// The delegate's implementation of Node::complete
-    fn complete(&self, cx: &mut dyn CompletionContext) -> bool;
-    /// The delegate's implementation of Node::render
-    fn render(&self, target: &mut dyn FlexObject);
-    /// The delegate's implementation of Node::archive
-    fn archive(&self);
-}
-
+/// Every [`DelegateProvider`] whose delegate target is a `Node` is a `Node` itself:
+/// the lifecycle calls are forwarded to the target.  An implementation trait (such as
+/// `ComponentImpl` or `ElementNodeImpl`) opts its types in by implementing `Node` for
+/// the `dyn` provider trait that `#[delegate_trait(..)]` declares for it.
 impl<T> Node for T
 where
     T: DelegateProvider + Send + Sync + Any,
-    for<'a> DelegateRef<'a, T::Target>: NodeDelegate,
+    T::Target: Node,
 {
     fn complete(&self, cx: &mut dyn CompletionContext) -> bool {
         self.delegate_ref().complete(cx)
