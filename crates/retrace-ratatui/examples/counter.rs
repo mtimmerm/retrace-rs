@@ -16,7 +16,7 @@ use retrace::flex::ErrorReporter;
 use retrace::protocol::ElementUiHost;
 use retrace::standard_controls::StandardDS;
 use retrace::standard_elements::StandardElementDS;
-use retrace_ratatui::RatatuiUiHost;
+use retrace_ratatui::{RatatuiUiHost, register_default_widgets};
 
 /// The counter: its count, and the design system it draws itself with.
 #[delegate_trait(ComponentImplDelegate)]
@@ -47,6 +47,7 @@ impl ComponentImpl for Counter {
 
         let buttons = self.ds.container(col.next(), "row");
         buttons.set_prop("gap", 1.into());
+        buttons.set_prop("margins", "1,0".into());
         buttons.set_prop("justify", "center".into());
         let cells = buttons.content().fragment();
         let up = self.ds.button(cells.next(), "primary", "up");
@@ -82,6 +83,7 @@ fn main() {
     // The panel root is a column; the counter's content goes in its main slot.
     let handler = RetracePanelHandler::new(Arc::new(root), "container", "col", errors.clone());
     let mut host = RatatuiUiHost::new(errors);
+    register_default_widgets(&mut host);
     host.close_on(KeyCode::Esc, KeyModifiers::NONE);
     host.run(Box::new(handler));
 }

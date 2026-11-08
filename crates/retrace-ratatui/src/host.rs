@@ -36,7 +36,6 @@ use retrace::protocol::{
     ElementId, ElementPanelConnection, ElementPanelHandler, ElementUiHost, INPUT_PONG,
 };
 
-use crate::buttons::{ButtonElement, ButtonVariant};
 use crate::standard_containers::{ColElement, RowElement, StackElement};
 use crate::tree::{ElementTree, FactoryMap, TreeUpdater};
 use crate::widget::{
@@ -160,6 +159,11 @@ impl<B: Backend> PanelSession<B> {
         &self.terminal
     }
 
+    /// The terminal, mutably: for querying a test backend's cursor, say.
+    pub fn terminal_mut(&mut self) -> &mut Terminal<B> {
+        &mut self.terminal
+    }
+
     /// Whether the panel has been closed; nothing more should be done with it.
     pub fn is_closed(&self) -> bool {
         self.closed
@@ -174,9 +178,14 @@ impl<B: Backend> PanelSession<B> {
         root.layout_width(&self.metrics);
         root.layout_height(self.metrics.width);
         let mut root_area = self.root_area;
+        let root_has_focus = self.root_has_focus;
         self.terminal.draw(|frame| {
             root_area = frame.area();
             root.render(root_area, frame.buffer_mut());
+            // The cursor is shown only where the focused element wants it.
+            if root_has_focus && let Some(cursor) = root.get_focus_cursor(root_area) {
+                frame.set_cursor_position(cursor);
+            }
         })?;
         self.root_area = root_area;
         Ok(())
@@ -320,11 +329,13 @@ impl<B: Backend> PanelSession<B> {
 /// crossterm.
 ///
 /// Before running, register an [`ElementWidgetFactory`] for each exact `iface`/`style`
-/// combination that the application uses, beyond those registered from the start: the
-/// standard containers (`container/row`, `container/col`, and `container/stack`; see
-/// [`standard_containers`](crate::standard_containers)) and the buttons
-/// (`button/primary`, `button/secondary`, and `button/bare`; see [`buttons`](crate::buttons)).  An element without one is
-/// reported to the host's error reporter and takes no space in the UI.
+/// combination that the application uses, beyond the standard containers
+/// (`container/row`, `container/col`, and `container/stack`; see
+/// [`standard_containers`](crate::standard_containers)), which are registered from
+/// the start.  [`register_default_widgets`](crate::default_widgets::register_default_widgets)
+/// registers the widgets that ship with this crate for the rest of the standard
+/// element interfaces.  An element without a factory is reported to the host's error
+/// reporter and takes no space in the UI.
 pub struct RatatuiUiHost {
     factories: FactoryMap,
     error_reporter: Arc<dyn ErrorReporter>,
@@ -333,8 +344,8 @@ pub struct RatatuiUiHost {
 }
 
 impl RatatuiUiHost {
-    /// A host with the standard containers and buttons registered and mouse input enabled,
-    /// reporting errors (such as unsupported elements) to `error_reporter`.
+    /// A host with the standard containers registered and mouse input enabled, reporting
+    /// errors (such as unsupported elements) to `error_reporter`.
     pub fn new(error_reporter: Arc<dyn ErrorReporter>) -> Self {
         let mut host = Self {
             factories: FactoryMap::new(),
@@ -363,19 +374,6 @@ impl RatatuiUiHost {
                 StackElement::new(id, iface, style, errors) as Arc<dyn ElementWidget>
             },
         );
-        for (style, variant) in [
-            ("primary", ButtonVariant::Primary),
-            ("secondary", ButtonVariant::Secondary),
-            ("bare", ButtonVariant::Bare),
-        ] {
-            host.register(
-                "button",
-                style,
-                move |id: ElementId, iface: &str, style: &str, errors: Arc<dyn ErrorReporter>| {
-                    ButtonElement::new(id, iface, style, errors, variant) as Arc<dyn ElementWidget>
-                },
-            );
-        }
         host
     }
 

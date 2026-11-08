@@ -30,7 +30,7 @@ use retrace_ratatui::standard_containers::ColElement;
 use retrace_ratatui::{
     ElementWidget, ElementWidgetBase, ElementWidgetImpl, ElementWidgetImplDelegate, FocusEvent,
     FocusEventKind, Message, PanelSession, RatatuiUiHost, SizeConstraint, SlotItem,
-    TerminalMetrics, WidgetEvent, WidgetInput,
+    TerminalMetrics, WidgetEvent, WidgetInput, register_default_widgets,
 };
 
 // ---------------------------------------------------------------------------
@@ -179,8 +179,8 @@ impl ElementWidgetImpl for Bracketed {
 // ---------------------------------------------------------------------------
 
 /// A host that knows the root `panel/` (a column) and `button/bracket` (a
-/// [`Bracketed`]) besides the standard containers and buttons, reporting errors to
-/// `errors`.
+/// [`Bracketed`]) besides the standard containers and the default widgets, reporting
+/// errors to `errors`.
 fn host(errors: &Arc<Errors>) -> RatatuiUiHost {
     let mut host = RatatuiUiHost::new(errors.clone());
     host.register(
@@ -191,6 +191,7 @@ fn host(errors: &Arc<Errors>) -> RatatuiUiHost {
         },
     );
     host.register("button", "bracket", Bracketed::create);
+    register_default_widgets(&mut host);
     host
 }
 
@@ -278,7 +279,7 @@ fn unsupported_elements_are_reported_and_take_no_space() {
     let (mut session, _, errors) = session(move |site| {
         let list = site.fragment();
         list.next().text("Hello");
-        ds.icon(list.next(), "star");
+        ds.icon(list.next(), "unicorn");
         let card = ds.container(list.next(), "plain");
         card.content().text("hidden");
         list.next().text("Bye");
@@ -288,7 +289,7 @@ fn unsupported_elements_are_reported_and_take_no_space() {
     assert_eq!(
         *errors.0.lock().unwrap(),
         [
-            "Creating an element: no widget is registered for elements with iface \"icon\" and style \"star\"",
+            "Creating an element: no widget is registered for elements with iface \"icon\" and style \"unicorn\"",
             "Creating an element: no widget is registered for elements with iface \"container\" and style \"plain\"",
         ]
     );
@@ -605,61 +606,6 @@ fn an_invalid_size_property_is_reported_and_cleared() {
 }
 
 #[test]
-fn buttons_draw_a_border_show_focus_and_click() {
-    let ds = StandardElementDS::new();
-    let clicks = Arc::new(AtomicUsize::new(0));
-    let c = clicks.clone();
-    let (mut session, _, errors) = session(move |site| {
-        let row = ds.container(site, "row");
-        let cells = row.content().fragment();
-        let button = ds.button(cells.next(), "secondary", "ok");
-        button.label().text("OK");
-        if button.is_clicked() {
-            c.fetch_add(1, Ordering::SeqCst);
-        }
-        cells.next().text("x");
-    });
-    // The button is sized to its label plus the border; the text beside it is on the
-    // row's first line.
-    session.draw().unwrap();
-    assert_eq!(screen(&session)[..3], ["┌──┐x", "│OK│", "└──┘"]);
-
-    // Focus is shown in the middle of the side borders; Enter and a click both click.
-    session.handle(key(KeyCode::Tab));
-    session.draw().unwrap();
-    assert_eq!(screen(&session)[1], ">OK<");
-    session.handle(key(KeyCode::Enter));
-    session.handle(click(1, 1));
-    assert_eq!(clicks.load(Ordering::SeqCst), 2);
-    assert!(errors.0.lock().unwrap().is_empty());
-}
-
-#[test]
-fn button_variants_differ_in_their_borders_and_sizes_can_be_specified() {
-    let ds = StandardElementDS::new();
-    let (mut session, _, errors) = session(move |site| {
-        let row = ds.container(site, "row");
-        let cells = row.content().fragment();
-        let primary = ds.button(cells.next(), "primary", "p");
-        primary.label().text("P");
-        // A bare button whose width is specified (border included).
-        let bare = cells.next().reuse_or_set(
-            |old: &DisplayOnlyElementNode| {
-                old.base().reset();
-                true
-            },
-            |ctx| DisplayOnlyElementNode::new(ctx.clone(), "button", "bare"),
-        );
-        bare.init_prop("width", "5".into());
-        bare.slot(SLOT_LABEL).text("B");
-        cells.next().text("x");
-    });
-    session.draw().unwrap();
-    assert_eq!(screen(&session)[..3], ["╔═╗     x", "║P║ B", "╚═╝"]);
-    assert!(errors.0.lock().unwrap().is_empty());
-}
-
-#[test]
 fn margins_are_added_to_the_constraints_and_kept_clear() {
     let (mut session, _, errors) = session(|site| {
         let list = site.fragment();
@@ -850,7 +796,8 @@ fn padding_is_inside_the_border_and_included_in_a_specified_size() {
     let handler = RetracePanelHandler::new(
         Arc::new(procedure_root(move |site| {
             let list = site.fragment();
-            // A padded button beside some text, so that it isn't stretched.
+            // A padded button beside some text, so that it isn't stretched: the padding
+            // goes outside the brackets.
             let top = ds.container(list.next(), "row");
             let cells = top.content().fragment();
             let button = cells.next().reuse_or_set(
@@ -886,7 +833,7 @@ fn padding_is_inside_the_border_and_included_in_a_specified_size() {
     session.draw().unwrap();
     assert_eq!(
         screen(&session),
-        ["┌────┐x", "│ OK │", "└────┘", "", "  y", "", "Bye", ""]
+        [" [ OK ] x", "", "  y", "", "Bye", "", "", ""]
     );
     assert!(errors.0.lock().unwrap().is_empty());
 }

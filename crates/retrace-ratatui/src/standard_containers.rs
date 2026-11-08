@@ -48,7 +48,7 @@ use crate::widget::{
 //=============================================================================
 
 /// Render `item` into `area`; text is wrapped to the area's width.
-fn render_item(item: &SlotItem, area: Rect, buf: &mut Buffer) {
+pub fn render_item(item: &SlotItem, area: Rect, buf: &mut Buffer) {
     match item {
         SlotItem::Element(element) => element.render(area, buf),
         SlotItem::Text(text) => {
@@ -407,6 +407,10 @@ impl<A: Axis> ElementWidgetImpl for LinearElement<A> {
             .unwrap_or_else(|| rect_center(area))
     }
 
+    fn get_focus_cursor(&self, area: Rect) -> Option<Position> {
+        self.children.focus_cursor(area)
+    }
+
     fn handle_key(&self, event: &mut WidgetEvent<KeyEvent>) -> bool {
         let changed = self.children.route_key(event);
         self.after_routing(changed)
@@ -581,6 +585,10 @@ impl ElementWidgetImpl for StackElement {
         self.children
             .focus_center(area)
             .unwrap_or_else(|| rect_center(area))
+    }
+
+    fn get_focus_cursor(&self, area: Rect) -> Option<Position> {
+        self.children.focus_cursor(area)
     }
 
     fn handle_key(&self, event: &mut WidgetEvent<KeyEvent>) -> bool {

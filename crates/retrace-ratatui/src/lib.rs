@@ -24,16 +24,18 @@
 //!   [`ColElement`](standard_containers::ColElement), and
 //!   [`StackElement`](standard_containers::StackElement).  The application creates the
 //!   panel's root element like any other, so it can be any registered widget.
-//! - [`buttons`] has [`ButtonElement`](buttons::ButtonElement), a clickable element with
-//!   a border, in primary, secondary, and bare variants.
+//! - [`default_widgets`] has the widgets that ship with the crate for the standard
+//!   element interfaces (buttons, inputs, selection groups, boxes, and more), which
+//!   [`register_default_widgets`] registers
+//!   with a host.
 //! - [`tree`] has the [`UnsupportedWidget`](tree::UnsupportedWidget) that stands in for
 //!   elements with no registered factory, and the error reported for them.
 //!
 //! [ratatui]: https://ratatui.rs
 
-pub mod buttons;
 pub mod constraints;
 pub mod container;
+pub mod default_widgets;
 pub mod host;
 pub mod standard_containers;
 pub mod tree;
@@ -43,6 +45,7 @@ pub use constraints::{
     Insets, Justify, SizeConstraint, allocate_space, covering, item_height, item_width,
     parse_cells, parse_insets, parse_justify, parse_size_constraint, sum, wrap_text,
 };
+pub use default_widgets::{Theme, register_default_widgets, register_default_widgets_with_theme};
 pub use host::{Message, PanelSession, RatatuiUiHost};
 pub use widget::{
     ElementWidget, ElementWidgetBase, ElementWidgetFactory, ElementWidgetImpl,

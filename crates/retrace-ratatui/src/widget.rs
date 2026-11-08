@@ -44,7 +44,10 @@
 //! tab order (or in the direction of the change) until one consumes it.  A directional
 //! change carries the *focus center* of the focused element, which the host asks the
 //! root for ([`get_focus_center`](ElementWidget::get_focus_center)) and which containers
-//! use to pick the best-aligned child when the focus enters them from the side.  An
+//! use to pick the best-aligned child when the focus enters them from the side.  After
+//! each frame the host asks the root where the terminal cursor belongs
+//! ([`get_focus_cursor`](ElementWidget::get_focus_cursor)), which containers also pass
+//! down the focus path, and shows it there or hides it.  An
 //! input control's widget takes the focus when a focus change or a mouse press reaches
 //! it, and reports focus, blur, clicks, and values to the application through the
 //! [`WidgetEvent`] it is handling; display-only widgets ignore input.
@@ -270,6 +273,12 @@ pub trait ElementWidget: Send + Sync {
     /// The element's ID.
     fn id(&self) -> ElementId;
 
+    /// The current value of an input control, if the element is one and has a value:
+    /// what it would report to the application as its value.  A container that works
+    /// with its children's values (a selection group with its options, say) reads them
+    /// through this.
+    fn get_value(&self) -> Option<PropValue<'static>>;
+
     // ---- Protocol updates ------------------------------------------------------
 
     /// Set a property.  See
@@ -318,6 +327,12 @@ pub trait ElementWidget: Send + Sync {
     /// this point and prefers the element best aligned with it.  A container that has
     /// a focused child delegates to that child.
     fn get_focus_center(&self, area: Rect) -> Position;
+
+    /// Where the terminal cursor belongs, assuming the element has the focus and is
+    /// rendered into `area`: `Some` for an element that edits text at the cursor, and
+    /// `None` to hide the cursor.  The host asks the root after every frame; a container
+    /// that has a focused child delegates to that child.
+    fn get_focus_cursor(&self, area: Rect) -> Option<Position>;
 
     /// Handle a key press, which reaches the element because it contains the focus.
     /// Returns `true` if this invalidated the element's layout constraints.
@@ -386,6 +401,9 @@ where
     fn id(&self) -> ElementId {
         self.delegate_ref().id()
     }
+    fn get_value(&self) -> Option<PropValue<'static>> {
+        self.delegate_ref().get_value()
+    }
     fn set_prop(&self, name: &str, value: &PropValue<'_>) -> bool {
         self.delegate_ref().set_prop(name, value)
     }
@@ -409,6 +427,9 @@ where
     }
     fn get_focus_center(&self, area: Rect) -> Position {
         self.delegate_ref().get_focus_center(area)
+    }
+    fn get_focus_cursor(&self, area: Rect) -> Option<Position> {
+        self.delegate_ref().get_focus_cursor(area)
     }
     fn handle_key(&self, event: &mut WidgetEvent<KeyEvent>) -> bool {
         self.delegate_ref().handle_key(event)
@@ -823,6 +844,12 @@ pub trait ElementWidgetImpl: Send + Sync {
         self.base().id()
     }
 
+    /// See [`ElementWidget::get_value`].  The default is no value, which is right for
+    /// everything but an input control.
+    fn get_value(&self) -> Option<PropValue<'static>> {
+        None
+    }
+
     /// See [`ElementWidget::set_prop`].  The default is [`ElementWidgetBase::set_prop`].
     fn set_prop(&self, name: &str, value: &PropValue<'_>) -> bool {
         self.base().set_prop(name, value)
@@ -857,10 +884,21 @@ pub trait ElementWidgetImpl: Send + Sync {
     /// See [`ElementWidget::render`].
     fn render(&self, area: Rect, buf: &mut Buffer);
 
-    /// See [`ElementWidget::get_focus_center`].  The default is the center of the area,
-    /// which is right for a leaf; a container delegates to its focused child.
+    /// See [`ElementWidget::get_focus_center`].  The default is the cursor position if
+    /// [`get_focus_cursor`](Self::get_focus_cursor) gives one, and otherwise the center
+    /// of the area, which is right for a leaf; a container delegates to its focused
+    /// child.
     fn get_focus_center(&self, area: Rect) -> Position {
-        rect_center(area)
+        self.get_focus_cursor(area)
+            .unwrap_or_else(|| rect_center(area))
+    }
+
+    /// See [`ElementWidget::get_focus_cursor`].  The default hides the cursor, which is
+    /// right for everything but a text editor; a container delegates to its focused
+    /// child.
+    fn get_focus_cursor(&self, area: Rect) -> Option<Position> {
+        let _ = area;
+        None
     }
 
     /// See [`ElementWidget::handle_key`].  The default ignores the key.
@@ -904,6 +942,10 @@ impl ElementWidget for dyn ElementWidgetImplDelegate {
         ElementWidgetImpl::id(self)
     }
     #[inline]
+    fn get_value(&self) -> Option<PropValue<'static>> {
+        ElementWidgetImpl::get_value(self)
+    }
+    #[inline]
     fn set_prop(&self, name: &str, value: &PropValue<'_>) -> bool {
         ElementWidgetImpl::set_prop(self, name, value)
     }
@@ -934,6 +976,10 @@ impl ElementWidget for dyn ElementWidgetImplDelegate {
     #[inline]
     fn get_focus_center(&self, area: Rect) -> Position {
         ElementWidgetImpl::get_focus_center(self, area)
+    }
+    #[inline]
+    fn get_focus_cursor(&self, area: Rect) -> Option<Position> {
+        ElementWidgetImpl::get_focus_cursor(self, area)
     }
     #[inline]
     fn handle_key(&self, event: &mut WidgetEvent<KeyEvent>) -> bool {

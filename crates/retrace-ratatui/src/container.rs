@@ -29,8 +29,9 @@ use crate::widget::{
 /// [`route_key`](Self::route_key), [`route_mouse`](Self::route_mouse),
 /// [`route_focus`](Self::route_focus), and [`route_resize`](Self::route_resize), each
 /// of which returns whether a child reported a layout change (which the container
-/// answers with its own `child_layout_changed` hook), and its focus-center hook with
-/// [`focus_center`](Self::focus_center).  When the container's children change, it
+/// answers with its own `child_layout_changed` hook), and its focus-center and
+/// focus-cursor hooks with [`focus_center`](Self::focus_center) and
+/// [`focus_cursor`](Self::focus_cursor).  When the container's children change, it
 /// calls [`retain`](Self::retain).
 #[derive(Default)]
 pub struct Children {
@@ -81,6 +82,23 @@ impl Children {
     /// child's own focus center within its area, as that area would be if the container
     /// were rendered into `area` rather than where it last was.
     pub fn focus_center(&self, area: Rect) -> Option<Position> {
+        let (focused, child_area) = self.focused_child_area(area)?;
+        Some(focused.get_focus_center(child_area))
+    }
+
+    /// The cursor position of the focused child, if there is one, it was rendered, and
+    /// it wants the cursor shown: the child's own cursor position within its area, as
+    /// that area would be if the container were rendered into `area` rather than where
+    /// it last was.
+    pub fn focus_cursor(&self, area: Rect) -> Option<Position> {
+        let (focused, child_area) = self.focused_child_area(area)?;
+        focused.get_focus_cursor(child_area)
+    }
+
+    /// The focused child, if there is one and it was rendered, with its area shifted as
+    /// it would be if the container were rendered into `area` rather than where it last
+    /// was.
+    fn focused_child_area(&self, area: Rect) -> Option<(Arc<dyn ElementWidget>, Rect)> {
         let focused = self.focused_child()?;
         let child_area = self
             .areas
@@ -94,7 +112,7 @@ impl Children {
             y: (i32::from(child_area.y) + i32::from(area.y) - i32::from(own.y)).max(0) as u16,
             ..child_area
         };
-        Some(focused.get_focus_center(shifted))
+        Some((focused, shifted))
     }
 
     /// Send a key press to the focused child, if any.  If the child gives up the focus,
