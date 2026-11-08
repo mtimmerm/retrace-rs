@@ -177,8 +177,9 @@ impl FieldParts {
                 )
             }
             LabelPos::Right => {
-                let label_w = self.side_label_width().min(upper.width);
-                let control_w = (upper.width - label_w).min(control_width);
+                // The control keeps its width; a label that doesn't fit is cut.
+                let control_w = control_width.min(upper.width);
+                let label_w = self.side_label_width().min(upper.width - control_w);
                 (
                     Rect::new(
                         upper.x + control_w + 1.min(label_w),

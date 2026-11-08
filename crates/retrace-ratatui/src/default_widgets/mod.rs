@@ -33,6 +33,9 @@
 //! Enter or Space activates it, and a left mouse press focuses and activates it.
 //! Printable keys type into text inputs, and the arrow keys move within a widget that
 //! uses them (an editor, a spinner, a slider, or a pager) and the focus otherwise.
+//!
+//! The `gallery` example (`cargo run -p retrace-ratatui --example gallery`) shows every
+//! style of every interface, with its source organized by interface.
 
 pub mod boolean_input;
 pub mod button;
