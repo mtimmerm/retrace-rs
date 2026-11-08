@@ -1,8 +1,8 @@
-//! What every demo shares: the [`Demo`] trait that each implements, and [`Ui`], the
+//! What every demo shares: the [`Demo`] trait that each implements, and [`GalleryDS`], the
 //! design system together with helpers for the controls the demos use over and over.
 //!
 //! Start here if you are new to Retrace: the helpers show the basic patterns, above
-//! all the *controlled input* pattern of [`Ui::text_prop`], where the application
+//! all the *controlled input* pattern of [`GalleryDS::text_prop`], where the application
 //! owns a value, shows it in an input, and takes the input's value back when the user
 //! changes it.
 
@@ -10,7 +10,9 @@ use std::sync::Arc;
 
 use retrace::core::{ChildPosition, Fragment};
 use retrace::prop_value::PropValue;
-use retrace::standard_controls::StandardDS;
+use retrace::standard_controls::{
+    StandardDS, StandardDSComponents, StandardDSProvider, StandardDSProviderDelegate,
+};
 use retrace::standard_elements::StandardElementDS;
 
 /// One page of the gallery: a demonstration of one element interface.
@@ -27,20 +29,27 @@ pub trait Demo: Send + Sync {
     fn blurb(&self) -> &'static str;
 
     /// Build the demo into `site`.  Demos put a column of sections there.
-    fn build(&self, ui: &Ui, site: &dyn ChildPosition);
+    fn build(&self, ds: &GalleryDS, site: &dyn ChildPosition);
 }
 
 /// The design system the gallery is built with, plus helpers.
-pub struct Ui {
-    /// The standard design system, implemented with elements that the ratatui
-    /// presenter's default widgets show.
-    pub ds: StandardElementDS,
+#[delegate_trait::delegate_trait(StandardDSProviderDelegate)]
+pub struct GalleryDS {
+    /// The standard element design system, whose components this one provides: its
+    /// elements are shown by the ratatui presenter's default widgets.
+    elements: StandardElementDS,
 }
 
-impl Ui {
+impl StandardDSProvider for GalleryDS {
+    fn standard_components(&self) -> &StandardDSComponents {
+        self.elements.standard_components()
+    }
+}
+
+impl GalleryDS {
     pub fn new() -> Self {
         Self {
-            ds: StandardElementDS::new(),
+            elements: StandardElementDS::new(),
         }
     }
 
@@ -63,7 +72,7 @@ impl Ui {
     /// A titled box whose content is a column with a gap between its items.  Returns
     /// the column, to put the items in.
     pub fn section(&self, site: &dyn ChildPosition, title: &str) -> Arc<dyn Fragment> {
-        let container = self.ds.container(site, "box");
+        let container = self.container(site, "box");
         container.title().text(title);
         container.set_prop("padding", "0,1".into());
         container.set_prop("gap", 1.into());
@@ -73,24 +82,24 @@ impl Ui {
 
     /// A row of items with a gap between them.  Returns the row, to put the items in.
     pub fn row(&self, site: &dyn ChildPosition, gap: u16) -> Arc<dyn Fragment> {
-        let row = self.ds.container(site, "row");
+        let row = self.container(site, "row");
         row.set_prop("gap", f64::from(gap).into());
         row.content().fragment()
     }
 
     /// A line of secondary text.
     pub fn note(&self, site: &dyn ChildPosition, text: &str) {
-        self.ds.string_formatter(site, "dim", text);
+        self.string_formatter(site, "dim", text);
     }
 
     /// A line of ordinary text.
     pub fn text(&self, site: &dyn ChildPosition, text: &str) {
-        self.ds.string_formatter(site, "text", text);
+        self.string_formatter(site, "text", text);
     }
 
     /// A secondary button; returns whether it was just clicked.
-    pub fn button(&self, site: &dyn ChildPosition, id: &str, label: &str) -> bool {
-        let button = self.ds.button(site, "secondary", id);
+    pub fn sec_button(&self, site: &dyn ChildPosition, id: &str, label: &str) -> bool {
+        let button = self.button(site, "secondary", id);
         button.label().text(label);
         button.is_clicked()
     }
@@ -108,7 +117,7 @@ impl Ui {
         label: &str,
         value: &mut String,
     ) -> bool {
-        let input = self.ds.string_input(site, "text", id, false, value);
+        let input = self.string_input(site, "text", id, false, value);
         input.label().text(label);
         if input.is_changed() {
             *value = input.value();
@@ -130,9 +139,7 @@ impl Ui {
         min: f64,
         max: f64,
     ) -> bool {
-        let input = self
-            .ds
-            .number_input(site, "spinner", id, false, min, max, *value);
+        let input = self.number_input(site, "spinner", id, false, min, max, *value);
         input.label().text(label);
         if input.is_changed() {
             *value = input.value();
@@ -151,9 +158,7 @@ impl Ui {
         label: &str,
         value: &mut bool,
     ) -> bool {
-        let input = self
-            .ds
-            .boolean_input(site, "checkbox", id, false, Some(*value));
+        let input = self.boolean_input(site, "checkbox", id, false, Some(*value));
         input.label().text(label);
         if input.is_changed() {
             *value = input.value().unwrap_or(false);
@@ -174,7 +179,7 @@ impl Ui {
         choices: &[&'static str],
         value: &mut &'static str,
     ) -> bool {
-        let group = self.ds.selection(site, "segmented", id);
+        let group = self.selection(site, "segmented", id);
         group.label().text(label);
         let options: Vec<_> = choices
             .iter()

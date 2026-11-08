@@ -10,7 +10,7 @@ use std::sync::Mutex;
 use retrace::core::ChildPosition;
 use retrace::standard_controls::StandardDS;
 
-use crate::common::{Demo, Ui};
+use crate::common::{Demo, GalleryDS};
 
 const STYLES: [&str; 5] = ["row", "col", "stack", "box", "panel"];
 const PLACEMENTS: [&str; 3] = ["start", "center", "end"];
@@ -54,14 +54,13 @@ impl Demo for ContainerDemo {
         "A container lays its children out: in a row, a column, a stack, or a border."
     }
 
-    fn build(&self, ui: &Ui, site: &dyn ChildPosition) {
-        let ds = &ui.ds;
+    fn build(&self, ds: &GalleryDS, site: &dyn ChildPosition) {
         let mut st = self.state.lock().unwrap();
         let column = site.fragment();
 
         // The container under demonstration, in a fixed-size frame so that there is
         // free space for the justification and alignment to place the children in.
-        let showcase = ui.section(column.next(), "The container");
+        let showcase = ds.section(column.next(), "The container");
         let frame = ds.container(showcase.next(), "box");
         frame.set_prop("width", 50.into());
         frame.set_prop("height", 9.into());
@@ -72,8 +71,8 @@ impl Demo for ContainerDemo {
         container.set_prop("gap", st.gap.into());
         container.set_prop("justify", st.justify.into());
         container.set_prop("align", st.align.into());
-        container.set_prop("padding", Ui::prop(&st.padding));
-        container.set_prop("margins", Ui::prop(&st.margins));
+        container.set_prop("padding", GalleryDS::prop(&st.padding));
+        container.set_prop("margins", GalleryDS::prop(&st.margins));
         let children = container.content().fragment();
         for (i, label) in ["First", "Second", "Third"].iter().enumerate() {
             // Buttons, so that the children are easy to tell apart.
@@ -82,25 +81,25 @@ impl Demo for ContainerDemo {
             button.is_clicked();
         }
 
-        let props = ui.section(column.next(), "Properties");
+        let props = ds.section(column.next(), "Properties");
         let mut changed = false;
-        changed |= ui.choice_prop(props.next(), "style", "Style", &STYLES, &mut st.style);
-        let row = ui.row(props.next(), 3);
-        changed |= ui.choice_prop(
+        changed |= ds.choice_prop(props.next(), "style", "Style", &STYLES, &mut st.style);
+        let row = ds.row(props.next(), 3);
+        changed |= ds.choice_prop(
             row.next(),
             "justify",
             "Justify",
             &PLACEMENTS,
             &mut st.justify,
         );
-        changed |= ui.choice_prop(row.next(), "align", "Align", &PLACEMENTS, &mut st.align);
-        changed |= ui.number_prop(row.next(), "gap", "Gap", &mut st.gap, 0.0, 10.0);
-        let row = ui.row(props.next(), 3);
-        changed |= ui.text_prop(row.next(), "padding", "Padding", &mut st.padding);
-        changed |= ui.text_prop(row.next(), "margins", "Margins", &mut st.margins);
-        changed |= ui.text_prop(row.next(), "title", "Title (box and panel)", &mut st.title);
+        changed |= ds.choice_prop(row.next(), "align", "Align", &PLACEMENTS, &mut st.align);
+        changed |= ds.number_prop(row.next(), "gap", "Gap", &mut st.gap, 0.0, 10.0);
+        let row = ds.row(props.next(), 3);
+        changed |= ds.text_prop(row.next(), "padding", "Padding", &mut st.padding);
+        changed |= ds.text_prop(row.next(), "margins", "Margins", &mut st.margins);
+        changed |= ds.text_prop(row.next(), "title", "Title (box and panel)", &mut st.title);
         if changed {
-            Ui::refresh(site);
+            GalleryDS::refresh(site);
         }
     }
 }

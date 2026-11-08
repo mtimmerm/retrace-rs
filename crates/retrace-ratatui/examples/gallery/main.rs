@@ -44,7 +44,7 @@ use retrace::protocol::ElementUiHost;
 use retrace::standard_controls::StandardDS;
 use retrace_ratatui::{RatatuiUiHost, register_default_widgets};
 
-use crate::common::{Demo, Ui};
+use crate::common::{Demo, GalleryDS};
 
 /// The demos, in sidebar order.
 fn demos() -> Vec<Box<dyn Demo>> {
@@ -70,7 +70,7 @@ fn demos() -> Vec<Box<dyn Demo>> {
 #[delegate_trait(ComponentImplDelegate)]
 struct Gallery {
     base: ComponentBase,
-    ui: Ui,
+    ds: GalleryDS,
     demos: Vec<Box<dyn Demo>>,
     /// The index of the demo on show.
     selected: Mutex<usize>,
@@ -82,7 +82,7 @@ impl ComponentImpl for Gallery {
     }
 
     fn build(&self, target: &dyn ChildPosition) -> BuildResult {
-        let ds = &self.ui.ds;
+        let ds = &self.ds;
         let mut selected = self.selected.lock().unwrap();
 
         // The root element is a column: the sidebar and the demo side by side, and
@@ -128,7 +128,7 @@ impl ComponentImpl for Gallery {
         panel.set_prop("gap", 1.into());
         let content = panel.content().fragment();
         ds.string_formatter(content.next(), "dim", demo.blurb());
-        demo.build(&self.ui, content.next());
+        demo.build(ds, content.next());
 
         ds.string_formatter(
             column.next(),
@@ -144,7 +144,7 @@ fn gallery(selected: usize) -> impl Fn(&dyn ChildPosition) + Send + Sync {
     move |site: &dyn ChildPosition| {
         site.set(Gallery {
             base: ComponentBase::new(site.context().clone()),
-            ui: Ui::new(),
+            ds: GalleryDS::new(),
             demos: demos(),
             selected: Mutex::new(selected),
         });

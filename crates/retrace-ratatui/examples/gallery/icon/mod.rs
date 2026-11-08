@@ -7,7 +7,7 @@ use retrace::core::ChildPosition;
 use retrace::standard_controls::StandardDS;
 use retrace_ratatui::default_widgets::icon::ICONS;
 
-use crate::common::{Demo, Ui};
+use crate::common::{Demo, GalleryDS};
 
 pub struct IconDemo;
 
@@ -20,23 +20,22 @@ impl Demo for IconDemo {
         "An icon is a single glyph, chosen by name."
     }
 
-    fn build(&self, ui: &Ui, site: &dyn ChildPosition) {
-        let ds = &ui.ds;
+    fn build(&self, ds: &GalleryDS, site: &dyn ChildPosition) {
         let column = site.fragment();
-        let showcase = ui.section(column.next(), "Names");
+        let showcase = ds.section(column.next(), "Names");
         // Four icons per row, each beside its name.
         for names in ICONS.chunks(4) {
-            let row = ui.row(showcase.next(), 1);
+            let row = ds.row(showcase.next(), 1);
             for (name, _) in names {
                 let cell = ds.container(row.next(), "row");
                 cell.set_prop("gap", 1.into());
                 cell.set_prop("width", 14.into());
                 let parts = cell.content().fragment();
                 ds.icon(parts.next(), name);
-                ui.note(parts.next(), name);
+                ds.note(parts.next(), name);
             }
         }
-        ui.note(
+        ds.note(
             column.next(),
             "Icons go in the icon slots of buttons, inputs, and selection groups too.",
         );

@@ -7,7 +7,7 @@ use std::sync::Mutex;
 use retrace::core::ChildPosition;
 use retrace::standard_controls::StandardDS;
 
-use crate::common::{Demo, Ui};
+use crate::common::{Demo, GalleryDS};
 
 const STYLES: [&str; 4] = ["integer", "decimal", "percent", "gauge"];
 
@@ -40,14 +40,13 @@ impl Demo for NumberFormatterDemo {
         "A number formatter shows a number whole, as a decimal, as a percentage, or on a gauge."
     }
 
-    fn build(&self, ui: &Ui, site: &dyn ChildPosition) {
-        let ds = &ui.ds;
+    fn build(&self, ds: &GalleryDS, site: &dyn ChildPosition) {
         let mut st = self.state.lock().unwrap();
         let column = site.fragment();
 
-        let showcase = ui.section(column.next(), "Styles");
+        let showcase = ds.section(column.next(), "Styles");
         for style in STYLES {
-            let row = ui.row(showcase.next(), 2);
+            let row = ds.row(showcase.next(), 2);
             ds.string_formatter(row.next(), "dim", &format!("{style:>8}"));
             // A gauge shows where the value is between its `minValue` and `maxValue`
             // properties (0 and 1 unless set); the others show the value itself.
@@ -59,12 +58,12 @@ impl Demo for NumberFormatterDemo {
             }
         }
 
-        ui.note(
+        ds.note(
             showcase.next(),
             "A percentage is of one, so 1 shows as 100%; this gauge runs from 0 to 2000.",
         );
 
-        let props = ui.section(column.next(), "Properties");
+        let props = ds.section(column.next(), "Properties");
         let mut changed = false;
         let value = ds.number_input(
             props.next(),
@@ -85,7 +84,7 @@ impl Demo for NumberFormatterDemo {
         } else {
             value.set_value(st.value);
         }
-        changed |= ui.number_prop(
+        changed |= ds.number_prop(
             props.next(),
             "precision",
             "Decimals",
@@ -94,7 +93,7 @@ impl Demo for NumberFormatterDemo {
             4.0,
         );
         if changed {
-            Ui::refresh(site);
+            GalleryDS::refresh(site);
         }
     }
 }

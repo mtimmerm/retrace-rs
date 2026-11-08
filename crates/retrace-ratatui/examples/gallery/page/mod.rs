@@ -8,7 +8,7 @@ use std::sync::Mutex;
 use retrace::core::ChildPosition;
 use retrace::standard_controls::StandardDS;
 
-use crate::common::{Demo, Ui};
+use crate::common::{Demo, GalleryDS};
 
 const PAGES: [&str; 4] = [
     "Welcome!  This is the first page.",
@@ -43,33 +43,32 @@ impl Demo for PageDemo {
         "A page component shows one page at a time, and reports when the user turns it."
     }
 
-    fn build(&self, ui: &Ui, site: &dyn ChildPosition) {
-        let ds = &ui.ds;
+    fn build(&self, ds: &GalleryDS, site: &dyn ChildPosition) {
         let mut st = self.state.lock().unwrap();
         let column = site.fragment();
 
-        let showcase = ui.section(column.next(), "Styles, on the same page");
+        let showcase = ds.section(column.next(), "Styles, on the same page");
         for style in ["pager", "dots"] {
             // The page count and the initial page are set when the component is
             // created; afterwards `set_pages` keeps it on the application's page.
             let pages = ds.pages(showcase.next(), style, style, PAGES.len(), st.page);
             if pages.is_changed() {
                 st.page = pages.page_number();
-                Ui::refresh(site); // The other style must follow.
+                GalleryDS::refresh(site); // The other style must follow.
             } else {
                 pages.set_pages(PAGES.len(), st.page);
             }
             pages.current_page().text(PAGES[st.page]);
         }
-        ui.note(
+        ds.note(
             showcase.next(),
             &format!("Page {} of {}", st.page + 1, PAGES.len()),
         );
-        let row = ui.row(showcase.next(), 2);
-        if ui.button(row.next(), "prev", "Previous") && st.page > 0 {
+        let row = ds.row(showcase.next(), 2);
+        if ds.sec_button(row.next(), "prev", "Previous") && st.page > 0 {
             st.page -= 1;
         }
-        if ui.button(row.next(), "next", "Next") && st.page + 1 < PAGES.len() {
+        if ds.sec_button(row.next(), "next", "Next") && st.page + 1 < PAGES.len() {
             st.page += 1;
         }
     }

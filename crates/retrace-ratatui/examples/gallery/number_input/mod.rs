@@ -8,7 +8,7 @@ use std::sync::Mutex;
 use retrace::core::ChildPosition;
 use retrace::standard_controls::StandardDS;
 
-use crate::common::{Demo, Ui};
+use crate::common::{Demo, GalleryDS};
 
 const STYLES: [&str; 3] = ["field", "spinner", "slider"];
 
@@ -50,12 +50,11 @@ impl Demo for NumberInputDemo {
         "A number input edits a number, kept within a range if one is given."
     }
 
-    fn build(&self, ui: &Ui, site: &dyn ChildPosition) {
-        let ds = &ui.ds;
+    fn build(&self, ds: &GalleryDS, site: &dyn ChildPosition) {
         let mut st = self.state.lock().unwrap();
         let column = site.fragment();
 
-        let showcase = ui.section(column.next(), "Styles, all editing one value");
+        let showcase = ds.section(column.next(), "Styles, all editing one value");
         for style in STYLES {
             let input = ds.number_input(
                 showcase.next(),
@@ -75,31 +74,31 @@ impl Demo for NumberInputDemo {
                 st.value = input.value();
                 // The other inputs were built with the old value (or will be built
                 // with the new one), so ask for another build to bring them in line.
-                Ui::refresh(site);
+                GalleryDS::refresh(site);
             } else {
                 input.set_value(st.value);
             }
         }
-        ui.note(showcase.next(), &format!("Value: {}", st.value));
-        let row = ui.row(showcase.next(), 2);
-        if ui.button(row.next(), "down", "-10") {
+        ds.note(showcase.next(), &format!("Value: {}", st.value));
+        let row = ds.row(showcase.next(), 2);
+        if ds.sec_button(row.next(), "down", "-10") {
             st.value -= 10.0;
         }
-        if ui.button(row.next(), "up", "+10") {
+        if ds.sec_button(row.next(), "up", "+10") {
             st.value += 10.0;
         }
-        if ui.button(row.next(), "none", "No value") {
+        if ds.sec_button(row.next(), "none", "No value") {
             st.value = f64::NAN;
         }
 
-        let props = ui.section(column.next(), "Properties");
+        let props = ds.section(column.next(), "Properties");
         let mut changed = false;
-        let row = ui.row(props.next(), 2);
-        changed |= ui.number_prop(row.next(), "min", "Minimum", &mut st.min, -1000.0, 1000.0);
-        changed |= ui.number_prop(row.next(), "max", "Maximum", &mut st.max, -1000.0, 1000.0);
-        let row = ui.row(props.next(), 2);
-        changed |= ui.number_prop(row.next(), "step", "Step", &mut st.step, 0.1, 100.0);
-        changed |= ui.number_prop(
+        let row = ds.row(props.next(), 2);
+        changed |= ds.number_prop(row.next(), "min", "Minimum", &mut st.min, -1000.0, 1000.0);
+        changed |= ds.number_prop(row.next(), "max", "Maximum", &mut st.max, -1000.0, 1000.0);
+        let row = ds.row(props.next(), 2);
+        changed |= ds.number_prop(row.next(), "step", "Step", &mut st.step, 0.1, 100.0);
+        changed |= ds.number_prop(
             row.next(),
             "precision",
             "Decimals",
@@ -107,9 +106,9 @@ impl Demo for NumberInputDemo {
             0.0,
             4.0,
         );
-        changed |= ui.bool_prop(props.next(), "enabled", "Enabled", &mut st.enabled);
+        changed |= ds.bool_prop(props.next(), "enabled", "Enabled", &mut st.enabled);
         if changed {
-            Ui::refresh(site);
+            GalleryDS::refresh(site);
         }
     }
 }

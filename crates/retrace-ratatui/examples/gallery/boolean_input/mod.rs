@@ -8,7 +8,7 @@ use std::sync::Mutex;
 use retrace::core::ChildPosition;
 use retrace::standard_controls::StandardDS;
 
-use crate::common::{Demo, Ui};
+use crate::common::{Demo, GalleryDS};
 
 const STYLES: [&str; 3] = ["checkbox", "switch", "toggle"];
 
@@ -50,12 +50,11 @@ impl Demo for BooleanInputDemo {
         "A Boolean input holds true, false, or no value at all."
     }
 
-    fn build(&self, ui: &Ui, site: &dyn ChildPosition) {
-        let ds = &ui.ds;
+    fn build(&self, ds: &GalleryDS, site: &dyn ChildPosition) {
         let mut st = self.state.lock().unwrap();
         let column = site.fragment();
 
-        let showcase = ui.section(column.next(), "Styles");
+        let showcase = ds.section(column.next(), "Styles");
         for (i, style) in STYLES.iter().enumerate() {
             let input = ds.boolean_input(showcase.next(), style, style, st.required, st.values[i]);
             input.label().text(&format!("The {style}"));
@@ -76,36 +75,36 @@ impl Demo for BooleanInputDemo {
             .zip(st.values)
             .map(|(style, value)| format!("{style} {value:?}"))
             .collect();
-        ui.note(showcase.next(), &format!("Values: {}", values.join(", ")));
+        ds.note(showcase.next(), &format!("Values: {}", values.join(", ")));
 
         // Buttons that change the values from the application's side.
-        let row = ui.row(showcase.next(), 2);
-        if ui.button(row.next(), "all-true", "All true") {
+        let row = ds.row(showcase.next(), 2);
+        if ds.sec_button(row.next(), "all-true", "All true") {
             st.values = [Some(true); 3];
         }
-        if ui.button(row.next(), "all-false", "All false") {
+        if ds.sec_button(row.next(), "all-false", "All false") {
             st.values = [Some(false); 3];
         }
-        if ui.button(row.next(), "clear", "No values") {
+        if ds.sec_button(row.next(), "clear", "No values") {
             st.values = [None; 3];
         }
 
-        let props = ui.section(column.next(), "Properties");
+        let props = ds.section(column.next(), "Properties");
         let mut changed = false;
-        changed |= ui.choice_prop(
+        changed |= ds.choice_prop(
             props.next(),
             "label_pos",
             "Label position",
             &["top", "left", "right"],
             &mut st.label_pos,
         );
-        let row = ui.row(props.next(), 3);
-        changed |= ui.bool_prop(row.next(), "required", "Required", &mut st.required);
-        changed |= ui.bool_prop(row.next(), "enabled", "Enabled", &mut st.enabled);
-        changed |= ui.text_prop(props.next(), "help", "Help text", &mut st.help);
-        changed |= ui.text_prop(props.next(), "error", "Error text", &mut st.error);
+        let row = ds.row(props.next(), 3);
+        changed |= ds.bool_prop(row.next(), "required", "Required", &mut st.required);
+        changed |= ds.bool_prop(row.next(), "enabled", "Enabled", &mut st.enabled);
+        changed |= ds.text_prop(props.next(), "help", "Help text", &mut st.help);
+        changed |= ds.text_prop(props.next(), "error", "Error text", &mut st.error);
         if changed {
-            Ui::refresh(site);
+            GalleryDS::refresh(site);
         }
     }
 }

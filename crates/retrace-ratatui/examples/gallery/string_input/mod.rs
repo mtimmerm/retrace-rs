@@ -7,7 +7,7 @@ use std::sync::Mutex;
 use retrace::core::ChildPosition;
 use retrace::standard_controls::StandardDS;
 
-use crate::common::{Demo, Ui};
+use crate::common::{Demo, GalleryDS};
 
 struct State {
     text: String,
@@ -48,14 +48,13 @@ impl Demo for StringInputDemo {
         "A string input edits text; the cursor shows where typing goes."
     }
 
-    fn build(&self, ui: &Ui, site: &dyn ChildPosition) {
-        let ds = &ui.ds;
+    fn build(&self, ds: &GalleryDS, site: &dyn ChildPosition) {
         let mut st = self.state.lock().unwrap();
         let column = site.fragment();
 
-        let showcase = ui.section(column.next(), "Styles");
+        let showcase = ds.section(column.next(), "Styles");
         // The single-line styles side by side, the multi-line editor below.
-        let row = ui.row(showcase.next(), 2);
+        let row = ds.row(showcase.next(), 2);
         let text = ds.string_input(row.next(), "text", "text", st.required, &st.text);
         text.label().text("Text");
         text.placeholder().text(&st.placeholder);
@@ -94,7 +93,7 @@ impl Demo for StringInputDemo {
                 input.set_value(value.clone());
             }
         }
-        ui.note(
+        ds.note(
             showcase.next(),
             &format!(
                 "Text {:?}, password of {} characters, notes of {} lines",
@@ -103,38 +102,38 @@ impl Demo for StringInputDemo {
                 st.notes.lines().count()
             ),
         );
-        let row = ui.row(showcase.next(), 2);
-        if ui.button(row.next(), "fill", "Fill in samples") {
+        let row = ds.row(showcase.next(), 2);
+        if ds.sec_button(row.next(), "fill", "Fill in samples") {
             st.text = "Sample text".to_owned();
             st.password = "hunter2".to_owned();
             st.notes = "One line.\nAnother line.".to_owned();
         }
-        if ui.button(row.next(), "clear", "Clear all") {
+        if ds.sec_button(row.next(), "clear", "Clear all") {
             st.text.clear();
             st.password.clear();
             st.notes.clear();
         }
 
-        let props = ui.section(column.next(), "Properties");
+        let props = ds.section(column.next(), "Properties");
         let mut changed = false;
-        changed |= ui.choice_prop(
+        changed |= ds.choice_prop(
             props.next(),
             "label_pos",
             "Label position",
             &["top", "left", "right"],
             &mut st.label_pos,
         );
-        changed |= ui.text_prop(
+        changed |= ds.text_prop(
             props.next(),
             "placeholder",
             "Placeholder",
             &mut st.placeholder,
         );
-        let row = ui.row(props.next(), 3);
-        changed |= ui.bool_prop(row.next(), "required", "Required", &mut st.required);
-        changed |= ui.bool_prop(row.next(), "enabled", "Enabled", &mut st.enabled);
+        let row = ds.row(props.next(), 3);
+        changed |= ds.bool_prop(row.next(), "required", "Required", &mut st.required);
+        changed |= ds.bool_prop(row.next(), "enabled", "Enabled", &mut st.enabled);
         if changed {
-            Ui::refresh(site);
+            GalleryDS::refresh(site);
         }
     }
 }

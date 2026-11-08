@@ -6,7 +6,7 @@
 use retrace::core::ChildPosition;
 use retrace::standard_controls::StandardDS;
 
-use crate::common::{Demo, Ui};
+use crate::common::{Demo, GalleryDS};
 
 pub struct ImageDemo;
 
@@ -19,10 +19,9 @@ impl Demo for ImageDemo {
         "An image has a source and alternative content, which is what the terminal shows."
     }
 
-    fn build(&self, ui: &Ui, site: &dyn ChildPosition) {
-        let ds = &ui.ds;
+    fn build(&self, ds: &GalleryDS, site: &dyn ChildPosition) {
         let column = site.fragment();
-        let showcase = ui.section(column.next(), "Style: alt");
+        let showcase = ds.section(column.next(), "Style: alt");
         let image = ds.image(showcase.next(), "alt", Some("sunset.png"));
         image.description().text("A sunset over the sea");
         // The alternative content can be anything: here, some text art.  (Text is
@@ -31,6 +30,6 @@ impl Demo for ImageDemo {
         for line in ["\\ | /", "‾(_)‾", "~~~~~"] {
             alt.next().text(line);
         }
-        ui.note(column.next(), "The source, sunset.png, is not shown.");
+        ds.note(column.next(), "The source, sunset.png, is not shown.");
     }
 }
