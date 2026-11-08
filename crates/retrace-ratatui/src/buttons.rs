@@ -7,7 +7,7 @@ use delegate_trait::delegate_trait;
 use parking_lot::Mutex;
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
-use ratatui::layout::{Direction, Rect};
+use ratatui::layout::Rect;
 use ratatui::symbols::border;
 use ratatui::widgets::{Block, Widget};
 use retrace::flex::ErrorReporter;
@@ -15,7 +15,9 @@ use retrace::protocol::{ElementId, INPUT_BLUR, INPUT_CLICK, INPUT_FOCUS};
 use retrace::standard_elements::SLOT_LABEL;
 
 use crate::constraints::{SizeConstraint, allocate_space, covering, item_height, item_width, sum};
-use crate::standard_containers::{child_elements, render_linear};
+use crate::standard_containers::{
+    ItemConstraints, LinearLayoutOptions, child_elements, render_linear,
+};
 use crate::widget::{
     ElementWidgetBase, ElementWidgetImpl, ElementWidgetImplDelegate, FocusEvent, FocusEventKind,
     TerminalMetrics, WidgetEvent, WidgetInput,
@@ -70,8 +72,8 @@ pub struct ButtonElement {
     base: ElementWidgetBase,
     variant: ButtonVariant,
     focused: AtomicBool,
-    /// The content items' width constraints, determined in the width pass.
-    along: Mutex<Vec<SizeConstraint>>,
+    /// The content items' constraints, determined during layout.
+    constraints: Mutex<ItemConstraints>,
 }
 
 impl ButtonElement {
@@ -88,7 +90,7 @@ impl ButtonElement {
             base: ElementWidgetBase::new(id, iface, style, error_reporter),
             variant,
             focused: AtomicBool::new(false),
-            along: Mutex::new(Vec::new()),
+            constraints: Mutex::default(),
         })
     }
 
@@ -129,7 +131,7 @@ impl ElementWidgetImpl for ButtonElement {
             let padding = self.base.padding();
             let margins = self.base.margins();
             let calculated = sum(&widths).with_margin(1 + padding.left, 1 + padding.right);
-            *self.along.lock() = widths;
+            self.constraints.lock().widths = widths;
             self.base
                 .get_width_prop()
                 .unwrap_or(calculated)
@@ -141,9 +143,10 @@ impl ElementWidgetImpl for ButtonElement {
         self.base.layout_height(width, || {
             let padding = self.base.padding();
             let margins = self.base.margins();
+            let mut constraints = self.constraints.lock();
             let inner = allocate_space(
                 width.saturating_sub(2 + margins.horizontal() + padding.horizontal()),
-                &self.along.lock(),
+                &constraints.widths,
             );
             let heights: Vec<SizeConstraint> = self
                 .base
@@ -153,6 +156,7 @@ impl ElementWidgetImpl for ButtonElement {
                 .map(|(item, width)| item_height(item, width))
                 .collect();
             let calculated = covering(&heights).with_margin(1 + padding.top, 1 + padding.bottom);
+            constraints.heights = heights;
             self.base
                 .get_height_prop()
                 .unwrap_or(calculated)
@@ -178,9 +182,9 @@ impl ElementWidgetImpl for ButtonElement {
             }
         }
         let items = self.base.slot_items(SLOT_LABEL);
-        let along = self.along.lock().clone();
+        let constraints = self.constraints.lock().clone();
         // The content isn't interactive, so where its elements land isn't remembered.
-        render_linear(&items, &along, Direction::Horizontal, inner, buf);
+        render_linear(&items, &constraints, LinearLayoutOptions::ROW, inner, buf);
     }
 
     fn handle_key(&self, event: &mut WidgetEvent<KeyEvent>) -> bool {

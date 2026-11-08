@@ -8,9 +8,14 @@
 //! with text wrapped by [`wrap_text`].  An application can also specify an element's
 //! constraints in its `width` and `height` properties, in the form parsed by
 //! [`parse_size_constraint`], and space around it or around its content in its
-//! `margins` and `padding` properties, in the form parsed by [`parse_insets`].
+//! `margins` and `padding` properties, in the form parsed by [`parse_insets`].  A
+//! property that is simply a number of cells, such as a container's `gap`, is parsed by
+//! [`parse_cells`].  Each of these accepts a number as well as a string specification.
+//! How a container places its children in a direction is a [`Justify`], parsed by
+//! [`parse_justify`] from its `justify` and `align` properties.
 
 use ratatui::layout::Rect;
+use retrace::prop_value::PropValue;
 
 use crate::widget::{SlotItem, TerminalMetrics};
 
@@ -150,10 +155,10 @@ pub fn allocate_space(total: u16, constraints: &[SizeConstraint]) -> Vec<u16> {
 // Specifications
 //=============================================================================
 
-/// Parse a size constraint specification, as given in an element's `width` or `height`
-/// property.
+/// Parse a size constraint, as given in an element's `width` or `height` property.
 ///
-/// A specification is one, two, or three comma-separated units; whitespace around the
+/// A number is a fixed size, rounded to the nearest integer.  A string is a
+/// specification of one, two, or three comma-separated units; whitespace around the
 /// units is ignored:
 ///
 /// - One unit, a decimal integer: both the minimum and the maximum, with no growth
@@ -165,11 +170,15 @@ pub fn allocate_space(total: u16, constraints: &[SizeConstraint]) -> Vec<u16> {
 ///   The minimum and maximum can be left out as above; the factor is required
 ///   (`",,2"`, `"4,,0.5"`).
 ///
-/// Anything else, including a negative or non-numeric growth factor, is an error.  There
-/// is nothing to say about an invalid specification beyond that it is one, so the error
-/// type is `()`.
+/// Anything else, including null, a negative or non-numeric growth factor, or a number
+/// that doesn't fit a `u16`, is an error.  There is nothing to say about an invalid value
+/// beyond that it is one, so the error type is `()`.
 #[allow(clippy::result_unit_err)]
-pub fn parse_size_constraint(spec: &str) -> Result<SizeConstraint, ()> {
+pub fn parse_size_constraint(value: &PropValue<'_>) -> Result<SizeConstraint, ()> {
+    if let PropValue::Number(n) = value {
+        return Ok(SizeConstraint::fixed(round_cells(*n)?));
+    }
+    let spec = value.as_str().ok_or(())?;
     let bound = |unit: &str| -> Result<Option<u16>, ()> {
         let unit = unit.trim();
         if unit.is_empty() {
@@ -240,21 +249,32 @@ impl Insets {
     }
 }
 
-/// Parse an insets specification, as given in an element's `margins` or `padding`
-/// property.
+/// Parse insets, as given in an element's `margins` or `padding` property.
 ///
-/// A specification is one to four comma-separated units, each a decimal integer or
-/// left out (which means `0`), with whitespace around the units ignored:
+/// A number is the same inset on all four sides, rounded to the nearest integer.  A
+/// string is a specification of one to four comma-separated units, each a decimal
+/// integer or left out (which means `0`), with whitespace around the units ignored:
 ///
 /// - One unit, which is required: all four sides (`"1"`).
 /// - Two units: top and bottom, then left and right (`"1,2"`, `",2"`).
 /// - Three units: top, then left and right, then bottom (`"1,2,3"`).
 /// - Four units: top, right, bottom, left (`"1,2,3,4"`), as in CSS.
 ///
-/// Anything else is an error.  There is nothing to say about an invalid specification
-/// beyond that it is one, so the error type is `()`.
+/// Anything else, including null or a number that doesn't fit a `u16`, is an error.
+/// There is nothing to say about an invalid value beyond that it is one, so the error
+/// type is `()`.
 #[allow(clippy::result_unit_err)]
-pub fn parse_insets(spec: &str) -> Result<Insets, ()> {
+pub fn parse_insets(value: &PropValue<'_>) -> Result<Insets, ()> {
+    if let PropValue::Number(n) = value {
+        let all = round_cells(*n)?;
+        return Ok(Insets {
+            top: all,
+            right: all,
+            bottom: all,
+            left: all,
+        });
+    }
+    let spec = value.as_str().ok_or(())?;
     let unit = |unit: &str| -> Result<Option<u16>, ()> {
         let unit = unit.trim();
         if unit.is_empty() {
@@ -289,6 +309,93 @@ pub fn parse_insets(spec: &str) -> Result<Insets, ()> {
         bottom,
         left,
     })
+}
+
+/// Parse a property whose value is a number of cells, such as a container's `gap`.
+///
+/// The value may be a number, which is rounded to the nearest integer, or a string
+/// holding a decimal integer, with whitespace before and after it ignored.  Null is no
+/// value.  Anything else, including a negative number or one too large for a `u16`, is
+/// an error.  There is nothing to say about an invalid value beyond that it is one, so
+/// the error type is `()`.
+#[allow(clippy::result_unit_err)]
+pub fn parse_cells(value: &PropValue<'_>) -> Result<Option<u16>, ()> {
+    match value {
+        PropValue::Null => Ok(None),
+        PropValue::Number(n) => round_cells(*n).map(Some),
+        _ => value
+            .as_str()
+            .ok_or(())?
+            .trim()
+            .parse()
+            .map(Some)
+            .map_err(|_| ()),
+    }
+}
+
+/// How a container places its children in a direction, as specified in its `justify`
+/// property (along its layout direction) or its `align` property (across it).
+///
+/// Extra space always goes first to the children with growth factors, in proportion
+/// to them and up to their maximums (see [`allocate_space`]).  The justification says
+/// where the children go when that doesn't fill the space.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Justify {
+    /// Packed at the start (the top or the left).
+    #[default]
+    Start,
+    /// Packed at the end (the bottom or the right).
+    End,
+    /// Packed in the middle.
+    Center,
+}
+
+impl Justify {
+    /// Where something of `size` cells goes within `extent` cells: the offset of its
+    /// start, which puts the free space after it, before it, or around it.
+    pub fn offset(self, extent: u16, size: u16) -> u16 {
+        let free = extent.saturating_sub(size);
+        match self {
+            Justify::Start => 0,
+            Justify::End => free,
+            Justify::Center => free / 2,
+        }
+    }
+
+    /// Place something with `constraint` within `extent` cells: the offset it starts
+    /// at, and the size it gets.  It gets its minimum (as far as the extent goes) and,
+    /// if it has a growth factor, the rest up to its maximum; the free space goes where
+    /// this says.
+    pub fn place(self, extent: u16, constraint: &SizeConstraint) -> (u16, u16) {
+        let size = allocate_space(extent, std::slice::from_ref(constraint))[0];
+        (self.offset(extent, size), size)
+    }
+}
+
+/// Parse a justification, as given in a container's `justify` or `align` property: one
+/// of the strings `start`, `end`, and `center`, with whitespace around it ignored.
+///
+/// Anything else, including null, is an error.  There is nothing to say about an
+/// invalid value beyond that it is one, so the error type is `()`.
+#[allow(clippy::result_unit_err)]
+pub fn parse_justify(value: &PropValue<'_>) -> Result<Justify, ()> {
+    match value.as_str().ok_or(())?.trim() {
+        "start" => Ok(Justify::Start),
+        "end" => Ok(Justify::End),
+        "center" => Ok(Justify::Center),
+        _ => Err(()),
+    }
+}
+
+/// A number of cells given as a number: rounded to the nearest integer, which must fit
+/// a `u16`.
+fn round_cells(n: f64) -> Result<u16, ()> {
+    let rounded = n.round();
+    if rounded >= 0.0 && rounded <= f64::from(u16::MAX) {
+        Ok(rounded as u16)
+    } else {
+        Err(())
+    }
 }
 
 //=============================================================================
@@ -379,6 +486,57 @@ mod tests {
     use super::*;
 
     #[test]
+    fn cells_parse_from_numbers_and_strings() {
+        assert_eq!(parse_cells(&PropValue::Null), Ok(None));
+        assert_eq!(parse_cells(&2.0.into()), Ok(Some(2)));
+        assert_eq!(parse_cells(&2.5.into()), Ok(Some(3)));
+        assert_eq!(parse_cells(&0.4.into()), Ok(Some(0)));
+        assert_eq!(parse_cells(&" 7 ".into()), Ok(Some(7)));
+        assert_eq!(parse_cells(&String::from("3").into()), Ok(Some(3)));
+        assert_eq!(parse_cells(&(-1.0).into()), Err(()));
+        assert_eq!(parse_cells(&70000.0.into()), Err(()));
+        assert_eq!(parse_cells(&"1 2".into()), Err(()));
+        assert_eq!(parse_cells(&"x".into()), Err(()));
+        assert_eq!(parse_cells(&true.into()), Err(()));
+    }
+
+    #[test]
+    fn justifications_place_within_an_extent() {
+        let fixed = SizeConstraint::fixed(3);
+        assert_eq!(Justify::Start.place(10, &fixed), (0, 3));
+        assert_eq!(Justify::End.place(10, &fixed), (7, 3));
+        assert_eq!(Justify::Center.place(10, &fixed), (3, 3));
+        assert_eq!(Justify::Center.place(2, &fixed), (0, 2));
+        // Something that grows takes the space, up to its maximum.
+        assert_eq!(
+            Justify::End.place(10, &SizeConstraint::new(3, 8, 1.0)),
+            (2, 8)
+        );
+        assert_eq!(
+            Justify::Center.place(10, &SizeConstraint::fill(1.0)),
+            (0, 10)
+        );
+        assert_eq!(Justify::Start.offset(10, 4), 0);
+        assert_eq!(Justify::End.offset(10, 4), 6);
+        assert_eq!(Justify::Center.offset(10, 4), 3);
+    }
+
+    #[test]
+    fn justifications_parse_from_their_names() {
+        assert_eq!(parse_justify(&"start".into()), Ok(Justify::Start));
+        assert_eq!(parse_justify(&" end ".into()), Ok(Justify::End));
+        assert_eq!(
+            parse_justify(&String::from("center").into()),
+            Ok(Justify::Center)
+        );
+        for bad in ["", "middle", "Start", "stretch"] {
+            assert_eq!(parse_justify(&bad.into()), Err(()), "{bad:?}");
+        }
+        assert_eq!(parse_justify(&PropValue::Null), Err(()));
+        assert_eq!(parse_justify(&1.0.into()), Err(()));
+    }
+
+    #[test]
     fn insets_parse_in_their_four_forms_and_inset_an_area() {
         let m = |top, right, bottom, left| Insets {
             top,
@@ -386,15 +544,19 @@ mod tests {
             bottom,
             left,
         };
-        assert_eq!(parse_insets("1"), Ok(m(1, 1, 1, 1)));
-        assert_eq!(parse_insets(" 1 , 2 "), Ok(m(1, 2, 1, 2)));
-        assert_eq!(parse_insets(",2"), Ok(m(0, 2, 0, 2)));
-        assert_eq!(parse_insets("1,2,3"), Ok(m(1, 2, 3, 2)));
-        assert_eq!(parse_insets("1,2,3,4"), Ok(m(1, 2, 3, 4)));
-        assert_eq!(parse_insets(",,,"), Ok(m(0, 0, 0, 0)));
+        assert_eq!(parse_insets(&"1".into()), Ok(m(1, 1, 1, 1)));
+        assert_eq!(parse_insets(&" 1 , 2 ".into()), Ok(m(1, 2, 1, 2)));
+        assert_eq!(parse_insets(&",2".into()), Ok(m(0, 2, 0, 2)));
+        assert_eq!(parse_insets(&"1,2,3".into()), Ok(m(1, 2, 3, 2)));
+        assert_eq!(parse_insets(&"1,2,3,4".into()), Ok(m(1, 2, 3, 4)));
+        assert_eq!(parse_insets(&",,,".into()), Ok(m(0, 0, 0, 0)));
+        assert_eq!(parse_insets(&2.4.into()), Ok(m(2, 2, 2, 2)));
         for bad in ["", "x", "1,2,3,4,5", "-1", "1 0"] {
-            assert_eq!(parse_insets(bad), Err(()), "{bad:?}");
+            assert_eq!(parse_insets(&bad.into()), Err(()), "{bad:?}");
         }
+        assert_eq!(parse_insets(&PropValue::Null), Err(()));
+        assert_eq!(parse_insets(&true.into()), Err(()));
+        assert_eq!(parse_insets(&(-1.0).into()), Err(()));
         assert_eq!(
             m(1, 2, 3, 4).inset(Rect::new(0, 0, 10, 6)),
             Rect::new(4, 1, 4, 2)
@@ -404,37 +566,50 @@ mod tests {
 
     #[test]
     fn specifications_parse_in_their_three_forms() {
-        assert_eq!(parse_size_constraint("10"), Ok(SizeConstraint::fixed(10)));
         assert_eq!(
-            parse_size_constraint(" 4 , 20 "),
+            parse_size_constraint(&"10".into()),
+            Ok(SizeConstraint::fixed(10))
+        );
+        assert_eq!(
+            parse_size_constraint(&9.5.into()),
+            Ok(SizeConstraint::fixed(10))
+        );
+        assert_eq!(
+            parse_size_constraint(&" 4 , 20 ".into()),
             Ok(SizeConstraint::new(4, 20, 1.0))
         );
         assert_eq!(
-            parse_size_constraint("4,"),
+            parse_size_constraint(&"4,".into()),
             Ok(SizeConstraint::new(4, u16::MAX, 1.0))
         );
         assert_eq!(
-            parse_size_constraint(",20"),
+            parse_size_constraint(&",20".into()),
             Ok(SizeConstraint::new(0, 20, 1.0))
         );
         assert_eq!(
-            parse_size_constraint(",,2"),
+            parse_size_constraint(&",,2".into()),
             Ok(SizeConstraint::new(0, u16::MAX, 2.0))
         );
         assert_eq!(
-            parse_size_constraint("4,,0.5"),
+            parse_size_constraint(&"4,,0.5".into()),
             Ok(SizeConstraint::new(4, u16::MAX, 0.5))
         );
         assert_eq!(
-            parse_size_constraint("4,20,0"),
+            parse_size_constraint(&"4,20,0".into()),
             Ok(SizeConstraint::new(4, 20, 0.0))
         );
-        assert_eq!(parse_size_constraint(","), Ok(SizeConstraint::fill(1.0)));
+        assert_eq!(
+            parse_size_constraint(&",".into()),
+            Ok(SizeConstraint::fill(1.0))
+        );
         for bad in [
             "", "x", "1 0", "1,2,", "1,2,-1", "1,2,nan", "1,2,3,4", "-1", "70000",
         ] {
-            assert_eq!(parse_size_constraint(bad), Err(()), "{bad:?}");
+            assert_eq!(parse_size_constraint(&bad.into()), Err(()), "{bad:?}");
         }
+        assert_eq!(parse_size_constraint(&PropValue::Null), Err(()));
+        assert_eq!(parse_size_constraint(&false.into()), Err(()));
+        assert_eq!(parse_size_constraint(&70000.0.into()), Err(()));
     }
 
     #[test]

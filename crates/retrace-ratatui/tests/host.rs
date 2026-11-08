@@ -682,6 +682,168 @@ fn margins_are_added_to_the_constraints_and_kept_clear() {
 }
 
 #[test]
+fn gap_spaces_the_children_of_rows_and_columns() {
+    let (mut session, _, errors) = session(|site| {
+        let list = site.fragment();
+        let container = |site: &dyn ChildPosition, style: &'static str| {
+            site.reuse_or_set(
+                |old: &DisplayOnlyElementNode| {
+                    old.base().reset();
+                    true
+                },
+                |ctx| DisplayOnlyElementNode::new(ctx.clone(), "container", style),
+            )
+        };
+        // A row with a numeric gap, rounded; a column with a string gap.
+        let row = container(list.next(), "row");
+        row.init_prop("gap", 1.6.into());
+        let cells = row.slot(SLOT_MAIN).fragment();
+        cells.next().text("a");
+        cells.next().text("b");
+        cells.next().text("c");
+        let col = container(list.next(), "col");
+        col.init_prop("gap", " 1 ".into());
+        let rows = col.slot(SLOT_MAIN).fragment();
+        rows.next().text("x");
+        rows.next().text("y");
+        // A gap has no effect on a single child, and an invalid one is reported and
+        // ignored.
+        let lone = container(list.next(), "row");
+        lone.init_prop("gap", "two".into());
+        lone.slot(SLOT_MAIN).text("z");
+    });
+    session.draw().unwrap();
+    assert_eq!(screen(&session), ["a  b  c", "x", "", "y", "z"]);
+    assert_eq!(
+        *errors.0.lock().unwrap(),
+        ["Setting an element property: String(\"two\") is not a valid value for the gap property"]
+    );
+}
+
+#[test]
+fn justify_places_children_along_the_axis() {
+    let (mut session, _, errors) = session(|site| {
+        let list = site.fragment();
+        let container = |site: &dyn ChildPosition, style: &'static str| {
+            site.reuse_or_set(
+                |old: &DisplayOnlyElementNode| {
+                    old.base().reset();
+                    true
+                },
+                |ctx| DisplayOnlyElementNode::new(ctx.clone(), "container", style),
+            )
+        };
+        // Rows that fill the width, with their children packed at the end and in the
+        // middle, with a gap.  (Text doesn't grow past its longest line.)
+        for justify in ["end", " center "] {
+            let row = container(list.next(), "row");
+            row.init_prop("width", ",".into());
+            row.init_prop("justify", justify.into());
+            row.init_prop("gap", 1.into());
+            let cells = row.slot(SLOT_MAIN).fragment();
+            cells.next().text("a");
+            cells.next().text("b");
+        }
+        // A column taller than its content, packed at the bottom; a numeric height.
+        let col = container(list.next(), "col");
+        col.init_prop("justify", "end".into());
+        col.init_prop("height", 2.into());
+        col.slot(SLOT_MAIN).text("x");
+        // An invalid justification is reported and the default (start) used.
+        let bad = container(list.next(), "row");
+        bad.init_prop("justify", "middle".into());
+        bad.slot(SLOT_MAIN).text("y");
+    });
+    session.draw().unwrap();
+    assert_eq!(
+        screen(&session),
+        ["                 a b", "        a b", "", "x", "y"]
+    );
+    assert_eq!(
+        *errors.0.lock().unwrap(),
+        [
+            "Setting an element property: String(\"middle\") is not a valid value for the justify property"
+        ]
+    );
+}
+
+#[test]
+fn align_places_children_across_the_axis() {
+    let (mut session, _, errors) = session(|site| {
+        let list = site.fragment();
+        let container = |site: &dyn ChildPosition, style: &'static str| {
+            site.reuse_or_set(
+                |old: &DisplayOnlyElementNode| {
+                    old.base().reset();
+                    true
+                },
+                |ctx| DisplayOnlyElementNode::new(ctx.clone(), "container", style),
+            )
+        };
+        // A row taller than its children, which are centered in it.
+        let row = container(list.next(), "row");
+        row.init_prop("align", "center".into());
+        row.init_prop("height", 3.into());
+        let cells = row.slot(SLOT_MAIN).fragment();
+        cells.next().text("a");
+        cells.next().text("b");
+        // Columns that fill the width, whose children are flush right and centered, at
+        // their own widths.
+        let col = container(list.next(), "col");
+        col.init_prop("width", ",".into());
+        col.init_prop("align", "end".into());
+        col.slot(SLOT_MAIN).text("x");
+        let col = container(list.next(), "col");
+        col.init_prop("width", ",".into());
+        col.init_prop("align", " center ".into());
+        col.slot(SLOT_MAIN).text("ab");
+    });
+    session.draw().unwrap();
+    assert_eq!(
+        screen(&session),
+        ["", "ab", "", "                   x", "         ab"]
+    );
+    assert!(errors.0.lock().unwrap().is_empty());
+}
+
+#[test]
+fn stack_places_children_in_both_directions() {
+    let (mut session, _, errors) = session(|site| {
+        let list = site.fragment();
+        let container = |site: &dyn ChildPosition, style: &'static str| {
+            site.reuse_or_set(
+                |old: &DisplayOnlyElementNode| {
+                    old.base().reset();
+                    true
+                },
+                |ctx| DisplayOnlyElementNode::new(ctx.clone(), "container", style),
+            )
+        };
+        // `justify` places horizontally and `align` vertically, in a stack that fills
+        // the width.
+        let stack = container(list.next(), "stack");
+        stack.init_prop("width", ",".into());
+        stack.init_prop("justify", "end".into());
+        stack.init_prop("align", "center".into());
+        stack.init_prop("height", 3.into());
+        stack.slot(SLOT_MAIN).text("ab");
+        list.next().text("z");
+        // An invalid alignment is reported and the default (start) used.
+        let bad = container(list.next(), "row");
+        bad.init_prop("align", "middle".into());
+        bad.slot(SLOT_MAIN).text("w");
+    });
+    session.draw().unwrap();
+    assert_eq!(screen(&session), ["", "                  ab", "", "z", "w"]);
+    assert_eq!(
+        *errors.0.lock().unwrap(),
+        [
+            "Setting an element property: String(\"middle\") is not a valid value for the align property"
+        ]
+    );
+}
+
+#[test]
 fn padding_is_inside_the_border_and_included_in_a_specified_size() {
     let ds = StandardElementDS::new();
     let errors = Arc::new(Errors::default());

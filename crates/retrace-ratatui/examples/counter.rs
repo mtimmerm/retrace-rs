@@ -33,10 +33,21 @@ impl ComponentImpl for Counter {
 
     fn build(&self, target: &dyn ChildPosition) -> BuildResult {
         let mut count = self.count.lock().unwrap();
-        let col = target.fragment();
+        let ds = &self.ds;
+        let stack = target.fragment();
+        let window = ds.container(stack.next(), "col");
+        window.set_prop("width", ",80,1".into());
+        window.set_prop("height", ",,1".into());
+        window.set_prop("justify", "end".into());
+        window.set_prop("align", "center".into());
+        let dialog = ds.container(window.content(), "col");
+        dialog.set_prop("width", ",40,1".into());
+        let col = dialog.content().fragment();
         col.next().text(&format!("Count: {count}"));
 
         let buttons = self.ds.container(col.next(), "row");
+        buttons.set_prop("gap", 1.into());
+        buttons.set_prop("justify", "center".into());
         let cells = buttons.content().fragment();
         let up = self.ds.button(cells.next(), "primary", "up");
         up.label().text("Up");

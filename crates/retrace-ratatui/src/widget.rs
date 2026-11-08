@@ -88,21 +88,30 @@ use retrace::flex::ErrorReporter;
 use retrace::prop_value::PropValue;
 use retrace::protocol::ElementId;
 
-pub use crate::constraints::{Insets, SizeConstraint};
-use crate::constraints::{parse_insets, parse_size_constraint};
+pub use crate::constraints::{Insets, Justify, SizeConstraint};
+use crate::constraints::{parse_cells, parse_insets, parse_justify, parse_size_constraint};
 
-/// The property in which an application can specify an element's width constraint, in
-/// the form parsed by [`parse_size_constraint`].
+/// The property in which an application can specify an element's width constraint, as
+/// parsed by [`parse_size_constraint`].
 pub const PROP_WIDTH: &str = "width";
-/// The property in which an application can specify an element's height constraint, in
-/// the form parsed by [`parse_size_constraint`].
+/// The property in which an application can specify an element's height constraint, as
+/// parsed by [`parse_size_constraint`].
 pub const PROP_HEIGHT: &str = "height";
 /// The property in which an application can specify the space kept clear around an
-/// element, outside it, in the form parsed by [`parse_insets`].
+/// element, outside it, as parsed by [`parse_insets`].
 pub const PROP_MARGINS: &str = "margins";
 /// The property in which an application can specify the space kept clear around an
-/// element's content, inside its border, in the form parsed by [`parse_insets`].
+/// element's content, inside its border, as parsed by [`parse_insets`].
 pub const PROP_PADDING: &str = "padding";
+/// The property in which an application can specify the space a container puts between
+/// its children, as a number of cells parsed by [`parse_cells`].
+pub const PROP_GAP: &str = "gap";
+/// The property in which an application can specify how a container places its
+/// children along its layout direction, as parsed by [`parse_justify`].
+pub const PROP_JUSTIFY: &str = "justify";
+/// The property in which an application can specify how a container places its
+/// children across its layout direction, as parsed by [`parse_justify`].
+pub const PROP_ALIGN: &str = "align";
 
 //=============================================================================
 // Slot content and events
@@ -569,17 +578,20 @@ impl ElementWidgetBase {
 
     /// The default [`ElementWidgetImpl::set_prop`]: store the property and invalidate
     /// the layout constraints, since most properties can affect layout.  The
-    /// [`width`](PROP_WIDTH), [`height`](PROP_HEIGHT), [`margins`](PROP_MARGINS), and
-    /// [`padding`](PROP_PADDING) properties are checked first: an invalid value is
-    /// reported to the error reporter and clears the property instead of being stored.
+    /// [`width`](PROP_WIDTH), [`height`](PROP_HEIGHT), [`margins`](PROP_MARGINS),
+    /// [`padding`](PROP_PADDING), [`gap`](PROP_GAP), [`justify`](PROP_JUSTIFY), and
+    /// [`align`](PROP_ALIGN) properties are checked first: an invalid value is reported
+    /// to the error reporter and clears the property instead of being stored.
     pub fn set_prop(&self, name: &str, value: &PropValue<'_>) -> bool {
-        let valid = match name {
-            PROP_WIDTH | PROP_HEIGHT => {
-                valid_spec(value, |spec| parse_size_constraint(spec).is_ok())
-            }
-            PROP_MARGINS | PROP_PADDING => valid_spec(value, |spec| parse_insets(spec).is_ok()),
-            _ => true,
-        };
+        // Null clears any of them.
+        let valid = value.is_null()
+            || match name {
+                PROP_WIDTH | PROP_HEIGHT => parse_size_constraint(value).is_ok(),
+                PROP_MARGINS | PROP_PADDING => parse_insets(value).is_ok(),
+                PROP_GAP => parse_cells(value).is_ok(),
+                PROP_JUSTIFY | PROP_ALIGN => parse_justify(value).is_ok(),
+                _ => true,
+            };
         if !valid {
             self.error_reporter.report(
                 "Setting an element property",
@@ -630,13 +642,13 @@ impl ElementWidgetBase {
     }
 
     fn size_prop(&self, name: &str) -> Option<SizeConstraint> {
-        parse_size_constraint(self.prop(name).as_str()?).ok()
+        parse_size_constraint(&self.prop(name)).ok()
     }
 
     /// The margins specified in the element's [`margins`](PROP_MARGINS) property, if it
     /// is set and valid.
     pub fn get_margins_prop(&self) -> Option<Insets> {
-        parse_insets(self.prop(PROP_MARGINS).as_str()?).ok()
+        parse_insets(&self.prop(PROP_MARGINS)).ok()
     }
 
     /// The element's margins: those specified in its `margins` property, or none.  A
@@ -649,7 +661,7 @@ impl ElementWidgetBase {
     /// The padding specified in the element's [`padding`](PROP_PADDING) property, if it
     /// is set and valid.
     pub fn get_padding_prop(&self) -> Option<Insets> {
-        parse_insets(self.prop(PROP_PADDING).as_str()?).ok()
+        parse_insets(&self.prop(PROP_PADDING)).ok()
     }
 
     /// The element's padding: that specified in its `padding` property, or none.  A
@@ -659,16 +671,29 @@ impl ElementWidgetBase {
     pub fn padding(&self) -> Insets {
         self.get_padding_prop().unwrap_or_default()
     }
-}
 
-/// Whether `value` may be stored in a property whose string values are specifications:
-/// a string that `parses`, or null to clear the property.
-fn valid_spec(value: &PropValue<'_>, parses: impl Fn(&str) -> bool) -> bool {
-    value.is_null() || value.as_str().is_some_and(parses)
+    /// The gap specified in the element's [`gap`](PROP_GAP) property, if it is set and
+    /// valid: the number of cells a container puts between its children.
+    pub fn get_gap_prop(&self) -> Option<u16> {
+        parse_cells(&self.prop(PROP_GAP)).ok().flatten()
+    }
+
+    /// The justification specified in the element's [`justify`](PROP_JUSTIFY) property,
+    /// if it is set and valid: how a container places its children along its direction.
+    pub fn get_justify_prop(&self) -> Option<Justify> {
+        parse_justify(&self.prop(PROP_JUSTIFY)).ok()
+    }
+
+    /// The alignment specified in the element's [`align`](PROP_ALIGN) property, if it
+    /// is set and valid: how a container places its children across its direction.
+    pub fn get_align_prop(&self) -> Option<Justify> {
+        parse_justify(&self.prop(PROP_ALIGN)).ok()
+    }
 }
 
 /// The error reported when a property with a defined format (`width`, `height`,
-/// `margins`, or `padding`) is set to something that doesn't follow it.
+/// `margins`, `padding`, `gap`, `justify`, or `align`) is set to something that doesn't
+/// follow it.
 #[derive(Debug)]
 pub struct InvalidPropValue {
     /// The property.
