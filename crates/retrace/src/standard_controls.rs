@@ -778,6 +778,9 @@ pub trait InputControl<V>: DisplayControl {
     /// Get the site of the component's label.
     fn label(&self) -> &dyn ChildPosition;
 
+    /// Get the site of the component's icon, if any.
+    fn icon(&self) -> &dyn ChildPosition;
+
     /// Get a site for the description to be used by assistive technologies.
     fn description(&self) -> &dyn ChildPosition;
 
@@ -815,6 +818,11 @@ where
     #[inline]
     fn label(&self) -> &dyn ChildPosition {
         self.delegate_ref().label()
+    }
+
+    #[inline]
+    fn icon(&self) -> &dyn ChildPosition {
+        self.delegate_ref().icon()
     }
 
     #[inline]
@@ -866,6 +874,9 @@ macro_rules! inert_input_control {
             fn label(&self) -> &dyn ChildPosition {
                 &()
             }
+            fn icon(&self) -> &dyn ChildPosition {
+                &()
+            }
             fn description(&self) -> &dyn ChildPosition {
                 &()
             }
@@ -894,6 +905,7 @@ macro_rules! inert_input_control {
     };
 }
 
+inert_input_control!(bool, false);
 inert_input_control!(Option<bool>, None);
 inert_input_control!(f64, f64::NAN);
 inert_input_control!(String, String::new());
@@ -1054,7 +1066,131 @@ impl StringComponent for () {
     }
 }
 
-// TODO select/radio options with icons and individual disable, instructions
+//=============================================================================
+// Selector groups - tab bars, radio buttons groups, etc.
+//=============================================================================
+
+/// The control interface for a selection group: a set of options, each identified by
+/// a value, of which the user selects one or more (which, depends on the style: a radio
+/// button group or tab bar allows one, a check box group several).
+pub trait SelectionControl: DisplayControl {
+    /// Get the site of the selection group label.
+    fn label(&self) -> &dyn ChildPosition;
+
+    /// Get the site of the selection group's icon, if any.
+    fn icon(&self) -> &dyn ChildPosition;
+
+    /// Get a site for the group description to be used by assistive technologies.
+    fn description(&self) -> &dyn ChildPosition;
+
+    /// Add a new option to the selection group, and return a control interface for that
+    /// options's selection control.  The control interface can be used to set or clear
+    /// the selection. Note that setting one option may change the value of others, like
+    /// in a radio button group where setting one true will set all others false.
+    fn add_option(&self, value: &str) -> Arc<dyn InputControl<bool>>;
+
+    /// Get a list of all the selected values in the selection group.  Some kinds of
+    /// selectiong groups, like radio buttons, can only have on selected value.
+    /// This is initially set to the current selection when the `SelectionControl` is
+    /// returned, so the values may not correspond to options that have been added.
+    /// If one or more values are selected, and no options are added for those values,
+    /// then whether or not they are retained is up to the implementation.  Most will
+    /// preserve the selection until the user changes it.
+    fn get_selection(&self) -> Vec<String>;
+
+    /// Return true if the given value is selected.
+    /// Specifically, it returns true if the vector returned by `get_selection()` would
+    /// contain the given value.
+    fn has_selection(&self, value: &str) -> bool;
+}
+
+/// Every [`DelegateProvider`] whose delegate target is a `SelectionControl` is a
+/// `SelectionControl` itself: the calls are forwarded to the target.
+impl<T> SelectionControl for T
+where
+    T: DelegateProvider,
+    T::Target: SelectionControl,
+{
+    #[inline]
+    fn label(&self) -> &dyn ChildPosition {
+        self.delegate_ref().label()
+    }
+
+    #[inline]
+    fn icon(&self) -> &dyn ChildPosition {
+        self.delegate_ref().icon()
+    }
+
+    #[inline]
+    fn description(&self) -> &dyn ChildPosition {
+        self.delegate_ref().description()
+    }
+
+    #[inline]
+    fn add_option(&self, value: &str) -> Arc<dyn InputControl<bool>> {
+        self.delegate_ref().add_option(value)
+    }
+
+    #[inline]
+    fn get_selection(&self) -> Vec<String> {
+        self.delegate_ref().get_selection()
+    }
+    #[inline]
+    fn has_selection(&self, value: &str) -> bool {
+        self.delegate_ref().has_selection(value)
+    }
+}
+
+impl SelectionControl for StandardNullControl {
+    fn label(&self) -> &dyn ChildPosition {
+        &()
+    }
+    fn icon(&self) -> &dyn ChildPosition {
+        &()
+    }
+    fn description(&self) -> &dyn ChildPosition {
+        &()
+    }
+    fn add_option(&self, value: &str) -> Arc<dyn InputControl<bool>> {
+        let _ = value;
+        Arc::new(StandardNullControl {})
+    }
+    fn get_selection(&self) -> Vec<String> {
+        Vec::new()
+    }
+    fn has_selection(&self, value: &str) -> bool {
+        let _ = value;
+        false
+    }
+}
+
+/// A selection group component.
+pub trait SelectionComponent: Send + Sync {
+    /// Use a selection group.  Its options are added through the returned control.
+    ///
+    /// * `site`: where to put it.
+    /// * `style`: the selection group style, which determines how many options can be
+    ///   selected at once.
+    /// * `id`: the selection group ID.
+    fn at(
+        &self,
+        site: &dyn ChildPosition,
+        style: &'static str,
+        id: &str,
+    ) -> Arc<dyn SelectionControl>;
+}
+
+impl SelectionComponent for () {
+    fn at(
+        &self,
+        site: &dyn ChildPosition,
+        style: &'static str,
+        id: &str,
+    ) -> Arc<dyn SelectionControl> {
+        let _ = (site, style, id);
+        Arc::new(StandardNullControl {})
+    }
+}
 
 // TODO resize observer
 
@@ -1209,6 +1345,16 @@ pub trait StandardDS: Send + Sync {
         default_value: &str,
     ) -> Arc<dyn StringControl> {
         StringComponent::at(&(), site, style, id, required, default_value)
+    }
+
+    /// Add a selection group.  See [`SelectionComponent::at`].
+    fn selection(
+        &self,
+        site: &dyn ChildPosition,
+        style: &'static str,
+        id: &str,
+    ) -> Arc<dyn SelectionControl> {
+        SelectionComponent::at(&(), site, style, id)
     }
 }
 
@@ -1382,6 +1528,18 @@ where
             default_value,
         )
     }
+
+    fn selection(
+        &self,
+        site: &dyn ChildPosition,
+        style: &'static str,
+        id: &str,
+    ) -> Arc<dyn SelectionControl> {
+        self.delegate_ref()
+            .standard_components()
+            .selection_impl
+            .at(site, style, id)
+    }
 }
 
 /// The components of the standard design system, which the retrace project implements
@@ -1421,6 +1579,8 @@ pub struct StandardDSComponents {
     pub number_impl: Arc<dyn NumberComponent>,
     /// The [`StringComponent`] implementation.
     pub string_impl: Arc<dyn StringComponent>,
+    /// The [`SelectionComponent`] implementation.
+    pub selection_impl: Arc<dyn SelectionComponent>,
 }
 
 /// Every component is the no-op implementation for `()`.
@@ -1440,6 +1600,7 @@ impl Default for StandardDSComponents {
             boolean_impl: Arc::new(()),
             number_impl: Arc::new(()),
             string_impl: Arc::new(()),
+            selection_impl: Arc::new(()),
         }
     }
 }

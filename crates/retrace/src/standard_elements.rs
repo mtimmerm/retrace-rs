@@ -31,8 +31,15 @@
 //! | [`booleanInput`](IFACE_BOOLEAN_INPUT) | `id`, `required`, `value`, `enabled` | `label`, `description`, `help`, `error` | [`INPUT_VALUE`] |
 //! | [`numberInput`](IFACE_NUMBER_INPUT) | `id`, `required`, `value`, `minValue`, `maxValue`, `enabled` | `label`, `description`, `help`, `error` | [`INPUT_VALUE`] |
 //! | [`stringInput`](IFACE_STRING_INPUT) | `id`, `required`, `value`, `enabled` | `label`, `description`, `help`, `error`, `placeholder` | [`INPUT_VALUE`] |
+//! | [`selectionGroup`](IFACE_SELECTION_GROUP) | `id` | `label`, `icon`, `description`, main (the options) | |
+//! | [`selectionOption`](IFACE_SELECTION_OPTION) | `id`, `required`, `value`, `enabled` | `label`, `icon`, `description`, `help`, `error` | [`INPUT_VALUE`] |
 //!
-//! The `style` of every element is the style passed to `at`.
+//! The `style` of every element is the style passed to `at`; a selection group's options
+//! have the group's style.  A selection group works like a container whose main slot
+//! holds its options, each of which works like a Boolean input.  Mutual exclusion among
+//! the options is the presenter's business: when the user selects an option, the
+//! presenter turns off the previously selected option if the style calls for it, and
+//! reports both value changes.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
@@ -40,7 +47,7 @@ use std::sync::{Arc, Weak};
 use delegate_trait::delegate_trait;
 use parking_lot::Mutex;
 
-use crate::core::{BuildContext, ChildPosition, Fragment};
+use crate::core::{BuildContext, ChildPosition, Fragment, MappedFragment};
 use crate::element::{
     DisplayOnlyElementNode, ElementControl, ElementNodeBase, ElementNodeImpl,
     ElementNodeImplDelegate,
@@ -51,8 +58,8 @@ use crate::standard_controls::{
     BooleanComponent, ButtonComponent, ButtonControl, ContainerComponent, ContainerControl,
     DisplayComponent, DisplayControl, ExpanderComponent, ExpanderControl, FormatterComponent,
     IconComponent, ImageComponent, ImageControl, InputControl, ListComponent, NumberComponent,
-    PageComponent, PageControl, StandardDSComponents, StandardDSProvider,
-    StandardDSProviderDelegate, StringComponent, StringControl,
+    PageComponent, PageControl, SelectionComponent, SelectionControl, StandardDSComponents,
+    StandardDSProvider, StandardDSProviderDelegate, StringComponent, StringControl,
 };
 
 //=============================================================================
@@ -85,6 +92,10 @@ pub const IFACE_BOOLEAN_INPUT: &str = "booleanInput";
 pub const IFACE_NUMBER_INPUT: &str = "numberInput";
 /// Element interface of [`ElementStringComponent`].
 pub const IFACE_STRING_INPUT: &str = "stringInput";
+/// Element interface of [`ElementSelectionComponent`].
+pub const IFACE_SELECTION_GROUP: &str = "selectionGroup";
+/// Element interface of the options of an [`ElementSelectionComponent`].
+pub const IFACE_SELECTION_OPTION: &str = "selectionOption";
 
 /// Property: the ID of an interactive component.
 pub const PROP_ID: &str = "id";
@@ -860,6 +871,9 @@ macro_rules! shared_input_control {
         fn label(&self) -> &dyn ChildPosition {
             self.input.base.slot(SLOT_LABEL)
         }
+        fn icon(&self) -> &dyn ChildPosition {
+            self.input.base.slot(SLOT_ICON)
+        }
         fn description(&self) -> &dyn ChildPosition {
             self.input.base.slot(SLOT_DESCRIPTION)
         }
@@ -1128,6 +1142,212 @@ impl StringComponent for ElementStringComponent {
 }
 
 //=============================================================================
+// Selection groups
+//=============================================================================
+
+/// The mutable state of a selection group node.
+struct SelectionState {
+    /// The selected option values, in the order they were selected.
+    selection: Vec<String>,
+    /// The fragment of options in the main slot, for the build in progress.
+    options: Option<Arc<dyn MappedFragment>>,
+}
+
+/// The node of a selection group element.  Its options are
+/// [`selectionOption`](IFACE_SELECTION_OPTION) elements in its main slot, keyed by
+/// value, and it keeps the set of selected values, which outlives the option nodes.
+#[delegate_trait(ElementNodeImplDelegate)]
+struct SelectionGroupNode {
+    base: ElementNodeBase,
+    this: Weak<SelectionGroupNode>,
+    id: String,
+    state: Mutex<SelectionState>,
+}
+
+impl ElementNodeImpl for SelectionGroupNode {
+    fn base(&self) -> &ElementNodeBase {
+        &self.base
+    }
+}
+
+impl SelectionGroupNode {
+    /// Start a build: the options are placed in a fresh mapped fragment, so that those
+    /// not added again are archived.
+    fn start_build(&self) {
+        self.state.lock().options = Some(self.base.slot(SLOT_MAIN).mapped());
+    }
+
+    /// Record that the option with `value` is `selected`, whether by the user or the
+    /// application.  Other options are not affected: a presenter that enforces mutual
+    /// exclusion reports the option it turns off as its own value change.
+    fn select(&self, value: &str, selected: bool) {
+        let mut state = self.state.lock();
+        let position = state.selection.iter().position(|v| v == value);
+        match (position, selected) {
+            (None, true) => state.selection.push(value.to_owned()),
+            (Some(i), false) => {
+                state.selection.remove(i);
+            }
+            _ => {}
+        }
+    }
+}
+
+impl SelectionControl for SelectionGroupNode {
+    fn label(&self) -> &dyn ChildPosition {
+        self.base.slot(SLOT_LABEL)
+    }
+    fn icon(&self) -> &dyn ChildPosition {
+        self.base.slot(SLOT_ICON)
+    }
+    fn description(&self) -> &dyn ChildPosition {
+        self.base.slot(SLOT_DESCRIPTION)
+    }
+
+    /// Add the option as the next element in the main slot, reusing the one with the
+    /// same value from the previous build.  A new option's value is whether its value
+    /// is in the selection; an option's ID is the group's ID and the value, separated
+    /// by a slash.
+    fn add_option(&self, value: &str) -> Arc<dyn InputControl<bool>> {
+        let (options, selected) = {
+            let mut state = self.state.lock();
+            let options = state
+                .options
+                .get_or_insert_with(|| self.base.slot(SLOT_MAIN).mapped())
+                .clone();
+            (options, state.selection.iter().any(|v| v == value))
+        };
+        let style = self.base.style();
+        let option_id = format!("{}/{}", self.id, value);
+        options.next(value).reuse_or_set(
+            |old: &SelectionOptionNode| old.input.try_reset(style, &option_id, false, |_| {}),
+            |ctx| {
+                Arc::new_cyclic(|weak: &Weak<SelectionOptionNode>| SelectionOptionNode {
+                    input: InputBase::new(
+                        ctx.clone(),
+                        IFACE_SELECTION_OPTION,
+                        style,
+                        weak.clone(),
+                        &option_id,
+                        false,
+                        selected,
+                    ),
+                    value: value.to_owned(),
+                    group: self.this.clone(),
+                })
+            },
+        )
+    }
+
+    fn get_selection(&self) -> Vec<String> {
+        self.state.lock().selection.clone()
+    }
+
+    fn has_selection(&self, value: &str) -> bool {
+        self.state.lock().selection.iter().any(|v| v == value)
+    }
+}
+
+/// The node of a selection option element: a Boolean input whose value is whether the
+/// option is selected, reported to its group.
+#[delegate_trait(ElementNodeImplDelegate)]
+struct SelectionOptionNode {
+    input: InputBase<bool>,
+    /// The option's value in the group.
+    value: String,
+    group: Weak<SelectionGroupNode>,
+}
+
+impl ElementNodeImpl for SelectionOptionNode {
+    fn base(&self) -> &ElementNodeBase {
+        &self.input.base
+    }
+
+    fn handle_input_value(&self, name: &str, value: &PropValue<'_>) {
+        if name == INPUT_VALUE
+            && let Some(selected) = value.as_bool()
+        {
+            self.input.input_value(selected);
+            if let Some(group) = self.group.upgrade() {
+                group.select(&self.value, selected);
+            }
+        }
+        self.base().input_received(name);
+    }
+}
+
+impl InputControl<bool> for SelectionOptionNode {
+    shared_input_control!();
+
+    fn value(&self) -> bool {
+        self.input.value()
+    }
+
+    fn set_value(&self, value: bool) {
+        self.input.set_value(value);
+        if let Some(group) = self.group.upgrade() {
+            group.select(&self.value, value);
+        }
+    }
+
+    /// An option is set when it is selected.
+    fn is_set(&self) -> bool {
+        self.input.value()
+    }
+}
+
+/// The standard [`SelectionComponent`]: a [`selectionGroup`](IFACE_SELECTION_GROUP)
+/// element with an `id` prop; `label`, `icon`, and `description` slots; and its options
+/// in the main slot.  Each option is a [`selectionOption`](IFACE_SELECTION_OPTION)
+/// element in the group's style, with the props, slots, and `valueChange` event of a
+/// Boolean input; its `id` is the group's ID and the option value, separated by a
+/// slash.
+///
+/// The group remembers which values are selected, so an option that is left out of a
+/// build and added again later comes back in its selected state.
+pub struct ElementSelectionComponent;
+
+impl SelectionComponent for ElementSelectionComponent {
+    fn at(
+        &self,
+        site: &dyn ChildPosition,
+        style: &'static str,
+        id: &str,
+    ) -> Arc<dyn SelectionControl> {
+        site.reuse_or_set(
+            |old: &SelectionGroupNode| {
+                if old.base.style() == style && old.id == id {
+                    old.base.reset();
+                    old.start_build();
+                    true
+                } else {
+                    false
+                }
+            },
+            |ctx| {
+                let node = Arc::new_cyclic(|weak: &Weak<SelectionGroupNode>| SelectionGroupNode {
+                    base: ElementNodeBase::new(
+                        ctx.clone(),
+                        IFACE_SELECTION_GROUP,
+                        style,
+                        weak.clone(),
+                    ),
+                    this: weak.clone(),
+                    id: id.to_owned(),
+                    state: Mutex::new(SelectionState {
+                        selection: Vec::new(),
+                        options: None,
+                    }),
+                });
+                node.base.init_prop(PROP_ID, id.into());
+                node.start_build();
+                node
+            },
+        )
+    }
+}
+
+//=============================================================================
 // The standard element-based design system
 //=============================================================================
 
@@ -1164,6 +1384,7 @@ impl StandardElementDS {
                 boolean_impl: Arc::new(ElementBooleanComponent),
                 number_impl: Arc::new(ElementNumberComponent),
                 string_impl: Arc::new(ElementStringComponent),
+                selection_impl: Arc::new(ElementSelectionComponent),
             },
         }
     }

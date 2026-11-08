@@ -321,6 +321,55 @@ fn expander_follows_user_and_application_state() {
 }
 
 #[test]
+fn selection_group_tracks_its_options() {
+    let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+    let s = seen.clone();
+    let mut h = Harness::with_procedure(move |site: &dyn ChildPosition| {
+        let group = ElementSelectionComponent.at(site, "radio", "color");
+        group.label().text("Color");
+        for value in ["red", "green"] {
+            let option = group.add_option(value);
+            option.label().text(value);
+            option.is_changed();
+        }
+        s.lock().unwrap().push(group.get_selection().join(","));
+    });
+    assert_eq!(
+        h.create(),
+        [
+            "create #0 panel/",
+            "create #1 selectionGroup/radio",
+            "prop #1 id=String(\"color\")",
+            "create #2 selectionOption/radio",
+            "prop #2 id=String(\"color/red\")",
+            "prop #2 required=Bool(false)",
+            "prop #2 value=Bool(false)",
+            "prop #2 enabled=Bool(true)",
+            "listeners #2 =",
+            "slot #2 \"label\" = [\"red\"]",
+            "create #3 selectionOption/radio",
+            "prop #3 id=String(\"color/green\")",
+            "prop #3 required=Bool(false)",
+            "prop #3 value=Bool(false)",
+            "prop #3 enabled=Bool(true)",
+            "listeners #3 =",
+            "slot #3 \"label\" = [\"green\"]",
+            "slot #1 \"\" = [#2 #3]",
+            "slot #1 \"label\" = [\"Color\"]",
+            "slot #0 \"\" = [#1]",
+        ]
+    );
+
+    // The user picks red, then green; the presenter turns red off itself and reports
+    // both changes.  Nothing is sent back: the elements already show the new state.
+    assert_eq!(h.input_value(2, true), Vec::<String>::new());
+    h.input_value(3, true);
+    assert_eq!(h.input_value(2, false), Vec::<String>::new());
+    assert_eq!(*seen.lock().unwrap(), ["", "red", "red,green", "green"]);
+    assert!(h.errors().is_empty());
+}
+
+#[test]
 fn element_design_system_offers_every_standard_control() {
     let ds: Arc<dyn StandardDS> = Arc::new(StandardElementDS::new());
     let mut h = Harness::with_procedure(move |site: &dyn ChildPosition| {
@@ -368,20 +417,26 @@ fn default_design_system_components_are_inert() {
         input.placeholder().text("Your name");
         let items = ds.list(row.next(), "bullets");
         items.next().text("one");
+        let group = ds.selection(row.next(), "radio", "pick");
+        let option = group.add_option("a");
         s.lock().unwrap().push(format!(
-            "clicked={} changed={} set={} value={:?} items={}",
+            "clicked={} changed={} set={} value={:?} items={} selected={} option={}",
             button.is_clicked(),
             input.is_changed(),
             input.is_set(),
             input.value(),
             items.next().get_child().is_some(),
+            group.has_selection("a"),
+            option.value(),
         ));
     });
     // Nothing is placed at the sites, so the root content is empty.
     assert_eq!(h.create(), ["create #0 panel/", "slot #0 \"\" = []"]);
     assert_eq!(
         *seen.lock().unwrap(),
-        ["clicked=false changed=false set=false value=\"\" items=false"]
+        [
+            "clicked=false changed=false set=false value=\"\" items=false selected=false option=false"
+        ]
     );
     assert!(h.errors().is_empty());
 }
