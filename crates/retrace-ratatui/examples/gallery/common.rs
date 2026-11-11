@@ -1,5 +1,16 @@
-//! What every demo shares: the [`Demo`] trait that each implements, and [`GalleryDS`], the
-//! design system together with helpers for the controls the demos use over and over.
+//! What every demo shares: [`GalleryDS`], the design system together with helpers for
+//! the controls the demos use over and over.
+//!
+//! Each demo is a component: a struct implementing
+//! [`EncapsulatedComponent`](retrace::components::EncapsulatedComponent), made with the
+//! design system it builds with.  A component is a factory: its `at` method puts UI at
+//! a site, and since the component is shared, it holds no state of the UI it makes.
+//! Most demos need none, so `at` builds their UI directly: a fragment holding a
+//! sentence about the interface, then a column of sections.  A demo with state of its
+//! own (the button, number input, and page demos) puts a component *instance* at the
+//! site instead: a node implementing
+//! [`ComponentImpl`](retrace::components::ComponentImpl), which holds the state and
+//! whose `build` procedure builds the UI.
 //!
 //! # How the demos are written
 //!
@@ -17,8 +28,9 @@
 //! everything it needs to know.  That is why the demos build their "Properties"
 //! sections before their showcases.
 //!
-//! A demo that has state no control holds, like a count of clicks, keeps it in a
-//! `Mutex` and locks it with [`refresh_lock`](retrace::mutex_refresh::refresh_lock).
+//! A demo instance that has state no control holds, like a count of clicks, keeps it
+//! in a `Mutex` and locks it with
+//! [`refresh_lock`](retrace::mutex_refresh::refresh_lock).
 //! Changing it through the lock asks for another build, so that anything already built
 //! from the old value is brought up to date.
 //!
@@ -33,23 +45,6 @@ use retrace::standard_controls::{
     StandardDSProviderDelegate, StringControl,
 };
 use retrace::standard_elements::StandardElementDS;
-
-/// One page of the gallery: a demonstration of one element interface.
-///
-/// A demo is built again on every change (that is how Retrace works: the build
-/// procedure describes the whole UI, and Retrace reuses the elements that are already
-/// there).  Its controls keep their own state between builds; a demo only keeps state
-/// of its own, behind a `Mutex` since `build` takes `&self`, when no control holds it.
-pub trait Demo: Send + Sync {
-    /// The interface demonstrated, as shown in the sidebar.
-    fn iface(&self) -> &'static str;
-
-    /// A sentence about the interface, shown above the demo.
-    fn blurb(&self) -> &'static str;
-
-    /// Build the demo into `site`.  Demos put a column of sections there.
-    fn build(&self, ds: &GalleryDS, site: &dyn ChildPosition);
-}
 
 /// The design system the gallery is built with: the standard element design system,
 /// plus helpers.

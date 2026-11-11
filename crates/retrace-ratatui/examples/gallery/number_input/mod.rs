@@ -3,41 +3,78 @@
 //! The three styles edit the same value, so changing one changes them all; buttons
 //! change it from the application's side, and the range and step can be set.
 
+use std::sync::Arc;
+
+use delegate_trait::delegate_trait;
 use parking_lot::Mutex;
+use retrace::components::{
+    BuildResult, ComponentBase, ComponentImpl, ComponentImplDelegate, EncapsulatedComponent,
+};
 use retrace::core::ChildPosition;
 use retrace::mutex_refresh::refresh_lock;
 use retrace::standard_controls::StandardDS;
 
-use crate::common::{Demo, GalleryDS};
+use crate::common::GalleryDS;
 
 const STYLES: [&str; 3] = ["field", "spinner", "slider"];
 
-/// The demo's own state: the one value that all three inputs edit (NaN for none).
-/// Each input holds a value of its own, so the demo keeps the one they share and
-/// copies it into them.
+/// The number input demo: a factory that puts a [`NumberInputDemoInstance`] at a site.
+/// The factory is shared, so the demo's own state belongs to the instance, which
+/// lives at the site.
 pub struct NumberInputDemo {
+    /// The design system the demo is built with.
+    ds: Arc<GalleryDS>,
+}
+
+impl NumberInputDemo {
+    pub fn new(ds: Arc<GalleryDS>) -> Self {
+        Self { ds }
+    }
+}
+
+impl EncapsulatedComponent for NumberInputDemo {
+    /// Reuse the instance already at the site, or make a new one.
+    fn at(&self, site: &dyn ChildPosition) {
+        site.reuse_or_set(
+            |old: &NumberInputDemoInstance| {
+                // Rebuild it, keeping its state.
+                old.base.reset();
+                true
+            },
+            |ctx| NumberInputDemoInstance {
+                base: ComponentBase::new(ctx.clone()),
+                ds: self.ds.clone(),
+                value: Mutex::new(50.0),
+            },
+        );
+    }
+}
+
+/// An instance of the number input demo, at its site: a component node, with the state
+/// that no control holds.
+#[delegate_trait(ComponentImplDelegate)]
+pub struct NumberInputDemoInstance {
+    base: ComponentBase,
+    ds: Arc<GalleryDS>,
+    /// The demo's own state: the one value that all three inputs edit (NaN for none).
+    /// Each input holds a value of its own, so the demo keeps the one they share and
+    /// copies it into them.
     value: Mutex<f64>,
 }
 
-impl Default for NumberInputDemo {
-    fn default() -> Self {
-        Self {
-            value: Mutex::new(50.0),
-        }
-    }
-}
-
-impl Demo for NumberInputDemo {
-    fn iface(&self) -> &'static str {
-        "numberInput"
+impl ComponentImpl for NumberInputDemoInstance {
+    fn base(&self) -> &ComponentBase {
+        &self.base
     }
 
-    fn blurb(&self) -> &'static str {
-        "A number input edits a number, kept within a range if one is given."
-    }
-
-    fn build(&self, ds: &GalleryDS, site: &dyn ChildPosition) {
+    /// Build the demo into the instance's own site.
+    fn build(&self, site: &dyn ChildPosition) -> BuildResult {
+        let ds = &*self.ds;
         let column = site.fragment();
+        ds.note(
+            column.next(),
+            "A number input edits a number, kept within a range if one is given.",
+        );
         let showcase = ds.section(column.next(), "Styles, all editing one value");
         // Reserve a place for the inputs, which are built after the controls below.
         let inputs = ds.column(showcase.next(), 1);
@@ -91,5 +128,6 @@ impl Demo for NumberInputDemo {
             }
         }
         ds.note(showcase.next(), &format!("Value: {}", *value));
+        Ok(())
     }
 }

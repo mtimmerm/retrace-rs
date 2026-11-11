@@ -226,11 +226,14 @@ impl FormatterNode {
             |old: &Self| {
                 if old.base.iface() == iface && old.base.style() == style {
                     old.base.reset();
-                    let mut current = old.value.lock();
-                    if *current != value {
-                        old.base.set_prop(PROP_VALUE, value.clone());
-                        current.set_value(&value);
+                    {
+                        let mut current = old.value.lock();
+                        if *current != value {
+                            old.base.set_prop(PROP_VALUE, value.clone());
+                            current.set_value(&value);
+                        }
                     }
+                    old.init_props();
                     true
                 } else {
                     false
@@ -241,10 +244,17 @@ impl FormatterNode {
                     base: ElementNodeBase::new(ctx.clone(), iface, style, weak.clone()),
                     value: Mutex::new(value.clone_static()),
                 });
-                node.base.init_prop(PROP_VALUE, value.clone());
+                node.init_props();
                 node
             },
         )
+    }
+
+    /// Queue the element's props from the node's state, for when its element is
+    /// created: when the node is new, or reused after it was archived.  See
+    /// [`ElementNodeBase::init_prop`].
+    fn init_props(&self) {
+        self.base.init_prop(PROP_VALUE, self.value.lock().clone());
     }
 }
 
@@ -340,6 +350,16 @@ struct ImageNode {
     src: Mutex<Option<String>>,
 }
 
+impl ImageNode {
+    /// Queue the element's props from the node's state, for when its element is
+    /// created: when the node is new, or reused after it was archived.  See
+    /// [`ElementNodeBase::init_prop`].
+    fn init_props(&self) {
+        let src = self.src.lock();
+        self.base.init_prop(PROP_SRC, src.as_deref().into());
+    }
+}
+
 impl ElementNodeImpl for ImageNode {
     fn base(&self) -> &ElementNodeBase {
         &self.base
@@ -371,11 +391,14 @@ impl ImageComponent for ElementImageComponent {
             |old: &ImageNode| {
                 if old.base.style() == style {
                     old.base.reset();
-                    let mut current = old.src.lock();
-                    if current.as_deref() != src {
-                        old.base.set_prop(PROP_SRC, src.into());
-                        *current = src.map(str::to_owned);
+                    {
+                        let mut current = old.src.lock();
+                        if current.as_deref() != src {
+                            old.base.set_prop(PROP_SRC, src.into());
+                            *current = src.map(str::to_owned);
+                        }
                     }
+                    old.init_props();
                     true
                 } else {
                     false
@@ -386,7 +409,7 @@ impl ImageComponent for ElementImageComponent {
                     base: ElementNodeBase::new(ctx.clone(), IFACE_IMAGE, style, weak.clone()),
                     src: Mutex::new(src.map(str::to_owned)),
                 });
-                node.base.init_prop(PROP_SRC, src.into());
+                node.init_props();
                 node
             },
         )
@@ -448,6 +471,19 @@ impl ElementNodeImpl for PageNode {
 }
 
 impl PageNode {
+    /// Queue the element's props from the node's state, for when its element is
+    /// created: when the node is new, or reused after it was archived.  See
+    /// [`ElementNodeBase::init_prop`].
+    fn init_props(&self) {
+        let state = self.state.lock();
+        self.base.init_prop(PROP_ID, self.id.as_str().into());
+        self.base
+            .init_prop(PROP_PAGE_COUNT, number(state.page_count));
+        self.base
+            .init_prop(PROP_PAGE_NUMBER, number(state.page_number));
+        self.base.init_prop(PROP_ENABLED, state.enabled.into());
+    }
+
     /// Clamp a requested page number into the range of `page_count` pages.
     fn clamp_page(page_number: isize, page_count: usize) -> usize {
         page_number
@@ -537,6 +573,7 @@ impl PageComponent for ElementPageComponent {
                     // the page number, the count is input state: the only valid way to
                     // change it is `set_pages`, which maps the current page number too.
                     old.base.reset();
+                    old.init_props();
                     true
                 } else {
                     false
@@ -552,10 +589,7 @@ impl PageComponent for ElementPageComponent {
                         enabled: true,
                     }),
                 });
-                node.base.init_prop(PROP_ID, id.into());
-                node.base.init_prop(PROP_PAGE_COUNT, number(page_count));
-                node.base.init_prop(PROP_PAGE_NUMBER, number(initial_page));
-                node.base.init_prop(PROP_ENABLED, true.into());
+                node.init_props();
                 node
             },
         )
@@ -578,6 +612,18 @@ struct ExpanderNode {
     base: ElementNodeBase,
     id: String,
     state: Mutex<ExpanderState>,
+}
+
+impl ExpanderNode {
+    /// Queue the element's props from the node's state, for when its element is
+    /// created: when the node is new, or reused after it was archived.  See
+    /// [`ElementNodeBase::init_prop`].
+    fn init_props(&self) {
+        let state = self.state.lock();
+        self.base.init_prop(PROP_ID, self.id.as_str().into());
+        self.base.init_prop(PROP_EXPANDED, state.expanded.into());
+        self.base.init_prop(PROP_ENABLED, state.enabled.into());
+    }
 }
 
 impl ElementNodeImpl for ExpanderNode {
@@ -657,6 +703,7 @@ impl ExpanderComponent for ElementExpanderComponent {
             |old: &ExpanderNode| {
                 if old.base.style() == style && old.id == id {
                     old.base.reset();
+                    old.init_props();
                     true
                 } else {
                     false
@@ -671,9 +718,7 @@ impl ExpanderComponent for ElementExpanderComponent {
                         enabled: true,
                     }),
                 });
-                node.base.init_prop(PROP_ID, id.into());
-                node.base.init_prop(PROP_EXPANDED, false.into());
-                node.base.init_prop(PROP_ENABLED, true.into());
+                node.init_props();
                 node
             },
         )
@@ -690,6 +735,17 @@ struct ButtonNode {
     base: ElementNodeBase,
     id: String,
     enabled: AtomicBool,
+}
+
+impl ButtonNode {
+    /// Queue the element's props from the node's state, for when its element is
+    /// created: when the node is new, or reused after it was archived.  See
+    /// [`ElementNodeBase::init_prop`].
+    fn init_props(&self) {
+        self.base.init_prop(PROP_ID, self.id.as_str().into());
+        let enabled = self.enabled.load(Ordering::Relaxed);
+        self.base.init_prop(PROP_ENABLED, enabled.into());
+    }
 }
 
 impl ElementNodeImpl for ButtonNode {
@@ -743,6 +799,7 @@ impl ButtonComponent for ElementButtonComponent {
             |old: &ButtonNode| {
                 if old.base.style() == style && old.id == id {
                     old.base.reset();
+                    old.init_props();
                     true
                 } else {
                     false
@@ -754,8 +811,7 @@ impl ButtonComponent for ElementButtonComponent {
                     id: id.to_owned(),
                     enabled: AtomicBool::new(true),
                 });
-                node.base.init_prop(PROP_ID, id.into());
-                node.base.init_prop(PROP_ENABLED, true.into());
+                node.init_props();
                 node
             },
         )
@@ -795,14 +851,10 @@ impl<V: PartialEq + Clone + Into<PropValue<'static>>> InputBase<V> {
         default_value: V,
     ) -> Self {
         let base = ElementNodeBase::new(ctx, iface, style, handler);
-        base.init_prop(PROP_ID, id.into());
-        base.init_prop(PROP_REQUIRED, required.into());
-        base.init_prop(PROP_VALUE, default_value.clone().into());
-        base.init_prop(PROP_ENABLED, true.into());
         // Always enable the value listener, because we have a `value()` method
         // that always needs to be accurate
         base.has_event(INPUT_VALUE);
-        Self {
+        let input = Self {
             base,
             id: id.to_owned(),
             state: Mutex::new(InputState {
@@ -810,7 +862,20 @@ impl<V: PartialEq + Clone + Into<PropValue<'static>>> InputBase<V> {
                 value: default_value,
                 enabled: true,
             }),
-        }
+        };
+        input.init_props();
+        input
+    }
+
+    /// Queue the element's props from the node's state, for when its element is
+    /// created: when the node is new, or reused after it was archived.  See
+    /// [`ElementNodeBase::init_prop`].
+    fn init_props(&self) {
+        let state = self.state.lock();
+        self.base.init_prop(PROP_ID, self.id.as_str().into());
+        self.base.init_prop(PROP_REQUIRED, state.required.into());
+        self.base.init_prop(PROP_VALUE, state.value.clone().into());
+        self.base.init_prop(PROP_ENABLED, state.enabled.into());
     }
 
     /// The reuse check and reset shared by the input `at` methods: if the style and ID
@@ -828,12 +893,15 @@ impl<V: PartialEq + Clone + Into<PropValue<'static>>> InputBase<V> {
             return false;
         }
         self.base.reset();
-        let mut state = self.state.lock();
-        if state.required != required {
-            self.base.set_prop(PROP_REQUIRED, required.into());
-            state.required = required;
+        {
+            let mut state = self.state.lock();
+            if state.required != required {
+                self.base.set_prop(PROP_REQUIRED, required.into());
+                state.required = required;
+            }
+            extra(&mut state);
         }
-        extra(&mut state);
+        self.init_props();
         // Always enable the value listener, because we have a `value()` method
         // that always needs to be accurate
         self.base.has_event(INPUT_VALUE);
@@ -997,6 +1065,14 @@ impl ElementNodeImpl for NumberNode {
 }
 
 impl NumberNode {
+    /// Queue the range props, for when the element is created.  See
+    /// [`InputBase::init_props`].
+    fn init_range(&self) {
+        let (min_value, max_value) = *self.range.lock();
+        self.input.base.init_prop(PROP_MIN_VALUE, min_value.into());
+        self.input.base.init_prop(PROP_MAX_VALUE, max_value.into());
+    }
+
     /// Apply new range props, sending those that change.
     fn set_range(&self, min_value: f64, max_value: f64) {
         let mut range = self.range.lock();
@@ -1046,8 +1122,13 @@ impl NumberComponent for ElementNumberComponent {
     ) -> Arc<dyn InputControl<f64>> {
         site.reuse_or_set(
             |old: &NumberNode| {
-                old.input
-                    .try_reset(style, id, required, |_| old.set_range(min_value, max_value))
+                let reused = old
+                    .input
+                    .try_reset(style, id, required, |_| old.set_range(min_value, max_value));
+                if reused {
+                    old.init_range();
+                }
+                reused
             },
             |ctx| {
                 let node = Arc::new_cyclic(|weak: &Weak<NumberNode>| NumberNode {
@@ -1062,8 +1143,7 @@ impl NumberComponent for ElementNumberComponent {
                     ),
                     range: Mutex::new((min_value, max_value)),
                 });
-                node.input.base.init_prop(PROP_MIN_VALUE, min_value.into());
-                node.input.base.init_prop(PROP_MAX_VALUE, max_value.into());
+                node.init_range();
                 node
             },
         )
@@ -1314,6 +1394,8 @@ impl SelectionComponent for ElementSelectionComponent {
             |old: &SelectionGroupNode| {
                 if old.base.style() == style && old.id == id {
                     old.base.reset();
+                    // Queued for when the element is created again after archiving.
+                    old.base.init_prop(PROP_ID, old.id.as_str().into());
                     old.start_build();
                     true
                 } else {

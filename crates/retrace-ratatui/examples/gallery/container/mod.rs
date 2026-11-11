@@ -7,10 +7,13 @@
 //!
 //! This demo needs no state of its own: everything it shows comes from its controls.
 
+use std::sync::Arc;
+
+use retrace::components::EncapsulatedComponent;
 use retrace::core::ChildPosition;
 use retrace::standard_controls::StandardDS;
 
-use crate::common::{Demo, GalleryDS};
+use crate::common::GalleryDS;
 
 const STYLES: [&str; 5] = ["row", "col", "stack", "box", "panel"];
 const PLACEMENTS: [&str; 3] = ["start", "center", "end"];
@@ -22,19 +25,25 @@ const DEFAULT_PADDING: &str = "";
 const DEFAULT_MARGINS: &str = "";
 const DEFAULT_TITLE: &str = "Title";
 
-pub struct ContainerDemo;
+pub struct ContainerDemo {
+    /// The design system the demo is built with.
+    ds: Arc<GalleryDS>,
+}
 
-impl Demo for ContainerDemo {
-    fn iface(&self) -> &'static str {
-        "container"
+impl ContainerDemo {
+    pub fn new(ds: Arc<GalleryDS>) -> Self {
+        Self { ds }
     }
+}
 
-    fn blurb(&self) -> &'static str {
-        "A container lays its children out: in a row, a column, a stack, or a border."
-    }
-
-    fn build(&self, ds: &GalleryDS, site: &dyn ChildPosition) {
+impl EncapsulatedComponent for ContainerDemo {
+    fn at(&self, site: &dyn ChildPosition) {
+        let ds = &*self.ds;
         let column = site.fragment();
+        ds.note(
+            column.next(),
+            "A container lays its children out: in a row, a column, a stack, or a border.",
+        );
 
         // A fixed-size frame for the container under demonstration, so that there is
         // free space for the justification and alignment to place the children in.

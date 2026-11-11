@@ -3,24 +3,33 @@
 //! Display elements have no content of their own.  A rule divides, and a spacer takes
 //! the space its siblings leave, pushing them apart.
 
+use std::sync::Arc;
+
+use retrace::components::EncapsulatedComponent;
 use retrace::core::ChildPosition;
 use retrace::standard_controls::StandardDS;
 
-use crate::common::{Demo, GalleryDS};
+use crate::common::GalleryDS;
 
-pub struct DisplayDemo;
+pub struct DisplayDemo {
+    /// The design system the demo is built with.
+    ds: Arc<GalleryDS>,
+}
 
-impl Demo for DisplayDemo {
-    fn iface(&self) -> &'static str {
-        "display"
+impl DisplayDemo {
+    pub fn new(ds: Arc<GalleryDS>) -> Self {
+        Self { ds }
     }
+}
 
-    fn blurb(&self) -> &'static str {
-        "A display element shows something fixed: a rule, or nothing but space."
-    }
-
-    fn build(&self, ds: &GalleryDS, site: &dyn ChildPosition) {
+impl EncapsulatedComponent for DisplayDemo {
+    fn at(&self, site: &dyn ChildPosition) {
+        let ds = &*self.ds;
         let column = site.fragment();
+        ds.note(
+            column.next(),
+            "A display element shows something fixed: a rule, or nothing but space.",
+        );
         let showcase = ds.section(column.next(), "Styles");
 
         let props = ds.section(column.next(), "Properties");

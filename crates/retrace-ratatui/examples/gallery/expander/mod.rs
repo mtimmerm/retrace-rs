@@ -3,24 +3,33 @@
 //! An expander hides or shows its content; buttons do the same from the application's
 //! side.  The expander holds its own state, so the demo needs none.
 
+use std::sync::Arc;
+
+use retrace::components::EncapsulatedComponent;
 use retrace::core::ChildPosition;
 use retrace::standard_controls::StandardDS;
 
-use crate::common::{Demo, GalleryDS};
+use crate::common::GalleryDS;
 
-pub struct ExpanderDemo;
+pub struct ExpanderDemo {
+    /// The design system the demo is built with.
+    ds: Arc<GalleryDS>,
+}
 
-impl Demo for ExpanderDemo {
-    fn iface(&self) -> &'static str {
-        "expander"
+impl ExpanderDemo {
+    pub fn new(ds: Arc<GalleryDS>) -> Self {
+        Self { ds }
     }
+}
 
-    fn blurb(&self) -> &'static str {
-        "An expander is a header that shows or hides the content under it."
-    }
-
-    fn build(&self, ds: &GalleryDS, site: &dyn ChildPosition) {
+impl EncapsulatedComponent for ExpanderDemo {
+    fn at(&self, site: &dyn ChildPosition) {
+        let ds = &*self.ds;
         let column = site.fragment();
+        ds.note(
+            column.next(),
+            "An expander is a header that shows or hides the content under it.",
+        );
         let showcase = ds.section(column.next(), "Style: section");
         // Reserve the expander's place; it is built after the buttons below it.
         let place = ds.column(showcase.next(), 0);

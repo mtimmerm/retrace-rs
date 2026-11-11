@@ -2,26 +2,32 @@
 //!
 //! The four styles show the same number, chosen with a slider.
 
+use std::sync::Arc;
+
+use retrace::components::EncapsulatedComponent;
 use retrace::core::ChildPosition;
 use retrace::standard_controls::StandardDS;
 
-use crate::common::{Demo, GalleryDS};
+use crate::common::GalleryDS;
 
 const STYLES: [&str; 4] = ["integer", "decimal", "percent", "gauge"];
 
-pub struct NumberFormatterDemo;
+pub struct NumberFormatterDemo {
+    /// The design system the demo is built with.
+    ds: Arc<GalleryDS>,
+}
 
-impl Demo for NumberFormatterDemo {
-    fn iface(&self) -> &'static str {
-        "numberFormatter"
+impl NumberFormatterDemo {
+    pub fn new(ds: Arc<GalleryDS>) -> Self {
+        Self { ds }
     }
+}
 
-    fn blurb(&self) -> &'static str {
-        "A number formatter shows a number whole, as a decimal, as a percentage, or on a gauge."
-    }
-
-    fn build(&self, ds: &GalleryDS, site: &dyn ChildPosition) {
+impl EncapsulatedComponent for NumberFormatterDemo {
+    fn at(&self, site: &dyn ChildPosition) {
+        let ds = &*self.ds;
         let column = site.fragment();
+        ds.note(column.next(), "A number formatter shows a number whole, as a decimal, as a percentage, or on a gauge.");
         let showcase = ds.section(column.next(), "Styles");
 
         let props = ds.section(column.next(), "Properties");

@@ -103,7 +103,7 @@ pub struct Harness {
 }
 
 impl Harness {
-    pub fn new(root: impl EncapsulatedComponent + Send + Sync + 'static) -> Self {
+    pub fn new(root: impl EncapsulatedComponent + 'static) -> Self {
         let errors = Arc::new(Errors::default());
         Self {
             handler: RetracePanelHandler::new(Arc::new(root), "panel", "", errors.clone()),
@@ -181,7 +181,7 @@ impl ComponentImpl for Procedure {
 /// A root component that places a [`Procedure`] running `build` at the root.
 pub fn procedure_root(
     build: impl Fn(&dyn ChildPosition) + Send + Sync + 'static,
-) -> impl EncapsulatedComponent + Send + Sync + 'static {
+) -> impl EncapsulatedComponent + 'static {
     let build: BuildProc = Arc::new(build);
     move |site: &dyn ChildPosition| {
         site.set(Procedure {

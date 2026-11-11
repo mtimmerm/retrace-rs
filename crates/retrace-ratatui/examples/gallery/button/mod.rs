@@ -3,33 +3,77 @@
 //! Shows the four styles with the same content, counts their clicks, and lets the
 //! content and properties be changed.
 
+use std::sync::Arc;
+
+use delegate_trait::delegate_trait;
 use parking_lot::Mutex;
+use retrace::components::{
+    BuildResult, ComponentBase, ComponentImpl, ComponentImplDelegate, EncapsulatedComponent,
+};
 use retrace::core::ChildPosition;
 use retrace::mutex_refresh::refresh_lock;
 use retrace::standard_controls::StandardDS;
 
-use crate::common::{Demo, GalleryDS};
+use crate::common::GalleryDS;
 
 const STYLES: [&str; 4] = ["primary", "secondary", "bare", "link"];
 
-/// The demo's own state: how often each style's button was clicked.  No control holds
-/// that, so the demo has to.
-#[derive(Default)]
+/// The button demo: a factory that puts a [`ButtonDemoInstance`] at a site.
+/// The factory is shared, so the demo's own state belongs to the instance, which
+/// lives at the site.
 pub struct ButtonDemo {
+    /// The design system the demo is built with.
+    ds: Arc<GalleryDS>,
+}
+
+impl ButtonDemo {
+    pub fn new(ds: Arc<GalleryDS>) -> Self {
+        Self { ds }
+    }
+}
+
+impl EncapsulatedComponent for ButtonDemo {
+    /// Reuse the instance already at the site, or make a new one.
+    fn at(&self, site: &dyn ChildPosition) {
+        site.reuse_or_set(
+            |old: &ButtonDemoInstance| {
+                // Rebuild it, keeping its state.
+                old.base.reset();
+                true
+            },
+            |ctx| ButtonDemoInstance {
+                base: ComponentBase::new(ctx.clone()),
+                ds: self.ds.clone(),
+                clicks: Mutex::new([0; 4]),
+            },
+        );
+    }
+}
+
+/// An instance of the button demo, at its site: a component node, with the state
+/// that no control holds.
+#[delegate_trait(ComponentImplDelegate)]
+pub struct ButtonDemoInstance {
+    base: ComponentBase,
+    ds: Arc<GalleryDS>,
+    /// The demo's own state: how often each style's button was clicked.  No control
+    /// holds that, so the demo has to.
     clicks: Mutex<[usize; 4]>,
 }
 
-impl Demo for ButtonDemo {
-    fn iface(&self) -> &'static str {
-        "button"
+impl ComponentImpl for ButtonDemoInstance {
+    fn base(&self) -> &ComponentBase {
+        &self.base
     }
 
-    fn blurb(&self) -> &'static str {
-        "A button has a label, an optional icon and badge, and reports clicks."
-    }
-
-    fn build(&self, ds: &GalleryDS, site: &dyn ChildPosition) {
+    /// Build the demo into the instance's own site.
+    fn build(&self, site: &dyn ChildPosition) -> BuildResult {
+        let ds = &*self.ds;
         let column = site.fragment();
+        ds.note(
+            column.next(),
+            "A button has a label, an optional icon and badge, and reports clicks.",
+        );
         // Reserve the showcase's place first; it is filled in once the controls below
         // it have been read.
         let showcase = ds.section(column.next(), "Styles");
@@ -82,5 +126,6 @@ impl Demo for ButtonDemo {
             .map(|(style, count)| format!("{style} {count}"))
             .collect();
         ds.note(showcase.next(), &format!("Clicks: {}", counts.join(", ")));
+        Ok(())
     }
 }

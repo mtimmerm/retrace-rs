@@ -3,25 +3,31 @@
 //! An icon's style is its name; the default widgets register a fixed set of names,
 //! listed in [`retrace_ratatui::default_widgets::icon::ICONS`].
 
+use std::sync::Arc;
+
+use retrace::components::EncapsulatedComponent;
 use retrace::core::ChildPosition;
 use retrace::standard_controls::StandardDS;
 use retrace_ratatui::default_widgets::icon::ICONS;
 
-use crate::common::{Demo, GalleryDS};
+use crate::common::GalleryDS;
 
-pub struct IconDemo;
+pub struct IconDemo {
+    /// The design system the demo is built with.
+    ds: Arc<GalleryDS>,
+}
 
-impl Demo for IconDemo {
-    fn iface(&self) -> &'static str {
-        "icon"
+impl IconDemo {
+    pub fn new(ds: Arc<GalleryDS>) -> Self {
+        Self { ds }
     }
+}
 
-    fn blurb(&self) -> &'static str {
-        "An icon is a single glyph, chosen by name."
-    }
-
-    fn build(&self, ds: &GalleryDS, site: &dyn ChildPosition) {
+impl EncapsulatedComponent for IconDemo {
+    fn at(&self, site: &dyn ChildPosition) {
+        let ds = &*self.ds;
         let column = site.fragment();
+        ds.note(column.next(), "An icon is a single glyph, chosen by name.");
         let showcase = ds.section(column.next(), "Names");
         // Four icons per row, each beside its name.
         for names in ICONS.chunks(4) {

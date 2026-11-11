@@ -68,13 +68,15 @@ pub type BuildResult = Result<(), Box<dyn Error + Send + Sync>>;
 /// requires no parameters and returns no control interface.
 ///
 /// This type of component is often used to pass an encapsulated UI definition as a
-/// parameter.  Any `Fn(&dyn ChildPosition)` closure is an `EncapsulatedComponent`.
-pub trait EncapsulatedComponent {
+/// parameter.  Any `Fn(&dyn ChildPosition) + Send + Sync` closure is an
+/// `EncapsulatedComponent`.  Components are `Send + Sync` because build procedures,
+/// which use them, may run on any thread.
+pub trait EncapsulatedComponent: Send + Sync {
     /// Install (or reuse) this component's node at `position`.
     fn at(&self, position: &dyn ChildPosition);
 }
 
-impl<F: Fn(&dyn ChildPosition)> EncapsulatedComponent for F {
+impl<F: Fn(&dyn ChildPosition) + Send + Sync> EncapsulatedComponent for F {
     fn at(&self, position: &dyn ChildPosition) {
         self(position)
     }

@@ -6,27 +6,36 @@
 //! turns the previous selection off.  The options hold their own selected state, so the
 //! demo needs no state.
 
+use std::sync::Arc;
+
+use retrace::components::EncapsulatedComponent;
 use retrace::core::ChildPosition;
 use retrace::standard_controls::StandardDS;
 
-use crate::common::{Demo, GalleryDS};
+use crate::common::GalleryDS;
 
 const STYLES: [&str; 4] = ["radio", "checklist", "tabs", "segmented"];
 const OPTIONS: [&str; 3] = ["Apple", "Banana", "Cherry"];
 
-pub struct SelectionDemo;
+pub struct SelectionDemo {
+    /// The design system the demo is built with.
+    ds: Arc<GalleryDS>,
+}
 
-impl Demo for SelectionDemo {
-    fn iface(&self) -> &'static str {
-        "selectionGroup"
+impl SelectionDemo {
+    pub fn new(ds: Arc<GalleryDS>) -> Self {
+        Self { ds }
     }
+}
 
-    fn blurb(&self) -> &'static str {
-        "A selection group offers options; the user picks one, or several in a check list."
-    }
-
-    fn build(&self, ds: &GalleryDS, site: &dyn ChildPosition) {
+impl EncapsulatedComponent for SelectionDemo {
+    fn at(&self, site: &dyn ChildPosition) {
+        let ds = &*self.ds;
         let column = site.fragment();
+        ds.note(
+            column.next(),
+            "A selection group offers options; the user picks one, or several in a check list.",
+        );
         let showcase = ds.section(column.next(), "Styles");
 
         let props = ds.section(column.next(), "Properties");

@@ -60,7 +60,7 @@ impl ComponentImpl for Procedure {
 /// A root component that places a [`Procedure`] at the root.
 fn procedure_root(
     build: impl Fn(&dyn ChildPosition) + Send + Sync + 'static,
-) -> impl EncapsulatedComponent + Send + Sync + 'static {
+) -> impl EncapsulatedComponent + 'static {
     let build: BuildProc = Arc::new(build);
     move |site: &dyn ChildPosition| {
         site.set(Procedure {

@@ -48,7 +48,7 @@ impl ComponentImpl for Procedure {
 
 fn procedure_root(
     build: impl Fn(&dyn ChildPosition) + Send + Sync + 'static,
-) -> impl EncapsulatedComponent + Send + Sync + 'static {
+) -> impl EncapsulatedComponent + 'static {
     let build: BuildProc = Arc::new(build);
     move |site: &dyn ChildPosition| {
         site.set(Procedure {
@@ -557,5 +557,36 @@ fn state_changed_through_a_refresh_lock_is_shown() {
     session.handle(click(2, 1));
     session.draw().unwrap();
     assert_eq!(screen(&session), ["Count: 1", "[ Up ]"]);
+    assert!(errors.0.lock().unwrap().is_empty());
+}
+
+#[test]
+fn controls_hidden_by_a_select_keep_their_values() {
+    let ds = StandardElementDS::new();
+    let (mut session, errors) = session(20, 3, move |site| {
+        let col = site.fragment();
+        // A choice between two text inputs; the one not chosen is hidden by the
+        // `select`, which keeps its node (and so its value) for when it comes back.
+        let choice = ds.selection(col.next(), "segmented", "which");
+        for value in ["a", "b"] {
+            choice.add_option(value, value == "a").label().text(value);
+        }
+        let which = if choice.has_selection("b") { "b" } else { "a" };
+        let shown = col.next().select(which);
+        let input = ds.string_input(&*shown, "text", which, false, "");
+        input.label().text(which);
+    });
+    session.draw().unwrap();
+    assert_eq!(screen(&session), [" a   b", "a", ""]);
+
+    // Type into input a, switch to b, and switch back: a still shows what was typed.
+    session.handle(click(0, 2));
+    type_text(&mut session, "x");
+    session.handle(click(5, 0));
+    session.draw().unwrap();
+    assert_eq!(screen(&session), [" a   b", "b", ""]);
+    session.handle(click(1, 0));
+    session.draw().unwrap();
+    assert_eq!(screen(&session), [" a   b", "a", "x"]);
     assert!(errors.0.lock().unwrap().is_empty());
 }

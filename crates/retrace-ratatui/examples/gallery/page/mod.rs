@@ -3,12 +3,18 @@
 //! Both styles show one of a few pages, with their own controls for moving between
 //! them; buttons move from the application's side too.
 
+use std::sync::Arc;
+
+use delegate_trait::delegate_trait;
 use parking_lot::Mutex;
+use retrace::components::{
+    BuildResult, ComponentBase, ComponentImpl, ComponentImplDelegate, EncapsulatedComponent,
+};
 use retrace::core::ChildPosition;
 use retrace::mutex_refresh::refresh_lock;
 use retrace::standard_controls::StandardDS;
 
-use crate::common::{Demo, GalleryDS};
+use crate::common::GalleryDS;
 
 const PAGES: [&str; 4] = [
     "Welcome!  This is the first page.",
@@ -17,25 +23,63 @@ const PAGES: [&str; 4] = [
     "The last page.  Go back to the start?",
 ];
 
-/// The demo's own state: the page that both styles show.  Each page component holds a
-/// page number of its own, so the demo keeps the one they share and copies it into
-/// them.
-#[derive(Default)]
+/// The page demo: a factory that puts a [`PageDemoInstance`] at a site.
+/// The factory is shared, so the demo's own state belongs to the instance, which
+/// lives at the site.
 pub struct PageDemo {
+    /// The design system the demo is built with.
+    ds: Arc<GalleryDS>,
+}
+
+impl PageDemo {
+    pub fn new(ds: Arc<GalleryDS>) -> Self {
+        Self { ds }
+    }
+}
+
+impl EncapsulatedComponent for PageDemo {
+    /// Reuse the instance already at the site, or make a new one.
+    fn at(&self, site: &dyn ChildPosition) {
+        site.reuse_or_set(
+            |old: &PageDemoInstance| {
+                // Rebuild it, keeping its state.
+                old.base.reset();
+                true
+            },
+            |ctx| PageDemoInstance {
+                base: ComponentBase::new(ctx.clone()),
+                ds: self.ds.clone(),
+                page: Mutex::new(0),
+            },
+        );
+    }
+}
+
+/// An instance of the page demo, at its site: a component node, with the state
+/// that no control holds.
+#[delegate_trait(ComponentImplDelegate)]
+pub struct PageDemoInstance {
+    base: ComponentBase,
+    ds: Arc<GalleryDS>,
+    /// The demo's own state: the page that both styles show.  Each page component holds
+    /// a page number of its own, so the demo keeps the one they share and copies it
+    /// into them.
     page: Mutex<usize>,
 }
 
-impl Demo for PageDemo {
-    fn iface(&self) -> &'static str {
-        "page"
+impl ComponentImpl for PageDemoInstance {
+    fn base(&self) -> &ComponentBase {
+        &self.base
     }
 
-    fn blurb(&self) -> &'static str {
-        "A page component shows one page at a time, and reports when the user turns it."
-    }
-
-    fn build(&self, ds: &GalleryDS, site: &dyn ChildPosition) {
+    /// Build the demo into the instance's own site.
+    fn build(&self, site: &dyn ChildPosition) -> BuildResult {
+        let ds = &*self.ds;
         let column = site.fragment();
+        ds.note(
+            column.next(),
+            "A page component shows one page at a time, and reports when the user turns it.",
+        );
         let showcase = ds.section(column.next(), "Styles, on the same page");
         // Reserve a place for the page components, which are built after the buttons
         // below them.
@@ -69,5 +113,6 @@ impl Demo for PageDemo {
             showcase.next(),
             &format!("Page {} of {}", *page + 1, PAGES.len()),
         );
+        Ok(())
     }
 }

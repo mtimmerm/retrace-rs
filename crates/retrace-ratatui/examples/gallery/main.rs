@@ -38,7 +38,9 @@ use delegate_trait::delegate_trait;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::crossterm::event::{KeyCode, KeyModifiers};
-use retrace::components::{BuildResult, ComponentBase, ComponentImpl, ComponentImplDelegate};
+use retrace::components::{
+    BuildResult, ComponentBase, ComponentImpl, ComponentImplDelegate, EncapsulatedComponent,
+};
 use retrace::core::ChildPosition;
 use retrace::element::RetracePanelHandler;
 use retrace::flex::ErrorReporter;
@@ -46,25 +48,51 @@ use retrace::protocol::ElementUiHost;
 use retrace::standard_controls::StandardDS;
 use retrace_ratatui::{RatatuiUiHost, register_default_widgets};
 
-use crate::common::{Demo, GalleryDS};
+use crate::common::GalleryDS;
 
-/// The demos, in sidebar order.
-fn demos() -> Vec<Box<dyn Demo>> {
+/// The demos, in sidebar order, each built with the design system `ds`.  Components
+/// are objects so that they can be given what they need, like the design system, when
+/// they are made.
+fn demos(ds: &Arc<GalleryDS>) -> Vec<(&'static str, Arc<dyn EncapsulatedComponent>)> {
     vec![
-        Box::new(button::ButtonDemo::default()),
-        Box::new(boolean_input::BooleanInputDemo),
-        Box::new(string_input::StringInputDemo),
-        Box::new(number_input::NumberInputDemo::default()),
-        Box::new(selection::SelectionDemo),
-        Box::new(container::ContainerDemo),
-        Box::new(list::ListDemo),
-        Box::new(page::PageDemo::default()),
-        Box::new(expander::ExpanderDemo),
-        Box::new(string_formatter::StringFormatterDemo),
-        Box::new(number_formatter::NumberFormatterDemo),
-        Box::new(display::DisplayDemo),
-        Box::new(icon::IconDemo),
-        Box::new(image::ImageDemo),
+        ("button", Arc::new(button::ButtonDemo::new(ds.clone()))),
+        (
+            "booleanInput",
+            Arc::new(boolean_input::BooleanInputDemo::new(ds.clone())),
+        ),
+        (
+            "stringInput",
+            Arc::new(string_input::StringInputDemo::new(ds.clone())),
+        ),
+        (
+            "numberInput",
+            Arc::new(number_input::NumberInputDemo::new(ds.clone())),
+        ),
+        (
+            "selectionGroup",
+            Arc::new(selection::SelectionDemo::new(ds.clone())),
+        ),
+        (
+            "container",
+            Arc::new(container::ContainerDemo::new(ds.clone())),
+        ),
+        ("list", Arc::new(list::ListDemo::new(ds.clone()))),
+        ("page", Arc::new(page::PageDemo::new(ds.clone()))),
+        (
+            "expander",
+            Arc::new(expander::ExpanderDemo::new(ds.clone())),
+        ),
+        (
+            "stringFormatter",
+            Arc::new(string_formatter::StringFormatterDemo::new(ds.clone())),
+        ),
+        (
+            "numberFormatter",
+            Arc::new(number_formatter::NumberFormatterDemo::new(ds.clone())),
+        ),
+        ("display", Arc::new(display::DisplayDemo::new(ds.clone()))),
+        ("icon", Arc::new(icon::IconDemo::new(ds.clone()))),
+        ("image", Arc::new(image::ImageDemo::new(ds.clone()))),
     ]
 }
 
@@ -72,8 +100,10 @@ fn demos() -> Vec<Box<dyn Demo>> {
 #[delegate_trait(ComponentImplDelegate)]
 struct Gallery {
     base: ComponentBase,
-    ds: GalleryDS,
-    demos: Vec<Box<dyn Demo>>,
+    ds: Arc<GalleryDS>,
+    /// The demos: each one's name, shown in the sidebar, and the component that builds
+    /// it.
+    demos: Vec<(&'static str, Arc<dyn EncapsulatedComponent>)>,
     /// The index of the demo shown when the gallery starts.  Which demo is shown after
     /// that is the state of the sidebar, so the gallery has no state of its own.
     initial: usize,
@@ -85,7 +115,7 @@ impl ComponentImpl for Gallery {
     }
 
     fn build(&self, target: &dyn ChildPosition) -> BuildResult {
-        let ds = &self.ds;
+        let ds = &*self.ds;
 
         // The root element is a column: the sidebar and the demo side by side, and
         // the key hints below them.  Layout properties that never change only need
@@ -103,26 +133,31 @@ impl ComponentImpl for Gallery {
         sidebar.init_prop("width", 24.into());
         sidebar.init_prop("height", ",".into());
         sidebar.init_prop("padding", "0,1".into());
+
+        // The nav selector that chooses the demo to show.
         let nav = ds.selection(sidebar.content(), "radio", "nav");
-        for (i, demo) in self.demos.iter().enumerate() {
-            let option = nav.add_option(demo.iface(), i == self.initial);
-            option.label().text(demo.iface());
-        }
-        let selected = self
-            .demos
-            .iter()
-            .position(|demo| nav.has_selection(demo.iface()))
-            .unwrap_or(self.initial);
 
         // The demo, in a panel that fills the rest of the row.
-        let demo = &self.demos[selected];
         let panel = ds.container(cells.next(), "panel");
-        panel.title().text(demo.iface());
         panel.init_prop("padding", "0,1".into());
         panel.init_prop("gap", 1.into());
-        let content = panel.content().fragment();
-        ds.string_formatter(content.next(), "dim", demo.blurb());
-        demo.build(ds, content.next());
+        let mut did_select = false;
+
+        for (i, (name, demo)) in self.demos.iter().enumerate() {
+            let option = nav.add_option(name, i == self.initial);
+            option.label().text(name);
+            if option.value() && !did_select {
+                panel.title().text(name);
+                demo.at(&*panel.content().select(name));
+                did_select = true;
+            }
+        }
+        if !did_select {
+            // Nothing is chosen (briefly, while the presenter turns one option off
+            // before turning another on): show nothing, but keep the demos' state.
+            panel.title().blank();
+            panel.content().select("");
+        }
 
         ds.string_formatter(
             column.next(),
@@ -136,10 +171,11 @@ impl ComponentImpl for Gallery {
 /// The root component: a [`Gallery`] showing demo number `initial` first.
 fn gallery(initial: usize) -> impl Fn(&dyn ChildPosition) + Send + Sync {
     move |site: &dyn ChildPosition| {
+        let ds = Arc::new(GalleryDS::new());
         site.set(Gallery {
             base: ComponentBase::new(site.context().clone()),
-            ds: GalleryDS::new(),
-            demos: demos(),
+            demos: demos(&ds),
+            ds,
             initial,
         });
     }
@@ -163,13 +199,17 @@ fn main() {
 
 /// Draw each demo on an in-memory terminal and print it.
 fn screenshots(host: &RatatuiUiHost, errors: &Arc<dyn ErrorReporter>) {
-    for (i, demo) in demos().iter().enumerate() {
+    let names: Vec<&str> = demos(&Arc::new(GalleryDS::new()))
+        .iter()
+        .map(|(name, _)| *name)
+        .collect();
+    for (i, name) in names.iter().enumerate() {
         let handler =
             RetracePanelHandler::new(Arc::new(gallery(i)), "container", "col", errors.clone());
         let terminal = Terminal::new(TestBackend::new(100, 36)).expect("a test terminal");
         let (mut session, _receiver) = host.session(terminal, Box::new(handler));
         session.draw().expect("drawing on a test terminal");
-        println!("==== {} ====", demo.iface());
+        println!("==== {name} ====");
         let buffer = session.terminal().backend().buffer();
         for y in 0..buffer.area.height {
             let row: String = (0..buffer.area.width)

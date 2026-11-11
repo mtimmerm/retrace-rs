@@ -2,27 +2,36 @@
 //!
 //! The three styles list the same items; the number of items can be changed.
 
+use std::sync::Arc;
+
+use retrace::components::EncapsulatedComponent;
 use retrace::core::ChildPosition;
 use retrace::standard_controls::StandardDS;
 
-use crate::common::{Demo, GalleryDS};
+use crate::common::GalleryDS;
 
 const STYLES: [&str; 3] = ["plain", "bullets", "numbered"];
 const ITEMS: [&str; 5] = ["Ingredients", "Mix", "Bake", "Cool", "Eat"];
 
-pub struct ListDemo;
+pub struct ListDemo {
+    /// The design system the demo is built with.
+    ds: Arc<GalleryDS>,
+}
 
-impl Demo for ListDemo {
-    fn iface(&self) -> &'static str {
-        "list"
+impl ListDemo {
+    pub fn new(ds: Arc<GalleryDS>) -> Self {
+        Self { ds }
     }
+}
 
-    fn blurb(&self) -> &'static str {
-        "A list shows its items one under the other, with or without markers."
-    }
-
-    fn build(&self, ds: &GalleryDS, site: &dyn ChildPosition) {
+impl EncapsulatedComponent for ListDemo {
+    fn at(&self, site: &dyn ChildPosition) {
+        let ds = &*self.ds;
         let column = site.fragment();
+        ds.note(
+            column.next(),
+            "A list shows its items one under the other, with or without markers.",
+        );
         let showcase = ds.section(column.next(), "Styles");
 
         let props = ds.section(column.next(), "Properties");

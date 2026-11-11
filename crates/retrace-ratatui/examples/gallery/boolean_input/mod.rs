@@ -4,27 +4,36 @@
 //! from the application's side.  The inputs hold their own values, so the demo needs
 //! no state.
 
+use std::sync::Arc;
+
+use retrace::components::EncapsulatedComponent;
 use retrace::core::ChildPosition;
 use retrace::standard_controls::StandardDS;
 
-use crate::common::{Demo, GalleryDS};
+use crate::common::GalleryDS;
 
 const STYLES: [&str; 3] = ["checkbox", "switch", "toggle"];
 const DEFAULTS: [Option<bool>; 3] = [Some(false), Some(true), None];
 
-pub struct BooleanInputDemo;
+pub struct BooleanInputDemo {
+    /// The design system the demo is built with.
+    ds: Arc<GalleryDS>,
+}
 
-impl Demo for BooleanInputDemo {
-    fn iface(&self) -> &'static str {
-        "booleanInput"
+impl BooleanInputDemo {
+    pub fn new(ds: Arc<GalleryDS>) -> Self {
+        Self { ds }
     }
+}
 
-    fn blurb(&self) -> &'static str {
-        "A Boolean input holds true, false, or no value at all."
-    }
-
-    fn build(&self, ds: &GalleryDS, site: &dyn ChildPosition) {
+impl EncapsulatedComponent for BooleanInputDemo {
+    fn at(&self, site: &dyn ChildPosition) {
+        let ds = &*self.ds;
         let column = site.fragment();
+        ds.note(
+            column.next(),
+            "A Boolean input holds true, false, or no value at all.",
+        );
         let showcase = ds.section(column.next(), "Styles");
         // Reserve a place for the inputs: they come first in the showcase, but are
         // built after the buttons below them, which can change their values.

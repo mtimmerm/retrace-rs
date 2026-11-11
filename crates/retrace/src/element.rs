@@ -1049,7 +1049,7 @@ impl BuildContext for ElementSlotBuildContext {
 /// and style it is given, and puts the component's content in the root's main slot;
 /// which interface and style make a suitable root depends on the presenter.
 pub struct RetracePanelHandler {
-    root_component: Arc<dyn EncapsulatedComponent + Send + Sync>,
+    root_component: Arc<dyn EncapsulatedComponent>,
     root_iface: &'static str,
     root_style: &'static str,
     error_reporter: Arc<dyn ErrorReporter>,
@@ -1068,7 +1068,7 @@ impl RetracePanelHandler {
     /// element with the given interface and style, reporting errors to
     /// `error_reporter`.
     pub fn new(
-        root_component: Arc<dyn EncapsulatedComponent + Send + Sync>,
+        root_component: Arc<dyn EncapsulatedComponent>,
         root_iface: &'static str,
         root_style: &'static str,
         error_reporter: Arc<dyn ErrorReporter>,

@@ -178,7 +178,7 @@ impl ComponentImpl for Outer {
     }
 }
 
-fn outer_root(counters: &Arc<Counters>) -> impl EncapsulatedComponent + Send + 'static {
+fn outer_root(counters: &Arc<Counters>) -> impl EncapsulatedComponent + 'static {
     let counters = counters.clone();
     move |site: &dyn ChildPosition| {
         let counters = counters.clone();
