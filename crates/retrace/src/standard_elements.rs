@@ -799,6 +799,9 @@ impl<V: PartialEq + Clone + Into<PropValue<'static>>> InputBase<V> {
         base.init_prop(PROP_REQUIRED, required.into());
         base.init_prop(PROP_VALUE, default_value.clone().into());
         base.init_prop(PROP_ENABLED, true.into());
+        // Always enable the value listener, because we have a `value()` method
+        // that always needs to be accurate
+        base.has_event(INPUT_VALUE);
         Self {
             base,
             id: id.to_owned(),
@@ -831,10 +834,14 @@ impl<V: PartialEq + Clone + Into<PropValue<'static>>> InputBase<V> {
             state.required = required;
         }
         extra(&mut state);
+        // Always enable the value listener, because we have a `value()` method
+        // that always needs to be accurate
+        self.base.has_event(INPUT_VALUE);
         true
     }
 
     fn value(&self) -> V {
+        self.base.has_event(INPUT_VALUE);
         self.state.lock().value.clone()
     }
 
@@ -1147,19 +1154,19 @@ impl StringComponent for ElementStringComponent {
 
 /// The mutable state of a selection group node.
 struct SelectionState {
-    /// The selected option values, in the order they were selected.
-    selection: Vec<String>,
+    /// The options added during the build in progress, in order.  Each keeps its own
+    /// selected state.
+    option_list: Vec<Arc<SelectionOptionNode>>,
     /// The fragment of options in the main slot, for the build in progress.
     options: Option<Arc<dyn MappedFragment>>,
 }
 
 /// The node of a selection group element.  Its options are
 /// [`selectionOption`](IFACE_SELECTION_OPTION) elements in its main slot, keyed by
-/// value, and it keeps the set of selected values, which outlives the option nodes.
+/// value; what is selected is the state of those options.
 #[delegate_trait(ElementNodeImplDelegate)]
 struct SelectionGroupNode {
     base: ElementNodeBase,
-    this: Weak<SelectionGroupNode>,
     id: String,
     state: Mutex<SelectionState>,
 }
@@ -1174,22 +1181,9 @@ impl SelectionGroupNode {
     /// Start a build: the options are placed in a fresh mapped fragment, so that those
     /// not added again are archived.
     fn start_build(&self) {
-        self.state.lock().options = Some(self.base.slot(SLOT_MAIN).mapped());
-    }
-
-    /// Record that the option with `value` is `selected`, whether by the user or the
-    /// application.  Other options are not affected: a presenter that enforces mutual
-    /// exclusion reports the option it turns off as its own value change.
-    fn select(&self, value: &str, selected: bool) {
-        let mut state = self.state.lock();
-        let position = state.selection.iter().position(|v| v == value);
-        match (position, selected) {
-            (None, true) => state.selection.push(value.to_owned()),
-            (Some(i), false) => {
-                state.selection.remove(i);
-            }
-            _ => {}
-        }
+        let mut st = self.state.lock();
+        st.options = Some(self.base.slot(SLOT_MAIN).mapped());
+        st.option_list.clear();
     }
 }
 
@@ -1205,21 +1199,18 @@ impl SelectionControl for SelectionGroupNode {
     }
 
     /// Add the option as the next element in the main slot, reusing the one with the
-    /// same value from the previous build.  A new option's value is whether its value
-    /// is in the selection; an option's ID is the group's ID and the value, separated
-    /// by a slash.
-    fn add_option(&self, value: &str) -> Arc<dyn InputControl<bool>> {
-        let (options, selected) = {
-            let mut state = self.state.lock();
-            let options = state
-                .options
-                .get_or_insert_with(|| self.base.slot(SLOT_MAIN).mapped())
-                .clone();
-            (options, state.selection.iter().any(|v| v == value))
-        };
+    /// same value from the previous build.  A new option is selected if `is_default`;
+    /// an option's ID is the group's ID and the value, separated by a slash.
+    fn add_option(&self, value: &str, is_default: bool) -> Arc<dyn InputControl<bool>> {
+        let options = self
+            .state
+            .lock()
+            .options
+            .get_or_insert_with(|| self.base.slot(SLOT_MAIN).mapped())
+            .clone();
         let style = self.base.style();
         let option_id = format!("{}/{}", self.id, value);
-        options.next(value).reuse_or_set(
+        let node = options.next(value).reuse_or_set(
             |old: &SelectionOptionNode| old.input.try_reset(style, &option_id, false, |_| {}),
             |ctx| {
                 Arc::new_cyclic(|weak: &Weak<SelectionOptionNode>| SelectionOptionNode {
@@ -1230,21 +1221,32 @@ impl SelectionControl for SelectionGroupNode {
                         weak.clone(),
                         &option_id,
                         false,
-                        selected,
+                        is_default,
                     ),
-                    value: value.to_owned(),
-                    group: self.this.clone(),
+                    option_value: value.to_owned(),
                 })
             },
-        )
+        );
+        self.state.lock().option_list.push(node.clone());
+        node
     }
 
     fn get_selection(&self) -> Vec<String> {
-        self.state.lock().selection.clone()
+        self.state
+            .lock()
+            .option_list
+            .iter()
+            .filter(|option| option.value())
+            .map(|option| option.option_value.clone())
+            .collect()
     }
 
     fn has_selection(&self, value: &str) -> bool {
-        self.state.lock().selection.iter().any(|v| v == value)
+        self.state
+            .lock()
+            .option_list
+            .iter()
+            .any(|option| option.option_value == value && option.value())
     }
 }
 
@@ -1254,8 +1256,7 @@ impl SelectionControl for SelectionGroupNode {
 struct SelectionOptionNode {
     input: InputBase<bool>,
     /// The option's value in the group.
-    value: String,
-    group: Weak<SelectionGroupNode>,
+    option_value: String,
 }
 
 impl ElementNodeImpl for SelectionOptionNode {
@@ -1268,9 +1269,6 @@ impl ElementNodeImpl for SelectionOptionNode {
             && let Some(selected) = value.as_bool()
         {
             self.input.input_value(selected);
-            if let Some(group) = self.group.upgrade() {
-                group.select(&self.value, selected);
-            }
         }
         self.base().input_received(name);
     }
@@ -1285,9 +1283,6 @@ impl InputControl<bool> for SelectionOptionNode {
 
     fn set_value(&self, value: bool) {
         self.input.set_value(value);
-        if let Some(group) = self.group.upgrade() {
-            group.select(&self.value, value);
-        }
     }
 
     /// An option is set when it is selected.
@@ -1303,8 +1298,9 @@ impl InputControl<bool> for SelectionOptionNode {
 /// Boolean input; its `id` is the group's ID and the option value, separated by a
 /// slash.
 ///
-/// The group remembers which values are selected, so an option that is left out of a
-/// build and added again later comes back in its selected state.
+/// What is selected is the state of the options added during the build.  An option
+/// left out of a build is archived, and comes back in its default state if it is
+/// added again later.
 pub struct ElementSelectionComponent;
 
 impl SelectionComponent for ElementSelectionComponent {
@@ -1332,11 +1328,10 @@ impl SelectionComponent for ElementSelectionComponent {
                         style,
                         weak.clone(),
                     ),
-                    this: weak.clone(),
                     id: id.to_owned(),
                     state: Mutex::new(SelectionState {
-                        selection: Vec::new(),
                         options: None,
+                        option_list: Vec::new(),
                     }),
                 });
                 node.base.init_prop(PROP_ID, id.into());

@@ -2,8 +2,6 @@
 //!
 //! The four styles show the same text, which can be edited.
 
-use std::sync::Mutex;
-
 use retrace::core::ChildPosition;
 use retrace::standard_controls::StandardDS;
 
@@ -11,23 +9,7 @@ use crate::common::{Demo, GalleryDS};
 
 const STYLES: [&str; 4] = ["text", "heading", "dim", "code"];
 
-struct State {
-    text: String,
-}
-
-pub struct StringFormatterDemo {
-    state: Mutex<State>,
-}
-
-impl Default for StringFormatterDemo {
-    fn default() -> Self {
-        Self {
-            state: Mutex::new(State {
-                text: "The quick brown fox jumps over the lazy dog.".to_owned(),
-            }),
-        }
-    }
-}
+pub struct StringFormatterDemo;
 
 impl Demo for StringFormatterDemo {
     fn iface(&self) -> &'static str {
@@ -39,20 +21,21 @@ impl Demo for StringFormatterDemo {
     }
 
     fn build(&self, ds: &GalleryDS, site: &dyn ChildPosition) {
-        let mut st = self.state.lock().unwrap();
         let column = site.fragment();
-
         let showcase = ds.section(column.next(), "Styles");
-        for style in STYLES {
-            let row = ds.row(showcase.next(), 2);
-            let name = ds.string_formatter(row.next(), "dim", &format!("{style:>8}"));
-            let _ = name;
-            ds.string_formatter(row.next(), style, &st.text);
-        }
 
         let props = ds.section(column.next(), "Properties");
-        if ds.text_prop(props.next(), "text", "Text", &mut st.text) {
-            GalleryDS::refresh(site);
+        let text = ds.text_field(
+            props.next(),
+            "text",
+            "Text",
+            "The quick brown fox jumps over the lazy dog.",
+        );
+
+        for style in STYLES {
+            let row = ds.row(showcase.next(), 2);
+            ds.string_formatter(row.next(), "dim", &format!("{style:>8}"));
+            ds.string_formatter(row.next(), style, &text.value());
         }
     }
 }

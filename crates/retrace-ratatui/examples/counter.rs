@@ -1,18 +1,24 @@
 //! A counter: a number with buttons to change it.
 //!
+//! The count is the application's own state: no control holds it.  It is kept in a
+//! `Mutex` and locked with `refresh_lock`, so that changing it during a build asks for
+//! another build, which shows the new count.
+//!
 //! Run with `cargo run -p retrace-ratatui --example counter`.  Tab (or the arrow keys)
 //! moves between the buttons, Enter or Space presses the focused one, the mouse works
 //! too, and Escape exits.
 
 use std::error::Error;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use delegate_trait::delegate_trait;
+use parking_lot::Mutex;
 use ratatui::crossterm::event::{KeyCode, KeyModifiers};
 use retrace::components::{BuildResult, ComponentBase, ComponentImpl, ComponentImplDelegate};
 use retrace::core::ChildPosition;
 use retrace::element::RetracePanelHandler;
 use retrace::flex::ErrorReporter;
+use retrace::mutex_refresh::refresh_lock;
 use retrace::protocol::ElementUiHost;
 use retrace::standard_controls::StandardDS;
 use retrace::standard_elements::StandardElementDS;
@@ -32,39 +38,42 @@ impl ComponentImpl for Counter {
     }
 
     fn build(&self, target: &dyn ChildPosition) -> BuildResult {
-        let mut count = self.count.lock().unwrap();
+        // The count is shown above the buttons that change it.  Changing it through
+        // this lock asks for another build when the lock is dropped, at the end of this
+        // one, so the text above shows the new count.
+        let mut count = refresh_lock(&self.count, target.context());
         let ds = &self.ds;
         let stack = target.fragment();
         let window = ds.container(stack.next(), "col");
-        window.set_prop("width", ",80,1".into());
-        window.set_prop("height", ",,1".into());
-        window.set_prop("justify", "end".into());
-        window.set_prop("align", "center".into());
+        window.init_prop("width", ",80,1".into());
+        window.init_prop("height", ",,1".into());
+        window.init_prop("justify", "end".into());
+        window.init_prop("align", "center".into());
         let dialog = ds.container(window.content(), "col");
-        dialog.set_prop("width", ",40,1".into());
+        dialog.init_prop("width", ",40,1".into());
         let col = dialog.content().fragment();
-        col.next().text(&format!("Count: {count}"));
+        col.next().text(&format!("Count: {}", *count));
 
-        let buttons = self.ds.container(col.next(), "row");
-        buttons.set_prop("gap", 1.into());
-        buttons.set_prop("margins", "1,0".into());
-        buttons.set_prop("justify", "center".into());
+        let buttons = ds.container(col.next(), "row");
+        buttons.init_prop("gap", 1.into());
+        buttons.init_prop("margins", "1,0".into());
+        buttons.init_prop("justify", "center".into());
         let cells = buttons.content().fragment();
-        let up = self.ds.button(cells.next(), "primary", "up");
+
+        let up = ds.button(cells.next(), "primary", "up");
         up.label().text("Up");
-        let down = self.ds.button(cells.next(), "secondary", "down");
+        if up.is_clicked() {
+            *count.as_changed() += 1;
+        }
+
+        let down = ds.button(cells.next(), "secondary", "down");
         down.label().text("Down");
+        if down.is_clicked() {
+            *count.as_changed() -= 1;
+        }
 
         col.next()
             .text("Tab moves between the buttons; Escape exits.");
-
-        // A click changes the count, which the text above the buttons has already been
-        // built from: ask for another build to show the new count.
-        let change = i64::from(up.is_clicked()) - i64::from(down.is_clicked());
-        if change != 0 {
-            *count += change;
-            (target.context().refresh_proc())();
-        }
         Ok(())
     }
 }

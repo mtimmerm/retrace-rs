@@ -328,7 +328,7 @@ fn selection_group_tracks_its_options() {
         let group = ElementSelectionComponent.at(site, "radio", "color");
         group.label().text("Color");
         for value in ["red", "green"] {
-            let option = group.add_option(value);
+            let option = group.add_option(value, false);
             option.label().text(value);
             option.is_changed();
         }
@@ -418,7 +418,7 @@ fn default_design_system_components_are_inert() {
         let items = ds.list(row.next(), "bullets");
         items.next().text("one");
         let group = ds.selection(row.next(), "radio", "pick");
-        let option = group.add_option("a");
+        let option = group.add_option("a", false);
         s.lock().unwrap().push(format!(
             "clicked={} changed={} set={} value={:?} items={} selected={} option={}",
             button.is_clicked(),

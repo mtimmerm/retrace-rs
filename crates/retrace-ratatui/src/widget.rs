@@ -124,7 +124,7 @@ pub const PROP_ALIGN: &str = "align";
 /// its size, for now.  Every element is given the current metrics whenever its
 /// constraints are asked for, and told through
 /// [`handle_resize`](ElementWidget::handle_resize) whenever they change.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct TerminalMetrics {
     /// The width of the terminal, in columns.
@@ -137,6 +137,27 @@ impl TerminalMetrics {
     /// Metrics for a terminal of the given size.
     pub fn new(width: u16, height: u16) -> Self {
         Self { width, height }
+    }
+    /// Metrics for a terminal that reports the given size, or the
+    /// [default](Self::default) metrics if the size is degenerate (less than two cells
+    /// in either direction), as it is when there is no real terminal, in a debugger's
+    /// console for example.
+    pub fn clamped(width: u16, height: u16) -> Self {
+        if width < 2 || height < 2 {
+            Self::default()
+        } else {
+            Self { width, height }
+        }
+    }
+}
+
+/// The metrics assumed when the terminal doesn't report a usable size: 80 by 25.
+impl Default for TerminalMetrics {
+    fn default() -> Self {
+        Self {
+            width: 80,
+            height: 25,
+        }
     }
 }
 
@@ -572,11 +593,22 @@ impl ElementWidgetBase {
     }
 
     /// Store a property, whatever its value, leaving the layout constraints as they are.
-    pub fn store_prop(&self, name: &str, value: &PropValue<'_>) {
+    /// Returns `true` if this changed the property's value.
+    pub fn store_prop(&self, name: &str, value: &PropValue<'_>) -> bool {
         let mut state = self.state.lock();
         match state.props.iter_mut().find(|(n, _)| n == name) {
-            Some((_, v)) => v.set_value(value),
-            None => state.props.push((name.to_owned(), value.clone_static())),
+            Some((_, v)) => {
+                if v == value {
+                    false
+                } else {
+                    v.set_value(value);
+                    true
+                }
+            }
+            None => {
+                state.props.push((name.to_owned(), value.clone_static()));
+                true
+            }
         }
     }
 
@@ -597,8 +629,9 @@ impl ElementWidgetBase {
         }
     }
 
-    /// The default [`ElementWidgetImpl::set_prop`]: store the property and invalidate
-    /// the layout constraints, since most properties can affect layout.  The
+    /// The default [`ElementWidgetImpl::set_prop`]: store the property and, if that
+    /// changed its value, invalidate the layout constraints, since most properties can
+    /// affect layout.  The
     /// [`width`](PROP_WIDTH), [`height`](PROP_HEIGHT), [`margins`](PROP_MARGINS),
     /// [`padding`](PROP_PADDING), [`gap`](PROP_GAP), [`justify`](PROP_JUSTIFY), and
     /// [`align`](PROP_ALIGN) properties are checked first: an invalid value is reported
@@ -613,7 +646,7 @@ impl ElementWidgetBase {
                 PROP_JUSTIFY | PROP_ALIGN => parse_justify(value).is_ok(),
                 _ => true,
             };
-        if !valid {
+        let changed = if !valid {
             self.error_reporter.report(
                 "Setting an element property",
                 &InvalidPropValue {
@@ -621,16 +654,19 @@ impl ElementWidgetBase {
                     value: value.clone_static(),
                 },
             );
-            self.clear_prop(name);
+            self.clear_prop(name)
         } else {
-            self.store_prop(name, value);
-        }
-        self.invalidate_constraints()
+            self.store_prop(name, value)
+        };
+        changed && self.invalidate_constraints()
     }
 
-    /// Remove a property, as if it had never been set.
-    pub fn clear_prop(&self, name: &str) {
-        self.state.lock().props.retain(|(n, _)| n != name);
+    /// Remove a property, as if it had never been set.  Returns `true` if it was set.
+    pub fn clear_prop(&self, name: &str) -> bool {
+        let mut state = self.state.lock();
+        let len = state.props.len();
+        state.props.retain(|(n, _)| n != name);
+        state.props.len() < len
     }
 
     /// The default [`ElementWidgetImpl::set_listeners`]: store the listeners.  They

@@ -1,0 +1,147 @@
+{
+  // Use IntelliSense to learn about possible attributes.
+  // Hover to view descriptions of existing attributes.
+  // For more information, visit: https://go.microsoft.com/fwlink/?linkid=830387
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Debug unit tests in library 'retrace'",
+      "type": "lldb",
+      "request": "launch",
+      "cargo": {
+        "args": [
+          "test",
+          "--package=retrace"
+        ]
+      }
+    },
+    {
+      "name": "Debug integration test 'core'",
+      "type": "lldb",
+      "request": "launch",
+      "cargo": {
+        "args": [
+          "test",
+          "--test=core",
+          "--package=retrace"
+        ]
+      }
+    },
+    {
+      "name": "Debug integration test 'element'",
+      "type": "lldb",
+      "request": "launch",
+      "cargo": {
+        "args": [
+          "test",
+          "--test=element",
+          "--package=retrace"
+        ]
+      }
+    },
+    {
+      "name": "Debug integration test 'standard_elements'",
+      "type": "lldb",
+      "request": "launch",
+      "cargo": {
+        "args": [
+          "test",
+          "--test=standard_elements",
+          "--package=retrace"
+        ]
+      }
+    },
+    {
+      "name": "Debug unit tests in library 'retrace_ratatui'",
+      "type": "lldb",
+      "request": "launch",
+      "cargo": {
+        "args": [
+          "test",
+          "--package=retrace-ratatui"
+        ]
+      }
+    },
+    {
+      "name": "Debug example 'counter'",
+      "type": "lldb",
+      "request": "launch",
+      "cargo": {
+        "args": [
+          "run",
+          "--example=counter",
+          "--package=retrace-ratatui"
+        ]
+      },
+      "args": []
+    },
+    {
+      "name": "Debug unit tests in example 'counter'",
+      "type": "lldb",
+      "request": "launch",
+      "cargo": {
+        "args": [
+          "test",
+          "--example=counter",
+          "--package=retrace-ratatui"
+        ]
+      }
+    },
+    {
+      "name": "Debug example 'gallery'",
+      "type": "lldb",
+      "request": "launch",
+      "console": "integratedTerminal",
+      "cargo": {
+        "args": [
+          "run",
+          "--example=gallery",
+          "--package=retrace-ratatui"
+        ]
+      },
+      "args": []
+    },
+    {
+      "name": "Debug unit tests in example 'gallery'",
+      "type": "lldb",
+      "request": "launch",
+      "cargo": {
+        "args": [
+          "test",
+          "--example=gallery",
+          "--package=retrace-ratatui"
+        ]
+      }
+    },
+    {
+      "name": "Debug integration test 'default_widgets'",
+      "type": "lldb",
+      "request": "launch",
+      "cargo": {
+        "args": [
+          "test",
+          "--test=default_widgets",
+          "--package=retrace-ratatui"
+        ]
+      }
+    },
+    {
+      "name": "Debug integration test 'host'",
+      "type": "lldb",
+      "request": "launch",
+      "cargo": {
+        "args": [
+          "test",
+          "--test=host",
+          "--package=retrace-ratatui"
+        ]
+      }
+    },
+    {
+      "type": "lldb",
+      "request": "attach",
+      "name": "Attach to Crossterm App",
+      "program": "${workspaceFolder}/target/debug/examples/gallery"
+    }
+  ]
+}

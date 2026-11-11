@@ -3,28 +3,12 @@
 //! Display elements have no content of their own.  A rule divides, and a spacer takes
 //! the space its siblings leave, pushing them apart.
 
-use std::sync::Mutex;
-
 use retrace::core::ChildPosition;
 use retrace::standard_controls::StandardDS;
 
 use crate::common::{Demo, GalleryDS};
 
-struct State {
-    spacer: bool,
-}
-
-pub struct DisplayDemo {
-    state: Mutex<State>,
-}
-
-impl Default for DisplayDemo {
-    fn default() -> Self {
-        Self {
-            state: Mutex::new(State { spacer: true }),
-        }
-    }
-}
+pub struct DisplayDemo;
 
 impl Demo for DisplayDemo {
     fn iface(&self) -> &'static str {
@@ -36,10 +20,12 @@ impl Demo for DisplayDemo {
     }
 
     fn build(&self, ds: &GalleryDS, site: &dyn ChildPosition) {
-        let mut st = self.state.lock().unwrap();
         let column = site.fragment();
-
         let showcase = ds.section(column.next(), "Styles");
+
+        let props = ds.section(column.next(), "Properties");
+        let spacer = ds.checkbox_field(props.next(), "spacer", "Spacer in the row", true);
+
         ds.text(showcase.next(), "Above a horizontal rule");
         ds.display(showcase.next(), "rule");
         ds.text(showcase.next(), "Below it");
@@ -47,20 +33,15 @@ impl Demo for DisplayDemo {
         // A row with a vertical rule between two texts and, if wanted, a spacer that
         // pushes the last text to the right edge.
         let row = ds.container(showcase.next(), "row");
-        row.set_prop("gap", 1.into());
-        row.set_prop("width", ",".into());
+        row.init_prop("gap", 1.into());
+        row.init_prop("width", ",".into());
         let cells = row.content().fragment();
         ds.text(cells.next(), "Left of the rule");
         ds.display(cells.next(), "vrule");
         ds.text(cells.next(), "Right of it");
-        if st.spacer {
+        if spacer.value() == Some(true) {
             ds.display(cells.next(), "spacer");
             ds.text(cells.next(), "Pushed right by a spacer");
-        }
-
-        let props = ds.section(column.next(), "Properties");
-        if ds.bool_prop(props.next(), "spacer", "Spacer in the row", &mut st.spacer) {
-            GalleryDS::refresh(site);
         }
     }
 }

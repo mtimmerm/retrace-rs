@@ -18,6 +18,7 @@ use retrace::components::{
 use retrace::core::ChildPosition;
 use retrace::element::RetracePanelHandler;
 use retrace::flex::ErrorReporter;
+use retrace::mutex_refresh::refresh_lock;
 use retrace::standard_controls::StandardDS;
 use retrace::standard_elements::StandardElementDS;
 use retrace_ratatui::{Message, PanelSession, RatatuiUiHost, register_default_widgets};
@@ -369,7 +370,7 @@ fn radio_group_keeps_one_option_selected() {
         let group = ds.selection(site, "radio", "color");
         group.label().text("Color");
         for value in ["red", "green"] {
-            let option = group.add_option(value);
+            let option = group.add_option(value, false);
             option.label().text(value);
             option.is_changed();
         }
@@ -394,14 +395,14 @@ fn tabs_and_checklists_render_their_options() {
         let col = site.fragment();
         let tabs = ds.selection(col.next(), "tabs", "view");
         for value in ["Edit", "Run"] {
-            let option = tabs.add_option(value);
+            let option = tabs.add_option(value, false);
             option.label().text(value);
             if value == "Run" {
                 option.set_value(true);
             }
         }
         let list = ds.selection(col.next(), "checklist", "extras");
-        let extra = list.add_option("fries");
+        let extra = list.add_option("fries", false);
         extra.label().text("Fries");
         extra.set_value(true);
     });
@@ -504,5 +505,57 @@ fn formatters_display_icons_and_images_show_their_content() {
             "",
         ]
     );
+    assert!(errors.0.lock().unwrap().is_empty());
+}
+
+/// A counter whose count is shown above the button that changes it.
+#[delegate_trait(ComponentImplDelegate)]
+struct Counter {
+    base: ComponentBase,
+    ds: StandardElementDS,
+    count: parking_lot::Mutex<i64>,
+}
+
+impl ComponentImpl for Counter {
+    fn base(&self) -> &ComponentBase {
+        &self.base
+    }
+    fn build(&self, target: &dyn ChildPosition) -> BuildResult {
+        let mut count = refresh_lock(&self.count, target.context());
+        let col = target.fragment();
+        self.ds
+            .string_formatter(col.next(), "text", &format!("Count: {}", *count));
+        let up = self.ds.button(col.next(), "secondary", "up");
+        up.label().text("Up");
+        if up.is_clicked() {
+            *count.as_changed() += 1;
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn state_changed_through_a_refresh_lock_is_shown() {
+    let errors = Arc::new(Errors::default());
+    let ds = StandardElementDS::new();
+    let root = move |site: &dyn ChildPosition| {
+        site.set(Counter {
+            base: ComponentBase::new(site.context().clone()),
+            ds: ds.clone(),
+            count: parking_lot::Mutex::new(0),
+        });
+    };
+    let handler = RetracePanelHandler::new(Arc::new(root), "container", "col", errors.clone());
+    let mut host = RatatuiUiHost::new(errors.clone());
+    register_default_widgets(&mut host);
+    let terminal = Terminal::new(TestBackend::new(20, 2)).unwrap();
+    let (mut session, _) = host.session(terminal, Box::new(handler));
+    session.draw().unwrap();
+    assert_eq!(screen(&session), ["Count: 0", "[ Up ]"]);
+
+    // The click is noticed after the count was shown; the lock asks for another build.
+    session.handle(click(2, 1));
+    session.draw().unwrap();
+    assert_eq!(screen(&session), ["Count: 1", "[ Up ]"]);
     assert!(errors.0.lock().unwrap().is_empty());
 }

@@ -8,7 +8,9 @@
 //!
 //! The source is organized by interface: the demo for `button` is in `button/mod.rs`,
 //! and so on.  Each is a small, self-contained example of using that interface through
-//! the standard design system.  `common.rs` has what they share.
+//! the standard design system.  `common.rs` has what they share, and explains the
+//! *immediate input* style they are written in: read the controls, then build what
+//! depends on them, keeping state of your own only when no control holds it.
 //!
 //! `cargo run -p retrace-ratatui --example gallery -- --screenshot` prints every demo
 //! as text instead of running, which is how the demos are checked without a terminal.
@@ -30,7 +32,7 @@ mod string_formatter;
 mod string_input;
 
 use std::error::Error;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use delegate_trait::delegate_trait;
 use ratatui::Terminal;
@@ -50,17 +52,17 @@ use crate::common::{Demo, GalleryDS};
 fn demos() -> Vec<Box<dyn Demo>> {
     vec![
         Box::new(button::ButtonDemo::default()),
-        Box::new(boolean_input::BooleanInputDemo::default()),
-        Box::new(string_input::StringInputDemo::default()),
+        Box::new(boolean_input::BooleanInputDemo),
+        Box::new(string_input::StringInputDemo),
         Box::new(number_input::NumberInputDemo::default()),
-        Box::new(selection::SelectionDemo::default()),
-        Box::new(container::ContainerDemo::default()),
-        Box::new(list::ListDemo::default()),
+        Box::new(selection::SelectionDemo),
+        Box::new(container::ContainerDemo),
+        Box::new(list::ListDemo),
         Box::new(page::PageDemo::default()),
-        Box::new(expander::ExpanderDemo::default()),
-        Box::new(string_formatter::StringFormatterDemo::default()),
-        Box::new(number_formatter::NumberFormatterDemo::default()),
-        Box::new(display::DisplayDemo::default()),
+        Box::new(expander::ExpanderDemo),
+        Box::new(string_formatter::StringFormatterDemo),
+        Box::new(number_formatter::NumberFormatterDemo),
+        Box::new(display::DisplayDemo),
         Box::new(icon::IconDemo),
         Box::new(image::ImageDemo),
     ]
@@ -72,8 +74,9 @@ struct Gallery {
     base: ComponentBase,
     ds: GalleryDS,
     demos: Vec<Box<dyn Demo>>,
-    /// The index of the demo on show.
-    selected: Mutex<usize>,
+    /// The index of the demo shown when the gallery starts.  Which demo is shown after
+    /// that is the state of the sidebar, so the gallery has no state of its own.
+    initial: usize,
 }
 
 impl ComponentImpl for Gallery {
@@ -83,49 +86,40 @@ impl ComponentImpl for Gallery {
 
     fn build(&self, target: &dyn ChildPosition) -> BuildResult {
         let ds = &self.ds;
-        let mut selected = self.selected.lock().unwrap();
 
         // The root element is a column: the sidebar and the demo side by side, and
-        // the key hints below them.
+        // the key hints below them.  Layout properties that never change only need
+        // setting when an element is created, hence `init_prop`.
         let column = target.fragment();
         let body = ds.container(column.next(), "row");
-        body.set_prop("gap", 1.into());
-        body.set_prop("height", ",".into()); // Take all the height there is.
+        body.init_prop("gap", 1.into());
+        body.init_prop("height", ",".into()); // Take all the height there is.
         let cells = body.content().fragment();
 
-        // The sidebar: a radio group of the demos.  Its options report when the user
-        // picks one; the group is also told the current pick, so that it shows the
-        // first demo before the user has picked anything.
+        // The sidebar: a radio group of the demos.  The group keeps track of which
+        // demo is picked; the initial one starts selected.
         let sidebar = ds.container(cells.next(), "box");
         sidebar.title().text("Gallery");
-        sidebar.set_prop("width", 24.into());
-        sidebar.set_prop("height", ",".into());
-        sidebar.set_prop("padding", "0,1".into());
+        sidebar.init_prop("width", 24.into());
+        sidebar.init_prop("height", ",".into());
+        sidebar.init_prop("padding", "0,1".into());
         let nav = ds.selection(sidebar.content(), "radio", "nav");
-        let options: Vec<_> = self
+        for (i, demo) in self.demos.iter().enumerate() {
+            let option = nav.add_option(demo.iface(), i == self.initial);
+            option.label().text(demo.iface());
+        }
+        let selected = self
             .demos
             .iter()
-            .map(|demo| {
-                let option = nav.add_option(demo.iface());
-                option.label().text(demo.iface());
-                option
-            })
-            .collect();
-        for (i, option) in options.iter().enumerate() {
-            if option.is_changed() && option.value() {
-                *selected = i;
-            }
-        }
-        for (i, option) in options.iter().enumerate() {
-            option.set_value(i == *selected);
-        }
+            .position(|demo| nav.has_selection(demo.iface()))
+            .unwrap_or(self.initial);
 
         // The demo, in a panel that fills the rest of the row.
-        let demo = &self.demos[*selected];
+        let demo = &self.demos[selected];
         let panel = ds.container(cells.next(), "panel");
         panel.title().text(demo.iface());
-        panel.set_prop("padding", "0,1".into());
-        panel.set_prop("gap", 1.into());
+        panel.init_prop("padding", "0,1".into());
+        panel.init_prop("gap", 1.into());
         let content = panel.content().fragment();
         ds.string_formatter(content.next(), "dim", demo.blurb());
         demo.build(ds, content.next());
@@ -139,14 +133,14 @@ impl ComponentImpl for Gallery {
     }
 }
 
-/// The root component: a [`Gallery`] showing demo number `selected` first.
-fn gallery(selected: usize) -> impl Fn(&dyn ChildPosition) + Send + Sync {
+/// The root component: a [`Gallery`] showing demo number `initial` first.
+fn gallery(initial: usize) -> impl Fn(&dyn ChildPosition) + Send + Sync {
     move |site: &dyn ChildPosition| {
         site.set(Gallery {
             base: ComponentBase::new(site.context().clone()),
             ds: GalleryDS::new(),
             demos: demos(),
-            selected: Mutex::new(selected),
+            initial,
         });
     }
 }

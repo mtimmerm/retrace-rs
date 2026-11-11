@@ -30,7 +30,7 @@ use ratatui::crossterm::event::{
 };
 use ratatui::crossterm::execute;
 use ratatui::layout::Rect;
-use ratatui::{DefaultTerminal, Terminal};
+use ratatui::{DefaultTerminal, Terminal, Viewport};
 use retrace::flex::ErrorReporter;
 use retrace::protocol::{
     ElementId, ElementPanelConnection, ElementPanelHandler, ElementUiHost, INPUT_PONG,
@@ -121,7 +121,7 @@ impl<B: Backend> PanelSession<B> {
         });
         let metrics = terminal
             .size()
-            .map(|size| TerminalMetrics::new(size.width, size.height))
+            .map(|size| TerminalMetrics::clamped(size.width, size.height))
             .unwrap_or_default();
         let mut tree = ElementTree::new(error_reporter.clone());
         handler.handle_create(
@@ -249,7 +249,7 @@ impl<B: Backend> PanelSession<B> {
 
     /// The terminal was resized: tell every element, and deliver whatever they report.
     fn handle_resize(&mut self, width: u16, height: u16) {
-        self.metrics = TerminalMetrics::new(width, height);
+        self.metrics = TerminalMetrics::clamped(width, height);
         let mut event = WidgetEvent::new(self.metrics);
         event.focus = self.root_has_focus;
         self.tree.root().handle_resize(&mut event);
@@ -470,7 +470,17 @@ impl ElementUiHost for RatatuiUiHost {
     /// Take over the terminal, run the application until its main panel is closed, and
     /// restore the terminal.  Blocks for the life of the application.
     fn run(&self, main_panel_handler: Box<dyn ElementPanelHandler>) {
-        let terminal = ratatui::init();
+        // Without a real terminal (in a debugger's console, say), the reported size is
+        // degenerate: draw into a fixed area the size of the default metrics, which is
+        // what the layout assumes in that case (see `TerminalMetrics::clamped`).
+        let terminal = match ratatui::crossterm::terminal::size() {
+            Ok((cols, rows)) if cols < 2 || rows < 2 => {
+                let metrics = TerminalMetrics::default();
+                let viewport = Viewport::Fixed(Rect::new(0, 0, metrics.width, metrics.height));
+                ratatui::init_with_options(ratatui::TerminalOptions { viewport })
+            }
+            _ => ratatui::init(),
+        };
         if self.mouse {
             let _ = execute!(io::stdout(), EnableMouseCapture);
         }

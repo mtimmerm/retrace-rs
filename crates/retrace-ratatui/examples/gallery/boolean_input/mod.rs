@@ -1,9 +1,8 @@
 //! The `booleanInput` interface: `checkbox`, `switch`, and `toggle`.
 //!
 //! Shows the three styles, each with its own value, with buttons that set the values
-//! from the application's side.
-
-use std::sync::Mutex;
+//! from the application's side.  The inputs hold their own values, so the demo needs
+//! no state.
 
 use retrace::core::ChildPosition;
 use retrace::standard_controls::StandardDS;
@@ -11,35 +10,9 @@ use retrace::standard_controls::StandardDS;
 use crate::common::{Demo, GalleryDS};
 
 const STYLES: [&str; 3] = ["checkbox", "switch", "toggle"];
+const DEFAULTS: [Option<bool>; 3] = [Some(false), Some(true), None];
 
-struct State {
-    /// The value of each style's input: `None` is "no value".
-    values: [Option<bool>; 3],
-    label_pos: &'static str,
-    required: bool,
-    enabled: bool,
-    help: String,
-    error: String,
-}
-
-pub struct BooleanInputDemo {
-    state: Mutex<State>,
-}
-
-impl Default for BooleanInputDemo {
-    fn default() -> Self {
-        Self {
-            state: Mutex::new(State {
-                values: [Some(false), Some(true), None],
-                label_pos: "right",
-                required: false,
-                enabled: true,
-                help: "Help text goes below.".to_owned(),
-                error: String::new(),
-            }),
-        }
-    }
-}
+pub struct BooleanInputDemo;
 
 impl Demo for BooleanInputDemo {
     fn iface(&self) -> &'static str {
@@ -51,60 +24,57 @@ impl Demo for BooleanInputDemo {
     }
 
     fn build(&self, ds: &GalleryDS, site: &dyn ChildPosition) {
-        let mut st = self.state.lock().unwrap();
         let column = site.fragment();
-
         let showcase = ds.section(column.next(), "Styles");
-        for (i, style) in STYLES.iter().enumerate() {
-            let input = ds.boolean_input(showcase.next(), style, style, st.required, st.values[i]);
-            input.label().text(&format!("The {style}"));
-            input.help().text(&st.help);
-            input.error().text(&st.error);
-            input.set_enabled(st.enabled);
-            input.set_prop("label_pos", st.label_pos.into());
-            // The controlled input pattern: take the value the user set, or push the
-            // value the application has.
-            if input.is_changed() {
-                st.values[i] = input.value();
-            } else {
-                input.set_value(st.values[i]);
-            }
-        }
-        let values: Vec<String> = STYLES
-            .iter()
-            .zip(st.values)
-            .map(|(style, value)| format!("{style} {value:?}"))
-            .collect();
-        ds.note(showcase.next(), &format!("Values: {}", values.join(", ")));
+        // Reserve a place for the inputs: they come first in the showcase, but are
+        // built after the buttons below them, which can change their values.
+        let inputs = ds.column(showcase.next(), 1);
 
         // Buttons that change the values from the application's side.
         let row = ds.row(showcase.next(), 2);
-        if ds.sec_button(row.next(), "all-true", "All true") {
-            st.values = [Some(true); 3];
-        }
-        if ds.sec_button(row.next(), "all-false", "All false") {
-            st.values = [Some(false); 3];
-        }
-        if ds.sec_button(row.next(), "clear", "No values") {
-            st.values = [None; 3];
-        }
+        let all_true = ds.sec_button(row.next(), "all-true", "All true");
+        let all_false = ds.sec_button(row.next(), "all-false", "All false");
+        let clear = ds.sec_button(row.next(), "clear", "No values");
+        let forced = if all_true {
+            Some(Some(true))
+        } else if all_false {
+            Some(Some(false))
+        } else if clear {
+            Some(None)
+        } else {
+            None
+        };
 
         let props = ds.section(column.next(), "Properties");
-        let mut changed = false;
-        changed |= ds.choice_prop(
+        let label_pos = ds.choice_field(
             props.next(),
             "label_pos",
             "Label position",
             &["top", "left", "right"],
-            &mut st.label_pos,
+            "right",
         );
         let row = ds.row(props.next(), 3);
-        changed |= ds.bool_prop(row.next(), "required", "Required", &mut st.required);
-        changed |= ds.bool_prop(row.next(), "enabled", "Enabled", &mut st.enabled);
-        changed |= ds.text_prop(props.next(), "help", "Help text", &mut st.help);
-        changed |= ds.text_prop(props.next(), "error", "Error text", &mut st.error);
-        if changed {
-            GalleryDS::refresh(site);
+        let required = ds.checkbox_field(row.next(), "required", "Required", false);
+        let enabled = ds.checkbox_field(row.next(), "enabled", "Enabled", true);
+        let help = ds.text_field(props.next(), "help", "Help text", "Help text goes below.");
+        let error = ds.text_field(props.next(), "error", "Error text", "");
+
+        // Now the inputs, configured by all of the above.
+        let mut values = Vec::new();
+        for (style, default_value) in STYLES.iter().zip(DEFAULTS) {
+            let required = required.value() == Some(true);
+            let input = ds.boolean_input(inputs.next(), style, style, required, default_value);
+            input.label().text(&format!("The {style}"));
+            input.help().text(&help.value());
+            input.error().text(&error.value());
+            input.set_enabled(enabled.value() == Some(true));
+            let pos = GalleryDS::chosen(&*label_pos, &["top", "left", "right"]);
+            input.set_prop("label_pos", pos.into());
+            if let Some(value) = forced {
+                input.set_value(value);
+            }
+            values.push(format!("{style} {:?}", input.value()));
         }
+        ds.note(showcase.next(), &format!("Values: {}", values.join(", ")));
     }
 }

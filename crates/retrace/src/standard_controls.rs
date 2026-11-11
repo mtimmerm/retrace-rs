@@ -52,8 +52,10 @@
 //!   as long as the control does.  Slots that a particular style doesn't display can be
 //!   left empty or filled; the content simply won't be shown.
 //! - `is_changed` and similar queries report user input received during the previous UI
-//!   iteration.  Calling such a query is also what enables the input: a control whose
-//!   input isn't read will usually be presented as disabled.
+//!   iteration.  For an action, such as a button click or an expander toggle, calling
+//!   such a query is also what enables it: a control whose action isn't read will
+//!   usually be presented as disabled.  Input controls always accept input, since
+//!   their values must always be up to date.
 //!
 //! # Example
 //!
@@ -768,10 +770,9 @@ impl ButtonComponent for () {
 
 /// Control interface for a component that collects input.
 ///
-/// Note that, unless [`set_enabled`](Self::set_enabled) is called, the enabled/disabled
-/// state of an input control is usually determined automatically.  The control will be
-/// enabled if [`is_changed`](Self::is_changed), [`value`](Self::value), or another
-/// method that responds to input is called.
+/// An input control keeps its own value, which the user changes, and is enabled
+/// unless [`set_enabled`](Self::set_enabled) says otherwise.  Its value is always up to
+/// date, so a build procedure can read it whenever it needs to.
 ///
 /// `V` is the type of value collected.
 pub trait InputControl<V>: DisplayControl {
@@ -1084,23 +1085,24 @@ pub trait SelectionControl: DisplayControl {
     fn description(&self) -> &dyn ChildPosition;
 
     /// Add a new option to the selection group, and return a control interface for that
-    /// options's selection control.  The control interface can be used to set or clear
-    /// the selection. Note that setting one option may change the value of others, like
+    /// option's selection control.  The control interface can be used to set or clear
+    /// the selection.  Note that setting one option may change the value of others, like
     /// in a radio button group where setting one true will set all others false.
-    fn add_option(&self, value: &str) -> Arc<dyn InputControl<bool>>;
+    ///
+    /// `is_default` is whether the option is selected when it is first added; after
+    /// that, the option keeps its own state until the user or the application changes
+    /// it.
+    fn add_option(&self, value: &str, is_default: bool) -> Arc<dyn InputControl<bool>>;
 
-    /// Get a list of all the selected values in the selection group.  Some kinds of
-    /// selectiong groups, like radio buttons, can only have on selected value.
-    /// This is initially set to the current selection when the `SelectionControl` is
-    /// returned, so the values may not correspond to options that have been added.
-    /// If one or more values are selected, and no options are added for those values,
-    /// then whether or not they are retained is up to the implementation.  Most will
-    /// preserve the selection until the user changes it.
+    /// Get a list of all the selected values among the options added to the group
+    /// during this build, in the order they were added.  Some kinds of selection
+    /// groups, like radio buttons, can only have one selected value.  Call this after
+    /// adding the options.
     fn get_selection(&self) -> Vec<String>;
 
-    /// Return true if the given value is selected.
-    /// Specifically, it returns true if the vector returned by `get_selection()` would
-    /// contain the given value.
+    /// Return true if the option with the given value was added during this build and
+    /// is selected: that is, if the vector returned by
+    /// [`get_selection`](Self::get_selection) would contain the given value.
     fn has_selection(&self, value: &str) -> bool;
 }
 
@@ -1127,8 +1129,8 @@ where
     }
 
     #[inline]
-    fn add_option(&self, value: &str) -> Arc<dyn InputControl<bool>> {
-        self.delegate_ref().add_option(value)
+    fn add_option(&self, value: &str, is_default: bool) -> Arc<dyn InputControl<bool>> {
+        self.delegate_ref().add_option(value, is_default)
     }
 
     #[inline]
@@ -1151,8 +1153,8 @@ impl SelectionControl for StandardNullControl {
     fn description(&self) -> &dyn ChildPosition {
         &()
     }
-    fn add_option(&self, value: &str) -> Arc<dyn InputControl<bool>> {
-        let _ = value;
+    fn add_option(&self, value: &str, is_default: bool) -> Arc<dyn InputControl<bool>> {
+        let _ = (value, is_default);
         Arc::new(StandardNullControl {})
     }
     fn get_selection(&self) -> Vec<String> {

@@ -2,8 +2,6 @@
 //!
 //! The four styles show the same number, chosen with a slider.
 
-use std::sync::Mutex;
-
 use retrace::core::ChildPosition;
 use retrace::standard_controls::StandardDS;
 
@@ -11,25 +9,7 @@ use crate::common::{Demo, GalleryDS};
 
 const STYLES: [&str; 4] = ["integer", "decimal", "percent", "gauge"];
 
-struct State {
-    value: f64,
-    precision: f64,
-}
-
-pub struct NumberFormatterDemo {
-    state: Mutex<State>,
-}
-
-impl Default for NumberFormatterDemo {
-    fn default() -> Self {
-        Self {
-            state: Mutex::new(State {
-                value: 1234.5,
-                precision: 2.0,
-            }),
-        }
-    }
-}
+pub struct NumberFormatterDemo;
 
 impl Demo for NumberFormatterDemo {
     fn iface(&self) -> &'static str {
@@ -41,59 +21,32 @@ impl Demo for NumberFormatterDemo {
     }
 
     fn build(&self, ds: &GalleryDS, site: &dyn ChildPosition) {
-        let mut st = self.state.lock().unwrap();
         let column = site.fragment();
-
         let showcase = ds.section(column.next(), "Styles");
+
+        let props = ds.section(column.next(), "Properties");
+        let value = ds.number_input(props.next(), "slider", "value", false, 0.0, 2000.0, 1234.5);
+        value.label().text("Value");
+        value.init_prop("label_pos", "left".into());
+        value.init_prop("step", 0.5.into());
+        value.init_prop("precision", 1.into());
+        let precision = ds.spinner_field(props.next(), "precision", "Decimals", 0.0, 4.0, 2.0);
+
         for style in STYLES {
             let row = ds.row(showcase.next(), 2);
             ds.string_formatter(row.next(), "dim", &format!("{style:>8}"));
             // A gauge shows where the value is between its `minValue` and `maxValue`
             // properties (0 and 1 unless set); the others show the value itself.
-            let formatter = ds.number_formatter(row.next(), style, st.value);
-            formatter.set_prop("precision", st.precision.into());
+            let formatter = ds.number_formatter(row.next(), style, value.value());
+            formatter.set_prop("precision", precision.value().into());
             if style == "gauge" {
-                formatter.set_prop("maxValue", 2000.into());
-                formatter.set_prop("width", 30.into());
+                formatter.init_prop("maxValue", 2000.into());
+                formatter.init_prop("width", 30.into());
             }
         }
-
         ds.note(
             showcase.next(),
             "A percentage is of one, so 1 shows as 100%; this gauge runs from 0 to 2000.",
         );
-
-        let props = ds.section(column.next(), "Properties");
-        let mut changed = false;
-        let value = ds.number_input(
-            props.next(),
-            "slider",
-            "value",
-            false,
-            0.0,
-            2000.0,
-            st.value,
-        );
-        value.label().text("Value");
-        value.set_prop("label_pos", "left".into());
-        value.set_prop("step", 0.5.into());
-        value.set_prop("precision", 1.into());
-        if value.is_changed() {
-            st.value = value.value();
-            changed = true;
-        } else {
-            value.set_value(st.value);
-        }
-        changed |= ds.number_prop(
-            props.next(),
-            "precision",
-            "Decimals",
-            &mut st.precision,
-            0.0,
-            4.0,
-        );
-        if changed {
-            GalleryDS::refresh(site);
-        }
     }
 }

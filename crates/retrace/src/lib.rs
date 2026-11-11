@@ -35,6 +35,9 @@
 //!   supplies the node machinery.
 //! - [`prop_value`] defines [`PropValue`](prop_value::PropValue), the dynamically typed
 //!   value of a control's properties and inputs.
+//! - [`mutex_refresh`] has [`refresh_lock`](mutex_refresh::refresh_lock), for
+//!   application state that a build procedure changes, which asks for another build
+//!   when it was changed.
 //! - [`protocol`] defines the element-based UI protocol, a native-language contract
 //!   between an application and a *presenter* that owns windows and element trees.
 //! - [`element`] links the protocol to the core: [`ElementNodeBase`](element::ElementNodeBase)
@@ -127,6 +130,7 @@ pub mod components;
 pub mod core;
 pub mod element;
 pub mod flex;
+pub mod mutex_refresh;
 pub mod prop_value;
 pub mod protocol;
 pub mod standard_controls;
