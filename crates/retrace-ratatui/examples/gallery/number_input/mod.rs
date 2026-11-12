@@ -12,7 +12,7 @@ use retrace::components::{
 };
 use retrace::core::ChildPosition;
 use retrace::mutex_refresh::refresh_lock;
-use retrace::standard_controls::StandardDS;
+use retrace::standard_controls::{DisplayControlExt, StandardDS};
 
 use crate::common::GalleryDS;
 
@@ -84,13 +84,13 @@ impl ComponentImpl for NumberInputDemoInstance {
         let mut value = refresh_lock(&self.value, site.context());
 
         let row = ds.row(showcase.next(), 2);
-        if ds.sec_button(row.next(), "down", "-10") {
+        if ds.sec_button(row.next(), "down", "-10").is_clicked() {
             *value.as_changed() -= 10.0;
         }
-        if ds.sec_button(row.next(), "up", "+10") {
+        if ds.sec_button(row.next(), "up", "+10").is_clicked() {
             *value.as_changed() += 10.0;
         }
-        if ds.sec_button(row.next(), "none", "No value") {
+        if ds.sec_button(row.next(), "none", "No value").is_clicked() {
             *value.as_changed() = f64::NAN;
         }
 
@@ -116,9 +116,9 @@ impl ComponentImpl for NumberInputDemoInstance {
                 *value,
             );
             input.label().text(&format!("The {style}"));
-            input.init_prop("label_pos", "left".into());
-            input.set_prop("step", step.value().into());
-            input.set_prop("precision", precision.value().into());
+            input.init_str("label_pos", "left");
+            input.set_number("step", step.value());
+            input.set_number("precision", precision.value());
             input.set_enabled(enabled.value() == Some(true));
             if input.is_changed() {
                 // The user changed this one: it is the new shared value.

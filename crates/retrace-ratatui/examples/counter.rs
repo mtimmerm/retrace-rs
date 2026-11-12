@@ -20,7 +20,7 @@ use retrace::element::RetracePanelHandler;
 use retrace::flex::ErrorReporter;
 use retrace::mutex_refresh::refresh_lock;
 use retrace::protocol::ElementUiHost;
-use retrace::standard_controls::StandardDS;
+use retrace::standard_controls::{DisplayControlExt, StandardDS};
 use retrace::standard_elements::StandardElementDS;
 use retrace_ratatui::{RatatuiUiHost, register_default_widgets};
 
@@ -45,19 +45,19 @@ impl ComponentImpl for Counter {
         let ds = &self.ds;
         let stack = target.fragment();
         let window = ds.container(stack.next(), "col");
-        window.init_prop("width", ",80,1".into());
-        window.init_prop("height", ",,1".into());
-        window.init_prop("justify", "end".into());
-        window.init_prop("align", "center".into());
+        window.init_str("width", ",80,1");
+        window.init_str("height", ",,1");
+        window.init_str("justify", "end");
+        window.init_str("align", "center");
         let dialog = ds.container(window.content(), "col");
-        dialog.init_prop("width", ",40,1".into());
+        dialog.init_str("width", ",40,1");
         let col = dialog.content().fragment();
         col.next().text(&format!("Count: {}", *count));
 
         let buttons = ds.container(col.next(), "row");
-        buttons.init_prop("gap", 1.into());
-        buttons.init_prop("margins", "1,0".into());
-        buttons.init_prop("justify", "center".into());
+        buttons.init_number("gap", 1.0);
+        buttons.init_str("margins", "1,0");
+        buttons.init_str("justify", "center");
         let cells = buttons.content().fragment();
 
         let up = ds.button(cells.next(), "primary", "up");

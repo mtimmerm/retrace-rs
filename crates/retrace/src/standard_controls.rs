@@ -160,6 +160,90 @@ impl DisplayControl for StandardNullControl {
     }
 }
 
+/// Extension methods for [`DisplayControl`] that make it easier to set properties to
+/// values of various types, without converting them to [`PropValue`]s first.  Every
+/// control has them, through a blanket implementation; bring the trait into scope to
+/// use them.
+pub trait DisplayControlExt: DisplayControl {
+    /// Set a property to a Boolean value.  See [`DisplayControl::set_prop`].
+    fn set_bool(&self, name: &'static str, value: bool);
+    /// Initialize a property to a Boolean value.  See [`DisplayControl::init_prop`].
+    fn init_bool(&self, name: &'static str, value: bool);
+    /// Set a property to a numeric value.  See [`DisplayControl::set_prop`].
+    fn set_number(&self, name: &'static str, value: f64);
+    /// Initialize a property to a numeric value.  See [`DisplayControl::init_prop`].
+    fn init_number(&self, name: &'static str, value: f64);
+    /// Set a property to a string value.  See [`DisplayControl::set_prop`].
+    fn set_str(&self, name: &'static str, value: &str);
+    /// Initialize a property to a string value.  See [`DisplayControl::init_prop`].
+    fn init_str(&self, name: &'static str, value: &str);
+    /// Set a property to a string value, with whitespace trimmed from both ends.  See
+    /// [`DisplayControl::set_prop`].
+    fn set_trimmed(&self, name: &'static str, value: &str);
+    /// Initialize a property to a string value, with whitespace trimmed from both ends.
+    /// See [`DisplayControl::init_prop`].
+    fn init_trimmed(&self, name: &'static str, value: &str);
+    /// Set a property to a copy of an existing value.  This avoids an allocation when
+    /// the value is a string.  See [`DisplayControl::set_prop`].
+    fn set_copy(&self, name: &'static str, value: &PropValue<'_>);
+    /// Initialize a property to a copy of an existing value.  This avoids an allocation
+    /// when the value is a string.  See [`DisplayControl::init_prop`].
+    fn init_copy(&self, name: &'static str, value: &PropValue<'_>);
+}
+
+/// Every control, including a `dyn` control trait object, has the extension methods.
+impl<T: DisplayControl + ?Sized> DisplayControlExt for T {
+    #[inline]
+    fn set_bool(&self, name: &'static str, value: bool) {
+        self.set_prop(name, value.into())
+    }
+
+    #[inline]
+    fn init_bool(&self, name: &'static str, value: bool) {
+        self.init_prop(name, value.into());
+    }
+
+    #[inline]
+    fn set_number(&self, name: &'static str, value: f64) {
+        self.set_prop(name, value.into())
+    }
+
+    #[inline]
+    fn init_number(&self, name: &'static str, value: f64) {
+        self.init_prop(name, value.into());
+    }
+
+    #[inline]
+    fn set_str(&self, name: &'static str, value: &str) {
+        self.set_prop(name, value.into())
+    }
+
+    #[inline]
+    fn init_str(&self, name: &'static str, value: &str) {
+        self.init_prop(name, value.into());
+    }
+
+    #[inline]
+    fn set_trimmed(&self, name: &'static str, value: &str) {
+        self.set_prop(name, value.trim().into())
+    }
+
+    #[inline]
+    fn init_trimmed(&self, name: &'static str, value: &str) {
+        self.init_prop(name, value.trim().into());
+    }
+
+    #[inline]
+    fn set_copy(&self, name: &'static str, value: &PropValue<'_>) {
+        self.set_prop(name, value.clone_ref())
+    }
+
+    #[inline]
+    fn init_copy(&self, name: &'static str, value: &PropValue<'_>) {
+        self.init_prop(name, value.clone_ref())
+    }
+}
+
 //=============================================================================
 // Icon and Display
 //=============================================================================
@@ -795,6 +879,13 @@ pub trait InputControl<V>: DisplayControl {
     /// Get the current input value.
     fn value(&self) -> V;
 
+    /// Call `f` with a reference to the current value: like [`value`](Self::value), but
+    /// without copying it, which matters for a `String`.
+    ///
+    /// The control may be locked while `f` runs, so `f` must not call this control's
+    /// own methods; using other controls is fine.
+    fn with_value(&self, f: &mut dyn FnMut(&V));
+
     /// Set the current value.
     fn set_value(&self, value: V);
 
@@ -847,6 +938,11 @@ where
     }
 
     #[inline]
+    fn with_value(&self, f: &mut dyn FnMut(&V)) {
+        self.delegate_ref().with_value(f);
+    }
+
+    #[inline]
     fn set_value(&self, value: V) {
         self.delegate_ref().set_value(value)
     }
@@ -890,6 +986,11 @@ macro_rules! inert_input_control {
             fn value(&self) -> $value_type {
                 $value
             }
+            fn with_value(&self, f: &mut dyn FnMut(&$value_type)) {
+                let v = $value;
+                f(&v);
+            }
+
             fn set_value(&self, value: $value_type) {
                 let _ = value;
             }
@@ -1094,16 +1195,14 @@ pub trait SelectionControl: DisplayControl {
     /// it.
     fn add_option(&self, value: &str, is_default: bool) -> Arc<dyn InputControl<bool>>;
 
-    /// Get a list of all the selected values among the options added to the group
-    /// during this build, in the order they were added.  Some kinds of selection
-    /// groups, like radio buttons, can only have one selected value.  Call this after
-    /// adding the options.
-    fn get_selection(&self) -> Vec<String>;
-
-    /// Return true if the option with the given value was added during this build and
-    /// is selected: that is, if the vector returned by
-    /// [`get_selection`](Self::get_selection) would contain the given value.
-    fn has_selection(&self, value: &str) -> bool;
+    /// Call `f` with each selected value among the options added to the group during
+    /// this build, in the order they were added, until it returns `true`.  Returns
+    /// whether it did.  Call this after adding the options.
+    ///
+    /// The values are lent rather than copied.  The group may be locked while `f` runs,
+    /// so `f` must not call the group's own methods.  [`SelectionControlExt`] has
+    /// simpler queries built on this.
+    fn for_selections(&self, f: &mut dyn FnMut(&str) -> bool) -> bool;
 }
 
 /// Every [`DelegateProvider`] whose delegate target is a `SelectionControl` is a
@@ -1134,12 +1233,8 @@ where
     }
 
     #[inline]
-    fn get_selection(&self) -> Vec<String> {
-        self.delegate_ref().get_selection()
-    }
-    #[inline]
-    fn has_selection(&self, value: &str) -> bool {
-        self.delegate_ref().has_selection(value)
+    fn for_selections(&self, f: &mut dyn FnMut(&str) -> bool) -> bool {
+        self.delegate_ref().for_selections(f)
     }
 }
 
@@ -1157,11 +1252,7 @@ impl SelectionControl for StandardNullControl {
         let _ = (value, is_default);
         Arc::new(StandardNullControl {})
     }
-    fn get_selection(&self) -> Vec<String> {
-        Vec::new()
-    }
-    fn has_selection(&self, value: &str) -> bool {
-        let _ = value;
+    fn for_selections(&self, _f: &mut dyn FnMut(&str) -> bool) -> bool {
         false
     }
 }
@@ -1191,6 +1282,53 @@ impl SelectionComponent for () {
     ) -> Arc<dyn SelectionControl> {
         let _ = (site, style, id);
         Arc::new(StandardNullControl {})
+    }
+}
+
+/// Queries on a [`SelectionControl`]'s selection, built on
+/// [`for_selections`](SelectionControl::for_selections).  Every selection control has
+/// them, through a blanket implementation; bring the trait into scope to use them.
+pub trait SelectionControlExt: SelectionControl {
+    /// Get a list of all the selected values among the options added to the group
+    /// during this build, in the order they were added.  Some kinds of selection
+    /// groups, like radio buttons, can only have one selected value.  Call this after
+    /// adding the options.
+    fn get_selection(&self) -> Vec<String>;
+
+    /// Return true if the option with the given value was added during this build and
+    /// is selected: that is, if the vector returned by
+    /// [`get_selection`](Self::get_selection) would contain the given value.
+    fn has_selection(&self, value: &str) -> bool;
+
+    /// The first of the selected values that is one of `choices`, if any, as the
+    /// choice itself: a group whose options' values are `choices` can be read as a
+    /// choice between them.
+    fn first_chosen(&self, choices: &[&'static str]) -> Option<&'static str>;
+}
+
+impl<T: SelectionControl + ?Sized> SelectionControlExt for T {
+    #[inline]
+    fn get_selection(&self) -> Vec<String> {
+        let mut ret: Vec<String> = Vec::new();
+        self.for_selections(&mut |v| {
+            ret.push(v.to_owned());
+            false
+        });
+        ret
+    }
+
+    #[inline]
+    fn has_selection(&self, value: &str) -> bool {
+        self.for_selections(&mut |v| v == value)
+    }
+
+    fn first_chosen(&self, choices: &[&'static str]) -> Option<&'static str> {
+        let mut chosen = None;
+        self.for_selections(&mut |value| {
+            chosen = choices.iter().copied().find(|choice| *choice == value);
+            chosen.is_some()
+        });
+        chosen
     }
 }
 

@@ -212,7 +212,7 @@ impl ElementInputHandler for dyn ElementNodeImplDelegate {
 /// # use retrace::core::*;
 /// # use retrace::element::*;
 /// # use retrace::prop_value::PropValue;
-/// # use retrace::standard_controls::DisplayControl;
+/// # use retrace::standard_controls::DisplayControlExt;
 /// # use retrace::protocol::*;
 /// /// A boolean input element that keeps the value the user chose.
 /// #[delegate_trait(ElementNodeImplDelegate)]
@@ -237,7 +237,7 @@ impl ElementInputHandler for dyn ElementNodeImplDelegate {
 ///         base: ElementNodeBase::new(ctx.clone(), "booleanInput", "switch", weak.clone()),
 ///         value: AtomicBool::new(false),
 ///     });
-///     toggle.init_prop("value", false.into());
+///     toggle.init_bool("value", false);
 ///     toggle
 /// }
 /// ```

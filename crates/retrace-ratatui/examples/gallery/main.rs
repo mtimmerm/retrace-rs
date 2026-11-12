@@ -45,7 +45,7 @@ use retrace::core::ChildPosition;
 use retrace::element::RetracePanelHandler;
 use retrace::flex::ErrorReporter;
 use retrace::protocol::ElementUiHost;
-use retrace::standard_controls::StandardDS;
+use retrace::standard_controls::{DisplayControlExt, StandardDS};
 use retrace_ratatui::{RatatuiUiHost, register_default_widgets};
 
 use crate::common::GalleryDS;
@@ -122,25 +122,25 @@ impl ComponentImpl for Gallery {
         // setting when an element is created, hence `init_prop`.
         let column = target.fragment();
         let body = ds.container(column.next(), "row");
-        body.init_prop("gap", 1.into());
-        body.init_prop("height", ",".into()); // Take all the height there is.
+        body.init_number("gap", 1.0);
+        body.init_str("height", ","); // Take all the height there is.
         let cells = body.content().fragment();
 
         // The sidebar: a radio group of the demos.  The group keeps track of which
         // demo is picked; the initial one starts selected.
         let sidebar = ds.container(cells.next(), "box");
         sidebar.title().text("Gallery");
-        sidebar.init_prop("width", 24.into());
-        sidebar.init_prop("height", ",".into());
-        sidebar.init_prop("padding", "0,1".into());
+        sidebar.init_number("width", 24.0);
+        sidebar.init_str("height", ",");
+        sidebar.init_str("padding", "0,1");
 
         // The nav selector that chooses the demo to show.
         let nav = ds.selection(sidebar.content(), "radio", "nav");
 
         // The demo, in a panel that fills the rest of the row.
         let panel = ds.container(cells.next(), "panel");
-        panel.init_prop("padding", "0,1".into());
-        panel.init_prop("gap", 1.into());
+        panel.init_str("padding", "0,1");
+        panel.init_number("gap", 1.0);
         let mut did_select = false;
 
         for (i, (name, demo)) in self.demos.iter().enumerate() {

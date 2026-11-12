@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use retrace::components::EncapsulatedComponent;
 use retrace::core::ChildPosition;
-use retrace::standard_controls::StandardDS;
+use retrace::standard_controls::{DisplayControlExt, SelectionControlExt, StandardDS};
 
 use crate::common::GalleryDS;
 
@@ -51,7 +51,7 @@ impl EncapsulatedComponent for SelectionDemo {
         for style in STYLES {
             let group = ds.selection(showcase.next(), style, style);
             group.label().text(&format!("The {style}"));
-            group.set_prop("gap", GalleryDS::prop(&gap.value()));
+            gap.with_value(&mut |gap| group.set_trimmed("gap", gap));
             for value in OPTIONS {
                 // The first option starts selected; after that, each option keeps its
                 // own state, and reports when the user changes it.

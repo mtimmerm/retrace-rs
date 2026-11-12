@@ -8,12 +8,14 @@ use std::sync::Arc;
 
 use retrace::components::EncapsulatedComponent;
 use retrace::core::ChildPosition;
-use retrace::standard_controls::StandardDS;
+use retrace::standard_controls::{DisplayControlExt, SelectionControlExt, StandardDS};
 
 use crate::common::GalleryDS;
 
 const STYLES: [&str; 3] = ["checkbox", "switch", "toggle"];
 const DEFAULTS: [Option<bool>; 3] = [Some(false), Some(true), None];
+const LABEL_POSITIONS: [&str; 3] = ["top", "left", "right"];
+const DEFAULT_LABEL_POS: &str = "right";
 
 pub struct BooleanInputDemo {
     /// The design system the demo is built with.
@@ -41,9 +43,13 @@ impl EncapsulatedComponent for BooleanInputDemo {
 
         // Buttons that change the values from the application's side.
         let row = ds.row(showcase.next(), 2);
-        let all_true = ds.sec_button(row.next(), "all-true", "All true");
-        let all_false = ds.sec_button(row.next(), "all-false", "All false");
-        let clear = ds.sec_button(row.next(), "clear", "No values");
+        let all_true = ds
+            .sec_button(row.next(), "all-true", "All true")
+            .is_clicked();
+        let all_false = ds
+            .sec_button(row.next(), "all-false", "All false")
+            .is_clicked();
+        let clear = ds.sec_button(row.next(), "clear", "No values").is_clicked();
         let forced = if all_true {
             Some(Some(true))
         } else if all_false {
@@ -59,8 +65,8 @@ impl EncapsulatedComponent for BooleanInputDemo {
             props.next(),
             "label_pos",
             "Label position",
-            &["top", "left", "right"],
-            "right",
+            &LABEL_POSITIONS,
+            DEFAULT_LABEL_POS,
         );
         let row = ds.row(props.next(), 3);
         let required = ds.checkbox_field(row.next(), "required", "Required", false);
@@ -74,11 +80,14 @@ impl EncapsulatedComponent for BooleanInputDemo {
             let required = required.value() == Some(true);
             let input = ds.boolean_input(inputs.next(), style, style, required, default_value);
             input.label().text(&format!("The {style}"));
-            input.help().text(&help.value());
-            input.error().text(&error.value());
+            // Use with_value to avoid cloning a String
+            help.with_value(&mut |v| input.help().text(v));
+            error.with_value(&mut |v| input.error().text(v));
             input.set_enabled(enabled.value() == Some(true));
-            let pos = GalleryDS::chosen(&*label_pos, &["top", "left", "right"]);
-            input.set_prop("label_pos", pos.into());
+            let pos = label_pos
+                .first_chosen(&LABEL_POSITIONS)
+                .unwrap_or(DEFAULT_LABEL_POS);
+            input.set_str("label_pos", pos);
             if let Some(value) = forced {
                 input.set_value(value);
             }

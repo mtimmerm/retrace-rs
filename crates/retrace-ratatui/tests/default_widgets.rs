@@ -19,7 +19,7 @@ use retrace::core::ChildPosition;
 use retrace::element::RetracePanelHandler;
 use retrace::flex::ErrorReporter;
 use retrace::mutex_refresh::refresh_lock;
-use retrace::standard_controls::StandardDS;
+use retrace::standard_controls::{DisplayControlExt, SelectionControlExt, StandardDS};
 use retrace::standard_elements::StandardElementDS;
 use retrace_ratatui::{Message, PanelSession, RatatuiUiHost, register_default_widgets};
 
@@ -150,7 +150,7 @@ fn buttons_show_their_variants_focus_and_click() {
     let (seen, s) = seen();
     let (mut session, errors) = session(32, 3, move |site| {
         let row = ds.container(site, "row");
-        row.set_prop("gap", 1.into());
+        row.set_number("gap", 1.0);
         let cells = row.content().fragment();
         let mut clicked = Vec::new();
         for (style, label) in [
@@ -238,7 +238,7 @@ fn text_input_types_at_the_cursor_and_reports_the_value() {
             s.lock().unwrap().push(name.value());
         }
         let secret = ds.string_input(col.next(), "password", "pw", false, "hunter2");
-        secret.set_prop("label_pos", "left".into());
+        secret.set_str("label_pos", "left");
         secret.label().text("Password");
     });
     session.draw().unwrap();
@@ -318,7 +318,7 @@ fn number_inputs_step_slide_and_type() {
             f64::NAN,
             f64::NAN,
         );
-        any.set_prop("label_pos", "left".into());
+        any.set_str("label_pos", "left");
         any.label().text("Any");
         // Each is asked, so that each keeps listening (and so stays focusable).
         let changed = [count.is_changed(), level.is_changed(), any.is_changed()];
@@ -481,10 +481,10 @@ fn formatters_display_icons_and_images_show_their_content() {
         ds.number_formatter(col.next(), "integer", 1234567.0);
         ds.number_formatter(col.next(), "percent", 0.5);
         let gauge = ds.number_formatter(col.next(), "gauge", 0.25);
-        gauge.set_prop("width", 16.into());
+        gauge.set_number("width", 16.0);
         ds.display(col.next(), "rule");
         let row = ds.container(col.next(), "row");
-        row.set_prop("gap", 1.into());
+        row.set_number("gap", 1.0);
         let cells = row.content().fragment();
         ds.icon(cells.next(), "check");
         ds.image(cells.next(), "alt", Some("cat.png"))
@@ -571,7 +571,7 @@ fn controls_hidden_by_a_select_keep_their_values() {
         for value in ["a", "b"] {
             choice.add_option(value, value == "a").label().text(value);
         }
-        let which = if choice.has_selection("b") { "b" } else { "a" };
+        let which = choice.first_chosen(&["a", "b"]).unwrap_or("a");
         let shown = col.next().select(which);
         let input = ds.string_input(&*shown, "text", which, false, "");
         input.label().text(which);

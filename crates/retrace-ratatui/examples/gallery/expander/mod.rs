@@ -35,15 +35,17 @@ impl EncapsulatedComponent for ExpanderDemo {
         let place = ds.column(showcase.next(), 0);
 
         let row = ds.row(showcase.next(), 2);
-        let expand = ds.sec_button(row.next(), "expand", "Expand");
-        let collapse = ds.sec_button(row.next(), "collapse", "Collapse");
+        let expand = ds.sec_button(row.next(), "expand", "Expand").is_clicked();
+        let collapse = ds
+            .sec_button(row.next(), "collapse", "Collapse")
+            .is_clicked();
 
         let props = ds.section(column.next(), "Properties");
         let label = ds.text_field(props.next(), "label", "Label", "Advanced settings");
         let enabled = ds.checkbox_field(props.next(), "enabled", "Enabled", true);
 
         let expander = ds.expander(place.next(), "section", "advanced");
-        expander.label().text(&label.value());
+        label.with_value(&mut |label| expander.label().text(label));
         expander.set_enabled(enabled.value() == Some(true));
         if expand {
             expander.set_expanded(true);

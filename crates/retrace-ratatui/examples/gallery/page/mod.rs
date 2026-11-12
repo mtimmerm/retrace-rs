@@ -90,10 +90,10 @@ impl ComponentImpl for PageDemoInstance {
         let mut page = refresh_lock(&self.page, site.context());
 
         let row = ds.row(showcase.next(), 2);
-        if ds.sec_button(row.next(), "prev", "Previous") && *page > 0 {
+        if ds.sec_button(row.next(), "prev", "Previous").is_clicked() && *page > 0 {
             *page.as_changed() -= 1;
         }
-        if ds.sec_button(row.next(), "next", "Next") && *page + 1 < PAGES.len() {
+        if ds.sec_button(row.next(), "next", "Next").is_clicked() && *page + 1 < PAGES.len() {
             *page.as_changed() += 1;
         }
 

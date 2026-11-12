@@ -39,10 +39,9 @@
 use std::sync::Arc;
 
 use retrace::core::{ChildPosition, Fragment};
-use retrace::prop_value::PropValue;
 use retrace::standard_controls::{
-    InputControl, SelectionControl, StandardDS, StandardDSComponents, StandardDSProvider,
-    StandardDSProviderDelegate, StringControl,
+    ButtonControl, DisplayControlExt, InputControl, SelectionControl, StandardDS,
+    StandardDSComponents, StandardDSProvider, StandardDSProviderDelegate, StringControl,
 };
 use retrace::standard_elements::StandardElementDS;
 
@@ -68,16 +67,6 @@ impl GalleryDS {
         }
     }
 
-    /// A property value for a text the user typed: null when it is blank, so that the
-    /// property is cleared rather than set to an empty string.
-    pub fn prop(text: &str) -> PropValue<'_> {
-        if text.trim().is_empty() {
-            PropValue::Null
-        } else {
-            PropValue::Str(text.trim())
-        }
-    }
-
     // ---- Layout -----------------------------------------------------------------
 
     /// A titled box whose content is a column with a gap between its items.  Returns
@@ -87,16 +76,16 @@ impl GalleryDS {
         let container = self.container(site, "box");
         container.title().text(title);
         // These never change, so they only need setting when the box is created.
-        container.init_prop("padding", "0,1".into());
-        container.init_prop("gap", 1.into());
-        container.init_prop("width", ",".into()); // As wide as the panel.
+        container.init_str("padding", "0,1");
+        container.init_number("gap", 1.0);
+        container.init_str("width", ","); // As wide as the panel.
         container.content().fragment()
     }
 
     /// A row of items with a gap between them.  Returns the row, to put the items in.
     pub fn row(&self, site: &dyn ChildPosition, gap: u16) -> Arc<dyn Fragment> {
         let row = self.container(site, "row");
-        row.init_prop("gap", f64::from(gap).into());
+        row.init_number("gap", f64::from(gap));
         row.content().fragment()
     }
 
@@ -105,7 +94,7 @@ impl GalleryDS {
     /// later in the build.
     pub fn column(&self, site: &dyn ChildPosition, gap: u16) -> Arc<dyn Fragment> {
         let column = self.container(site, "col");
-        column.init_prop("gap", f64::from(gap).into());
+        column.init_number("gap", f64::from(gap));
         column.content().fragment()
     }
 
@@ -124,11 +113,17 @@ impl GalleryDS {
     // Each of these creates a control with a label and returns it.  The control keeps
     // its value between builds; `default_value` is only its value when it is created.
 
-    /// A secondary button; returns whether it was just clicked.
-    pub fn sec_button(&self, site: &dyn ChildPosition, id: &str, label: &str) -> bool {
+    /// A secondary button with a text label.  Call `is_clicked` on it to find out
+    /// whether it was just clicked; asking is also what makes it live.
+    pub fn sec_button(
+        &self,
+        site: &dyn ChildPosition,
+        id: &str,
+        label: &str,
+    ) -> Arc<dyn ButtonControl> {
         let button = self.button(site, "secondary", id);
         button.label().text(label);
-        button.is_clicked()
+        button
     }
 
     /// A text field.
@@ -173,7 +168,7 @@ impl GalleryDS {
     }
 
     /// A segmented control choosing one of `choices`.  Read the choice with
-    /// [`chosen`](Self::chosen).
+    /// [`first_chosen`](retrace::standard_controls::SelectionControlExt::first_chosen).
     pub fn choice_field(
         &self,
         site: &dyn ChildPosition,
@@ -189,15 +184,5 @@ impl GalleryDS {
             option.label().text(choice);
         }
         group
-    }
-
-    /// The choice selected in a group made by [`choice_field`](Self::choice_field),
-    /// or the first of `choices` if none is.
-    pub fn chosen(group: &dyn SelectionControl, choices: &[&'static str]) -> &'static str {
-        choices
-            .iter()
-            .copied()
-            .find(|choice| group.has_selection(choice))
-            .unwrap_or(choices[0])
     }
 }

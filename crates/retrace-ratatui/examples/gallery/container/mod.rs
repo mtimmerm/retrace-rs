@@ -11,13 +11,14 @@ use std::sync::Arc;
 
 use retrace::components::EncapsulatedComponent;
 use retrace::core::ChildPosition;
-use retrace::standard_controls::StandardDS;
+use retrace::standard_controls::{DisplayControlExt, SelectionControlExt, StandardDS};
 
 use crate::common::GalleryDS;
 
 const STYLES: [&str; 5] = ["row", "col", "stack", "box", "panel"];
 const PLACEMENTS: [&str; 3] = ["start", "center", "end"];
 
+const DEFAULT_STYLE: &str = "row";
 const DEFAULT_GAP: f64 = 1.0;
 const DEFAULT_JUSTIFY: &str = "start";
 const DEFAULT_ALIGN: &str = "start";
@@ -51,12 +52,12 @@ impl EncapsulatedComponent for ContainerDemo {
         // below, once the controls that configure it have been read.
         let showcase = ds.section(column.next(), "The container");
         let frame = ds.container(showcase.next(), "box");
-        frame.init_prop("width", 50.into());
-        frame.init_prop("height", 7.into());
+        frame.init_number("width", 50.0);
+        frame.init_number("height", 7.0);
 
         // The controls, which are rendered below the frame.
         let props = ds.section(column.next(), "Properties");
-        let style = ds.choice_field(props.next(), "style", "Style", &STYLES, STYLES[0]);
+        let style = ds.choice_field(props.next(), "style", "Style", &STYLES, DEFAULT_STYLE);
         let row = ds.row(props.next(), 3);
         let justify = ds.choice_field(
             row.next(),
@@ -73,15 +74,20 @@ impl EncapsulatedComponent for ContainerDemo {
         let title = ds.text_field(row.next(), "title", "Title (box and panel)", DEFAULT_TITLE);
 
         // Now that everything it depends on is known, put the container in the frame.
-        let container = ds.container(frame.content(), GalleryDS::chosen(&*style, &STYLES));
-        container.title().text(&title.value());
-        container.init_prop("width", ",".into()); // Fill the frame, so that the
-        container.init_prop("height", ",".into()); // properties have space to work in.
-        container.set_prop("gap", gap.value().into());
-        container.set_prop("justify", GalleryDS::chosen(&*justify, &PLACEMENTS).into());
-        container.set_prop("align", GalleryDS::chosen(&*align, &PLACEMENTS).into());
-        container.set_prop("padding", GalleryDS::prop(&padding.value()));
-        container.set_prop("margins", GalleryDS::prop(&margins.value()));
+        // A choice group always has a choice, but falling back to the default costs
+        // nothing.
+        let style = style.first_chosen(&STYLES).unwrap_or(DEFAULT_STYLE);
+        let justify = justify.first_chosen(&PLACEMENTS).unwrap_or(DEFAULT_JUSTIFY);
+        let align = align.first_chosen(&PLACEMENTS).unwrap_or(DEFAULT_ALIGN);
+        let container = ds.container(frame.content(), style);
+        title.with_value(&mut |title| container.title().text(title));
+        container.init_str("width", ","); // Fill the frame, so that the
+        container.init_str("height", ","); // properties have space to work in.
+        container.set_number("gap", gap.value());
+        container.set_str("justify", justify);
+        container.set_str("align", align);
+        padding.with_value(&mut |padding| container.set_trimmed("padding", padding));
+        margins.with_value(&mut |margins| container.set_trimmed("margins", margins));
         let children = container.content().fragment();
         for (i, label) in ["First", "Second", "Third"].iter().enumerate() {
             // Buttons, so that the children are easy to tell apart.

@@ -705,7 +705,7 @@ impl ElementWidgetBase {
     /// The margins specified in the element's [`margins`](PROP_MARGINS) property, if it
     /// is set and valid.
     pub fn get_margins_prop(&self) -> Option<Insets> {
-        parse_insets(&self.prop(PROP_MARGINS)).ok()
+        parse_insets(&self.prop(PROP_MARGINS)).ok().flatten()
     }
 
     /// The element's margins: those specified in its `margins` property, or none.  A
@@ -718,7 +718,7 @@ impl ElementWidgetBase {
     /// The padding specified in the element's [`padding`](PROP_PADDING) property, if it
     /// is set and valid.
     pub fn get_padding_prop(&self) -> Option<Insets> {
-        parse_insets(&self.prop(PROP_PADDING)).ok()
+        parse_insets(&self.prop(PROP_PADDING)).ok().flatten()
     }
 
     /// The element's padding: that specified in its `padding` property, or none.  A

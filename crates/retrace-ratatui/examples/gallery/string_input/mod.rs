@@ -7,11 +7,12 @@ use std::sync::Arc;
 
 use retrace::components::EncapsulatedComponent;
 use retrace::core::ChildPosition;
-use retrace::standard_controls::StandardDS;
+use retrace::standard_controls::{DisplayControlExt, SelectionControlExt, StandardDS};
 
 use crate::common::GalleryDS;
 
 const LABEL_POSITIONS: [&str; 3] = ["top", "left", "right"];
+const DEFAULT_LABEL_POS: &str = "top";
 
 pub struct StringInputDemo {
     /// The design system the demo is built with.
@@ -39,8 +40,10 @@ impl EncapsulatedComponent for StringInputDemo {
         let multi_line = showcase.next().fragment();
 
         let row = ds.row(showcase.next(), 2);
-        let fill = ds.sec_button(row.next(), "fill", "Fill in samples");
-        let clear = ds.sec_button(row.next(), "clear", "Clear all");
+        let fill = ds
+            .sec_button(row.next(), "fill", "Fill in samples")
+            .is_clicked();
+        let clear = ds.sec_button(row.next(), "clear", "Clear all").is_clicked();
 
         let props = ds.section(column.next(), "Properties");
         let label_pos = ds.choice_field(
@@ -48,7 +51,7 @@ impl EncapsulatedComponent for StringInputDemo {
             "label_pos",
             "Label position",
             &LABEL_POSITIONS,
-            "top",
+            DEFAULT_LABEL_POS,
         );
         let placeholder = ds.text_field(props.next(), "placeholder", "Placeholder", "Type here");
         let row = ds.row(props.next(), 3);
@@ -59,7 +62,7 @@ impl EncapsulatedComponent for StringInputDemo {
         let required = required.value() == Some(true);
         let text = ds.string_input(single_line.next(), "text", "text", required, "");
         text.label().text("Text");
-        text.placeholder().text(&placeholder.value());
+        placeholder.with_value(&mut |placeholder| text.placeholder().text(placeholder));
         let password = ds.string_input(single_line.next(), "password", "password", required, "");
         password.label().text("Password");
         password.placeholder().text("Secret");
@@ -71,12 +74,14 @@ impl EncapsulatedComponent for StringInputDemo {
             "Roses are red,\nviolets are blue.",
         );
         notes.label().text("Notes");
-        notes.init_prop("height", 6.into());
+        notes.init_number("height", 6.0);
         let samples = ["Sample text", "hunter2", "One line.\nAnother line."];
         for (input, sample) in [&text, &password, &notes].into_iter().zip(samples) {
             input.set_enabled(enabled.value() == Some(true));
-            let pos = GalleryDS::chosen(&*label_pos, &LABEL_POSITIONS);
-            input.set_prop("label_pos", pos.into());
+            let pos = label_pos
+                .first_chosen(&LABEL_POSITIONS)
+                .unwrap_or(DEFAULT_LABEL_POS);
+            input.set_str("label_pos", pos);
             if fill {
                 input.set_value(sample.to_owned());
             } else if clear {
@@ -84,13 +89,15 @@ impl EncapsulatedComponent for StringInputDemo {
             }
         }
 
+        // Measure the password and notes in place, rather than cloning their text.
+        let (mut characters, mut lines) = (0, 0);
+        password.with_value(&mut |password| characters = password.chars().count());
+        notes.with_value(&mut |notes| lines = notes.lines().count());
         ds.note(
             showcase.next(),
             &format!(
-                "Text {:?}, password of {} characters, notes of {} lines",
+                "Text {:?}, password of {characters} characters, notes of {lines} lines",
                 text.value(),
-                password.value().chars().count(),
-                notes.value().lines().count()
             ),
         );
     }

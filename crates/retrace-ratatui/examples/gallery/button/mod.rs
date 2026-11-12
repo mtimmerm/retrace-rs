@@ -12,7 +12,7 @@ use retrace::components::{
 };
 use retrace::core::ChildPosition;
 use retrace::mutex_refresh::refresh_lock;
-use retrace::standard_controls::StandardDS;
+use retrace::standard_controls::{DisplayControlExt, StandardDS};
 
 use crate::common::GalleryDS;
 
@@ -98,22 +98,24 @@ impl ComponentImpl for ButtonDemoInstance {
         let row = ds.row(showcase.next(), 2);
         for (i, style) in STYLES.iter().enumerate() {
             let button = ds.button(row.next(), style, style);
-            button.label().text(&label.value());
+            // `with_value` lends the text to a closure, rather than cloning it.
+            label.with_value(&mut |label| button.label().text(label));
             // A slot keeps its content until the build changes it, so an unwanted
             // badge or icon has to be blanked, not just left out.
-            let badge = badge.value();
-            if badge.is_empty() {
-                button.badge().blank();
-            } else {
-                button.badge().text(&badge);
-            }
+            badge.with_value(&mut |badge| {
+                if badge.is_empty() {
+                    button.badge().blank();
+                } else {
+                    button.badge().text(badge);
+                }
+            });
             if icon.value() == Some(true) {
                 ds.icon(button.icon(), "star");
             } else {
                 button.icon().blank();
             }
             button.set_enabled(enabled.value() == Some(true));
-            button.set_prop("padding", GalleryDS::prop(&padding.value()));
+            padding.with_value(&mut |padding| button.set_trimmed("padding", padding));
             // `is_clicked` is true in the build that follows a click.  Asking is also
             // what tells the presenter the button is live.
             if button.is_clicked() {

@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use retrace::components::EncapsulatedComponent;
 use retrace::core::ChildPosition;
-use retrace::standard_controls::StandardDS;
+use retrace::standard_controls::{DisplayControlExt, StandardDS};
 use retrace_ratatui::default_widgets::icon::ICONS;
 
 use crate::common::GalleryDS;
@@ -34,8 +34,8 @@ impl EncapsulatedComponent for IconDemo {
             let row = ds.row(showcase.next(), 1);
             for (name, _) in names {
                 let cell = ds.container(row.next(), "row");
-                cell.set_prop("gap", 1.into());
-                cell.set_prop("width", 14.into());
+                cell.set_number("gap", 1.0);
+                cell.set_number("width", 14.0);
                 let parts = cell.content().fragment();
                 ds.icon(parts.next(), name);
                 ds.note(parts.next(), name);

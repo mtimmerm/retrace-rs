@@ -44,7 +44,9 @@ impl EncapsulatedComponent for StringFormatterDemo {
         for style in STYLES {
             let row = ds.row(showcase.next(), 2);
             ds.string_formatter(row.next(), "dim", &format!("{style:>8}"));
-            ds.string_formatter(row.next(), style, &text.value());
+            text.with_value(&mut |text| {
+                ds.string_formatter(row.next(), style, text);
+            });
         }
     }
 }

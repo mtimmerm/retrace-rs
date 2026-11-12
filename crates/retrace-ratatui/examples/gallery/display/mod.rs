@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use retrace::components::EncapsulatedComponent;
 use retrace::core::ChildPosition;
-use retrace::standard_controls::StandardDS;
+use retrace::standard_controls::{DisplayControlExt, StandardDS};
 
 use crate::common::GalleryDS;
 
@@ -42,8 +42,8 @@ impl EncapsulatedComponent for DisplayDemo {
         // A row with a vertical rule between two texts and, if wanted, a spacer that
         // pushes the last text to the right edge.
         let row = ds.container(showcase.next(), "row");
-        row.init_prop("gap", 1.into());
-        row.init_prop("width", ",".into());
+        row.init_number("gap", 1.0);
+        row.init_str("width", ",");
         let cells = row.content().fragment();
         ds.text(cells.next(), "Left of the rule");
         ds.display(cells.next(), "vrule");

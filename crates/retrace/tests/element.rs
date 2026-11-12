@@ -12,7 +12,7 @@ use retrace::element::*;
 use retrace::flex::*;
 use retrace::prop_value::PropValue;
 use retrace::protocol::*;
-use retrace::standard_controls::DisplayControl;
+use retrace::standard_controls::DisplayControlExt;
 
 mod common;
 
@@ -109,7 +109,7 @@ impl Toggle {
                     changed: AtomicBool::new(false),
                 });
 
-                node.init_prop("value", false.into());
+                node.init_bool("value", false);
                 node
             },
         );

@@ -147,7 +147,9 @@ fn string_input_tracks_user_and_application_values() {
         if let Some(v) = *a.lock().unwrap() {
             input.set_value(v.to_owned());
         }
-        input.set_enabled(input.is_set() || input.value().is_empty());
+        let mut empty = false;
+        input.with_value(&mut |v| empty = v.is_empty());
+        input.set_enabled(input.is_set() || empty);
     });
     assert_eq!(
         h.create(),

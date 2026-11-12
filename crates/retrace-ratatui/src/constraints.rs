@@ -260,19 +260,22 @@ impl Insets {
 /// - Three units: top, then left and right, then bottom (`"1,2,3"`).
 /// - Four units: top, right, bottom, left (`"1,2,3,4"`), as in CSS.
 ///
-/// Anything else, including null or a number that doesn't fit a `u16`, is an error.
-/// There is nothing to say about an invalid value beyond that it is one, so the error
-/// type is `()`.
+/// Null, or a string that is empty or all whitespace, is no value: `Ok(None)`.  Anything
+/// else, including a number that doesn't fit a `u16`, is an error.  There is nothing
+/// to say about an invalid value beyond that it is one, so the error type is `()`.
 #[allow(clippy::result_unit_err)]
-pub fn parse_insets(value: &PropValue<'_>) -> Result<Insets, ()> {
+pub fn parse_insets(value: &PropValue<'_>) -> Result<Option<Insets>, ()> {
     if let PropValue::Number(n) = value {
         let all = round_cells(*n)?;
-        return Ok(Insets {
+        return Ok(Some(Insets {
             top: all,
             right: all,
             bottom: all,
             left: all,
-        });
+        }));
+    }
+    if is_blank(value) {
+        return Ok(None);
     }
     let spec = value.as_str().ok_or(())?;
     let unit = |unit: &str| -> Result<Option<u16>, ()> {
@@ -303,25 +306,31 @@ pub fn parse_insets(value: &PropValue<'_>) -> Result<Insets, ()> {
         4 => (u(0), u(1), u(2), u(3)),
         _ => return Err(()),
     };
-    Ok(Insets {
+    Ok(Some(Insets {
         top,
         right,
         bottom,
         left,
-    })
+    }))
+}
+
+/// Whether `value` is no value: null, or a string that is empty or all whitespace.
+fn is_blank(value: &PropValue<'_>) -> bool {
+    value.is_null() || value.as_str().is_some_and(|s| s.trim().is_empty())
 }
 
 /// Parse a property whose value is a number of cells, such as a container's `gap`.
 ///
 /// The value may be a number, which is rounded to the nearest integer, or a string
-/// holding a decimal integer, with whitespace before and after it ignored.  Null is no
-/// value.  Anything else, including a negative number or one too large for a `u16`, is
-/// an error.  There is nothing to say about an invalid value beyond that it is one, so
-/// the error type is `()`.
+/// holding a decimal integer, with whitespace before and after it ignored.  Null, or a
+/// string that is empty or all whitespace, is no value: `Ok(None)`.  Anything else,
+/// including a negative number or one too large for a `u16`, is an error.  There is
+/// nothing to say about an invalid value beyond that it is one, so the error type is
+/// `()`.
 #[allow(clippy::result_unit_err)]
 pub fn parse_cells(value: &PropValue<'_>) -> Result<Option<u16>, ()> {
     match value {
-        PropValue::Null => Ok(None),
+        _ if is_blank(value) => Ok(None),
         PropValue::Number(n) => round_cells(*n).map(Some),
         _ => value
             .as_str()
@@ -488,6 +497,8 @@ mod tests {
     #[test]
     fn cells_parse_from_numbers_and_strings() {
         assert_eq!(parse_cells(&PropValue::Null), Ok(None));
+        assert_eq!(parse_cells(&"".into()), Ok(None));
+        assert_eq!(parse_cells(&"  ".into()), Ok(None));
         assert_eq!(parse_cells(&2.0.into()), Ok(Some(2)));
         assert_eq!(parse_cells(&2.5.into()), Ok(Some(3)));
         assert_eq!(parse_cells(&0.4.into()), Ok(Some(0)));
@@ -544,17 +555,21 @@ mod tests {
             bottom,
             left,
         };
-        assert_eq!(parse_insets(&"1".into()), Ok(m(1, 1, 1, 1)));
-        assert_eq!(parse_insets(&" 1 , 2 ".into()), Ok(m(1, 2, 1, 2)));
-        assert_eq!(parse_insets(&",2".into()), Ok(m(0, 2, 0, 2)));
-        assert_eq!(parse_insets(&"1,2,3".into()), Ok(m(1, 2, 3, 2)));
-        assert_eq!(parse_insets(&"1,2,3,4".into()), Ok(m(1, 2, 3, 4)));
-        assert_eq!(parse_insets(&",,,".into()), Ok(m(0, 0, 0, 0)));
-        assert_eq!(parse_insets(&2.4.into()), Ok(m(2, 2, 2, 2)));
-        for bad in ["", "x", "1,2,3,4,5", "-1", "1 0"] {
+        let p = |value: PropValue<'_>| parse_insets(&value);
+        assert_eq!(p("1".into()), Ok(Some(m(1, 1, 1, 1))));
+        assert_eq!(p(" 1 , 2 ".into()), Ok(Some(m(1, 2, 1, 2))));
+        assert_eq!(p(",2".into()), Ok(Some(m(0, 2, 0, 2))));
+        assert_eq!(p("1,2,3".into()), Ok(Some(m(1, 2, 3, 2))));
+        assert_eq!(p("1,2,3,4".into()), Ok(Some(m(1, 2, 3, 4))));
+        assert_eq!(p(",,,".into()), Ok(Some(m(0, 0, 0, 0))));
+        assert_eq!(p(2.4.into()), Ok(Some(m(2, 2, 2, 2))));
+        // No value at all.
+        assert_eq!(p(PropValue::Null), Ok(None));
+        assert_eq!(p("".into()), Ok(None));
+        assert_eq!(p(" ".into()), Ok(None));
+        for bad in ["x", "1,2,3,4,5", "-1", "1 0"] {
             assert_eq!(parse_insets(&bad.into()), Err(()), "{bad:?}");
         }
-        assert_eq!(parse_insets(&PropValue::Null), Err(()));
         assert_eq!(parse_insets(&true.into()), Err(()));
         assert_eq!(parse_insets(&(-1.0).into()), Err(()));
         assert_eq!(

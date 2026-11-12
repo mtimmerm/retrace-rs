@@ -97,6 +97,18 @@ impl<'a> PropValue<'a> {
         }
     }
 
+    /// A copy of this value that borrows its string, if it has one, from this value
+    /// rather than copying it: a `String` becomes a `Str`.
+    pub fn clone_ref<'b>(&'b self) -> PropValue<'b> {
+        match self {
+            PropValue::Null => PropValue::Null,
+            PropValue::Bool(b) => PropValue::Bool(*b),
+            PropValue::Number(n) => PropValue::Number(*n),
+            PropValue::String(s) => PropValue::Str(s.as_str()),
+            PropValue::Str(s) => PropValue::Str(s),
+        }
+    }
+
     /// This value, borrowing nothing: a `Str` becomes a `String` and everything else is
     /// moved.
     // Named for consistency with `make_static` and `clone_static`; it consumes the value
@@ -192,6 +204,18 @@ mod tests {
         assert_eq!(PropValue::String("s".into()).as_str(), Some("s"));
         assert_ne!(PropValue::from("1"), PropValue::from(1));
         assert!(PropValue::default().is_null());
+    }
+
+    #[test]
+    fn borrowed_copies() {
+        let owned = PropValue::String(String::from("text"));
+        assert!(matches!(owned.clone_ref(), PropValue::Str("text")));
+        assert!(matches!(
+            PropValue::from("s").clone_ref(),
+            PropValue::Str("s")
+        ));
+        assert_eq!(PropValue::from(2).clone_ref(), PropValue::Number(2.0));
+        assert!(PropValue::Null.clone_ref().is_null());
     }
 
     #[test]

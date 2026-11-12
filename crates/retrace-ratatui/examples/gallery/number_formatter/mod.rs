@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use retrace::components::EncapsulatedComponent;
 use retrace::core::ChildPosition;
-use retrace::standard_controls::StandardDS;
+use retrace::standard_controls::{DisplayControlExt, StandardDS};
 
 use crate::common::GalleryDS;
 
@@ -33,9 +33,9 @@ impl EncapsulatedComponent for NumberFormatterDemo {
         let props = ds.section(column.next(), "Properties");
         let value = ds.number_input(props.next(), "slider", "value", false, 0.0, 2000.0, 1234.5);
         value.label().text("Value");
-        value.init_prop("label_pos", "left".into());
-        value.init_prop("step", 0.5.into());
-        value.init_prop("precision", 1.into());
+        value.init_str("label_pos", "left");
+        value.init_number("step", 0.5);
+        value.init_number("precision", 1.0);
         let precision = ds.spinner_field(props.next(), "precision", "Decimals", 0.0, 4.0, 2.0);
 
         for style in STYLES {
@@ -44,10 +44,10 @@ impl EncapsulatedComponent for NumberFormatterDemo {
             // A gauge shows where the value is between its `minValue` and `maxValue`
             // properties (0 and 1 unless set); the others show the value itself.
             let formatter = ds.number_formatter(row.next(), style, value.value());
-            formatter.set_prop("precision", precision.value().into());
+            formatter.set_number("precision", precision.value());
             if style == "gauge" {
-                formatter.init_prop("maxValue", 2000.into());
-                formatter.init_prop("width", 30.into());
+                formatter.init_number("maxValue", 2000.0);
+                formatter.init_number("width", 30.0);
             }
         }
         ds.note(

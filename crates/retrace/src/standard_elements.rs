@@ -254,7 +254,8 @@ impl FormatterNode {
     /// created: when the node is new, or reused after it was archived.  See
     /// [`ElementNodeBase::init_prop`].
     fn init_props(&self) {
-        self.base.init_prop(PROP_VALUE, self.value.lock().clone());
+        self.base
+            .init_prop(PROP_VALUE, self.value.lock().clone_ref());
     }
 }
 
@@ -913,6 +914,11 @@ impl<V: PartialEq + Clone + Into<PropValue<'static>>> InputBase<V> {
         self.state.lock().value.clone()
     }
 
+    fn with_value<F: FnMut(&V) + ?Sized>(&self, f: &mut F) {
+        let guard = self.state.lock();
+        f(&guard.value);
+    }
+
     fn set_value(&self, value: V) {
         let mut state = self.state.lock();
         if state.value != value {
@@ -999,6 +1005,10 @@ impl InputControl<Option<bool>> for BooleanNode {
 
     fn set_value(&self, value: Option<bool>) {
         self.input.set_value(value)
+    }
+
+    fn with_value(&self, f: &mut dyn FnMut(&Option<bool>)) {
+        self.input.with_value(f);
     }
 
     fn is_set(&self) -> bool {
@@ -1090,14 +1100,22 @@ impl NumberNode {
 impl InputControl<f64> for NumberNode {
     shared_input_control!();
 
+    #[inline]
     fn value(&self) -> f64 {
         self.input.value()
     }
 
+    #[inline]
+    fn with_value(&self, f: &mut dyn FnMut(&f64)) {
+        self.input.with_value(f);
+    }
+
+    #[inline]
     fn set_value(&self, value: f64) {
         self.input.set_value(value)
     }
 
+    #[inline]
     fn is_set(&self) -> bool {
         !self.input.value().is_nan()
     }
@@ -1176,14 +1194,22 @@ impl ElementNodeImpl for StringNode {
 impl InputControl<String> for StringNode {
     shared_input_control!();
 
+    #[inline]
     fn value(&self) -> String {
         self.input.value()
     }
 
+    #[inline]
+    fn with_value(&self, f: &mut dyn FnMut(&String)) {
+        self.input.with_value(f);
+    }
+
+    #[inline]
     fn set_value(&self, value: String) {
         self.input.set_value(value)
     }
 
+    #[inline]
     fn is_set(&self) -> bool {
         !self.input.state.lock().value.is_empty()
     }
@@ -1311,22 +1337,15 @@ impl SelectionControl for SelectionGroupNode {
         node
     }
 
-    fn get_selection(&self) -> Vec<String> {
+    /// The options added during this build are visited in order; the group is locked
+    /// while `f` runs.
+    fn for_selections(&self, f: &mut dyn FnMut(&str) -> bool) -> bool {
         self.state
             .lock()
             .option_list
             .iter()
             .filter(|option| option.value())
-            .map(|option| option.option_value.clone())
-            .collect()
-    }
-
-    fn has_selection(&self, value: &str) -> bool {
-        self.state
-            .lock()
-            .option_list
-            .iter()
-            .any(|option| option.option_value == value && option.value())
+            .any(|option| f(&option.option_value))
     }
 }
 
@@ -1357,15 +1376,23 @@ impl ElementNodeImpl for SelectionOptionNode {
 impl InputControl<bool> for SelectionOptionNode {
     shared_input_control!();
 
+    #[inline]
     fn value(&self) -> bool {
         self.input.value()
     }
 
+    #[inline]
+    fn with_value(&self, f: &mut dyn FnMut(&bool)) {
+        self.input.with_value(f);
+    }
+
+    #[inline]
     fn set_value(&self, value: bool) {
         self.input.set_value(value);
     }
 
     /// An option is set when it is selected.
+    #[inline]
     fn is_set(&self) -> bool {
         self.input.value()
     }
