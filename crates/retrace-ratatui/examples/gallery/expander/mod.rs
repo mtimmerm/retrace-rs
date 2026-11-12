@@ -47,6 +47,8 @@ impl EncapsulatedComponent for ExpanderDemo {
         let expander = ds.expander(place.next(), "section", "advanced");
         label.with_value(&mut |label| expander.label().text(label));
         expander.set_enabled(enabled.value() == Some(true));
+        // Whether the content is shown is the expander's own state: the user changes
+        // it, and the application can too.
         if expand {
             expander.set_expanded(true);
         } else if collapse {
@@ -55,6 +57,7 @@ impl EncapsulatedComponent for ExpanderDemo {
         // Asking whether the user changed it is what makes the header live.
         expander.is_changed();
         // The content is built whether or not it is shown; the presenter hides it.
+        // Building it anyway keeps its controls, and their state, while it is hidden.
         let content = expander.content().fragment();
         ds.text(content.next(), "These settings are for experts.");
         ds.checkbox_field(content.next(), "verbose", "Verbose logging", false);

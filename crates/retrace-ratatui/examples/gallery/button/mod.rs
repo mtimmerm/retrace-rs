@@ -34,10 +34,16 @@ impl ButtonDemo {
 
 impl EncapsulatedComponent for ButtonDemo {
     /// Reuse the instance already at the site, or make a new one.
+    ///
+    /// This factory is shared, so it can't hold the demo's state: the instance it puts
+    /// at the site does, and lives as long as the site keeps it (see "Components are
+    /// objects" in `common.rs`).  `reuse_or_set` is how a site keeps what is already
+    /// there ("Sites, not a virtual DOM").
     fn at(&self, site: &dyn ChildPosition) {
         site.reuse_or_set(
             |old: &ButtonDemoInstance| {
-                // Rebuild it, keeping its state.
+                // The same kind of node is already here: keep it, with its state, and
+                // mark it to be built again.
                 old.base.reset();
                 true
             },
@@ -101,7 +107,8 @@ impl ComponentImpl for ButtonDemoInstance {
             // `with_value` lends the text to a closure, rather than cloning it.
             label.with_value(&mut |label| button.label().text(label));
             // A slot keeps its content until the build changes it, so an unwanted
-            // badge or icon has to be blanked, not just left out.
+            // badge or icon has to be blanked, not just left out ("Slots keep their
+            // content").
             badge.with_value(&mut |badge| {
                 if badge.is_empty() {
                     button.badge().blank();
@@ -116,8 +123,9 @@ impl ComponentImpl for ButtonDemoInstance {
             }
             button.set_enabled(enabled.value() == Some(true));
             padding.with_value(&mut |padding| button.set_trimmed("padding", padding));
-            // `is_clicked` is true in the build that follows a click.  Asking is also
-            // what tells the presenter the button is live.
+            // `is_clicked` is true in the build that follows a click: input arrives as
+            // state, not as a callback.  Asking is also what tells the presenter the
+            // button is live ("Asking is listening").
             if button.is_clicked() {
                 clicks.as_changed()[i] += 1;
             }

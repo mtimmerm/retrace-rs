@@ -39,10 +39,16 @@ impl PageDemo {
 
 impl EncapsulatedComponent for PageDemo {
     /// Reuse the instance already at the site, or make a new one.
+    ///
+    /// This factory is shared, so it can't hold the demo's state: the instance it puts
+    /// at the site does, and lives as long as the site keeps it (see "Components are
+    /// objects" in `common.rs`).  `reuse_or_set` is how a site keeps what is already
+    /// there ("Sites, not a virtual DOM").
     fn at(&self, site: &dyn ChildPosition) {
         site.reuse_or_set(
             |old: &PageDemoInstance| {
-                // Rebuild it, keeping its state.
+                // The same kind of node is already here: keep it, with its state, and
+                // mark it to be built again.
                 old.base.reset();
                 true
             },
@@ -99,7 +105,8 @@ impl ComponentImpl for PageDemoInstance {
 
         for style in ["pager", "dots"] {
             // The page count and initial page are only used when the component is
-            // created; `set_pages` moves it to the shared page.
+            // created ("Defaults only apply once"); `set_pages` moves it to the
+            // shared page.
             let pages = ds.pages(components.next(), style, style, PAGES.len(), *page);
             if pages.is_changed() {
                 // The user turned this one: its page is the new shared page.

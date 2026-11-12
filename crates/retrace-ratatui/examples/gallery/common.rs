@@ -21,18 +21,60 @@
 //! most of a UI needs no application state at all.  The [`container`] demo is the
 //! clearest example: its property controls hold everything it shows.
 //!
-//! Controls are rendered in the order of their *sites*, not the order in which they are
-//! built.  A site that belongs to a container's slot stays valid for the whole build,
-//! so a demo can reserve the place where something goes, build the controls that
-//! configure it (even if they are rendered below it), and then fill the place in with
-//! everything it needs to know.  That is why the demos build their "Properties"
-//! sections before their showcases.
+//! # Retrace for React developers
 //!
-//! A demo instance that has state no control holds, like a count of clicks, keeps it
-//! in a `Mutex` and locks it with
-//! [`refresh_lock`](retrace::mutex_refresh::refresh_lock).
-//! Changing it through the lock asks for another build, so that anything already built
-//! from the old value is brought up to date.
+//! Retrace looks a lot like React: a component's build procedure describes its UI, and
+//! runs again when something changes.  These are the differences that surprise people
+//! most.  Comments in the demos point back to them by name.
+//!
+//! - **Sites, not a virtual DOM.**  A build procedure doesn't return a description of
+//!   the UI to be diffed.  It puts things at *sites* (`&dyn ChildPosition`) directly,
+//!   and each site reuses the node already there if it is the same kind of thing,
+//!   resetting it, or replaces it if not.  No tree of descriptions is compared, so
+//!   there is no diffing cost.
+//! - **Identity is the site.**  The sites of a fragment are identified by their order,
+//!   like React children without keys: a control built in the middle of a fragment only
+//!   some of the time shifts the ones after it, which are then made again, and lose
+//!   their state.  Something conditional is safe at the end of a fragment, or in a site
+//!   of its own; for lists that change, use `mapped()`, whose sites are identified by
+//!   key.  A standard control is also only reused if its style (and, for an
+//!   interactive control, its `id`) is the same.
+//! - **Controls hold their own state.**  There is no `useState` for the value of an
+//!   input: the input keeps it, and the build procedure reads it.  Input arrives as
+//!   state too, not as events with callbacks: `is_clicked()` is true in the build that
+//!   follows a click.
+//! - **Asking is listening.**  Reading an action, like `is_clicked()`, is also what
+//!   enables it: a button whose clicks aren't read can't be pressed.  Ask even if the
+//!   answer doesn't matter yet.
+//! - **Defaults only apply once.**  The value a control is made with (`default_value`,
+//!   `is_default`, a page component's initial page) is only used when it is created,
+//!   like React's `defaultValue`.  To change a value from the application, call
+//!   `set_value` (or `set_expanded`, or `set_pages`).
+//! - **Build order isn't render order.**  Things are rendered in the order of their
+//!   sites, and a container's slot stays valid for the whole build, so a build
+//!   procedure can reserve a place, build and read the controls that configure it (even
+//!   if they are rendered below it), and then fill it in.  Where React would lift state
+//!   up to a common parent, Retrace just reads the control first.  That is why the
+//!   demos build their "Properties" sections before their showcases.
+//! - **Your own state, and when to refresh.**  When a control receives input, the
+//!   build procedure that made it runs again, to see it.  State that no control holds,
+//!   like a count of clicks, belongs to a component *instance* (see above), in a
+//!   `Mutex` locked with [`refresh_lock`](retrace::mutex_refresh::refresh_lock).
+//!   Changing it through the lock asks for another build, which is only needed because
+//!   whatever was built from it earlier in this build is out of date.
+//! - **Properties are sent, not compared.**  `set_prop` (or `set_str`, and so on)
+//!   sends its value on every build; `init_prop` only when the element is created.  Use
+//!   `init_*` for properties that never change.
+//! - **Slots keep their content.**  A slot that a build doesn't fill keeps what it had,
+//!   so to empty one, `blank()` it.
+//! - **Hidden isn't unmounted.**  `select(value)` shows the site for one value, and
+//!   keeps the others, with their state, for when their values are selected again.  The
+//!   gallery's demo panel uses it, so a demo keeps its state while another is shown.
+//! - **Components are objects.**  A component (an `EncapsulatedComponent`) is a shared
+//!   factory, like a React function component without hooks.  What it needs, like the
+//!   design system, is given to it when it is made, rather than through a context.
+//!   State belongs to the component *instance* it puts at a site, which lives as long
+//!   as the site keeps it.
 //!
 //! [`container`]: crate::container
 

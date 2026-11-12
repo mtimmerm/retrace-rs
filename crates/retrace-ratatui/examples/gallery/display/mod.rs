@@ -48,6 +48,8 @@ impl EncapsulatedComponent for DisplayDemo {
         ds.text(cells.next(), "Left of the rule");
         ds.display(cells.next(), "vrule");
         ds.text(cells.next(), "Right of it");
+        // Built only some of the time, so it goes at the end of the fragment: the
+        // sites before it are the same either way ("Identity is the site").
         if spacer.value() == Some(true) {
             ds.display(cells.next(), "spacer");
             ds.text(cells.next(), "Pushed right by a spacer");

@@ -79,6 +79,8 @@ impl EncapsulatedComponent for ContainerDemo {
         let style = style.first_chosen(&STYLES).unwrap_or(DEFAULT_STYLE);
         let justify = justify.first_chosen(&PLACEMENTS).unwrap_or(DEFAULT_JUSTIFY);
         let align = align.first_chosen(&PLACEMENTS).unwrap_or(DEFAULT_ALIGN);
+        // Choosing another style replaces the container, and so its children: a
+        // standard control is only reused at its site if its style is the same.
         let container = ds.container(frame.content(), style);
         title.with_value(&mut |title| container.title().text(title));
         container.init_str("width", ","); // Fill the frame, so that the

@@ -43,7 +43,9 @@ impl EncapsulatedComponent for ListDemo {
             // wouldn't do: its items would be laid out as separate items of the row.)
             let cell = ds.column(row.next(), 0);
             ds.note(cell.next(), style);
-            // A list is a fragment: its items are added in order with `next`.
+            // A list is a fragment: its items are added in order with `next`, and
+            // identified by their order.  Items only come and go at the end here, so
+            // that's enough; a list whose items move about should use `mapped()`.
             let list = ds.list(cell.next(), style);
             for item in ITEMS.iter().take(count.value() as usize) {
                 list.next().text(item);

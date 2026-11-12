@@ -54,7 +54,9 @@ impl EncapsulatedComponent for SelectionDemo {
             gap.with_value(&mut |gap| group.set_trimmed("gap", gap));
             for value in OPTIONS {
                 // The first option starts selected; after that, each option keeps its
-                // own state, and reports when the user changes it.
+                // own state, and reports when the user changes it.  Options are
+                // identified by their values, not their order, so the same option is
+                // found again on every build.
                 let option = group.add_option(value, value == OPTIONS[0]);
                 option.label().text(value);
                 option.set_enabled(enabled.value() == Some(true));

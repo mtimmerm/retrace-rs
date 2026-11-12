@@ -82,6 +82,8 @@ impl EncapsulatedComponent for StringInputDemo {
                 .first_chosen(&LABEL_POSITIONS)
                 .unwrap_or(DEFAULT_LABEL_POS);
             input.set_str("label_pos", pos);
+            // The default value only applied when the input was made; from the
+            // application's side, the text is changed with `set_value`.
             if fill {
                 input.set_value(sample.to_owned());
             } else if clear {

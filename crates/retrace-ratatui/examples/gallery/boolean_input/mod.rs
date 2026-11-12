@@ -88,6 +88,8 @@ impl EncapsulatedComponent for BooleanInputDemo {
                 .first_chosen(&LABEL_POSITIONS)
                 .unwrap_or(DEFAULT_LABEL_POS);
             input.set_str("label_pos", pos);
+            // The default above only applied when the input was made; from the
+            // application's side, a value is changed with `set_value`.
             if let Some(value) = forced {
                 input.set_value(value);
             }

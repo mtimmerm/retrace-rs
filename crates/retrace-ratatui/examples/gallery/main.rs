@@ -10,7 +10,9 @@
 //! and so on.  Each is a small, self-contained example of using that interface through
 //! the standard design system.  `common.rs` has what they share, and explains the
 //! *immediate input* style they are written in: read the controls, then build what
-//! depends on them, keeping state of your own only when no control holds it.
+//! depends on them, keeping state of your own only when no control holds it.  If you
+//! know React, start with its "Retrace for React developers" section: the comments in
+//! the demos refer back to it by name.
 //!
 //! `cargo run -p retrace-ratatui --example gallery -- --screenshot` prints every demo
 //! as text instead of running, which is how the demos are checked without a terminal.
@@ -52,7 +54,8 @@ use crate::common::GalleryDS;
 
 /// The demos, in sidebar order, each built with the design system `ds`.  Components
 /// are objects so that they can be given what they need, like the design system, when
-/// they are made.
+/// they are made, rather than finding it in a context (see "Components are objects"
+/// in `common.rs`).
 fn demos(ds: &Arc<GalleryDS>) -> Vec<(&'static str, Arc<dyn EncapsulatedComponent>)> {
     vec![
         ("button", Arc::new(button::ButtonDemo::new(ds.clone()))),
@@ -143,11 +146,19 @@ impl ComponentImpl for Gallery {
         panel.init_number("gap", 1.0);
         let mut did_select = false;
 
+        // Each option is read as soon as it is made, and the demo it selects is put in
+        // the panel, which was made above: the panel is rendered beside the sidebar
+        // whatever order they are built in ("Build order isn't render order").  The
+        // option for the initial demo starts selected; after that, the options keep
+        // their own state ("Defaults only apply once").
         for (i, (name, demo)) in self.demos.iter().enumerate() {
             let option = nav.add_option(name, i == self.initial);
             option.label().text(name);
             if option.value() && !did_select {
                 panel.title().text(name);
+                // `select` shows the site for this demo, and keeps the sites of the
+                // others, with their state, for when they are shown again ("Hidden
+                // isn't unmounted").
                 demo.at(&*panel.content().select(name));
                 did_select = true;
             }
