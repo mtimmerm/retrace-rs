@@ -1262,14 +1262,16 @@ pub trait SelectionComponent: Send + Sync {
     /// Use a selection group.  Its options are added through the returned control.
     ///
     /// * `site`: where to put it.
-    /// * `style`: the selection group style, which determines how many options can be
-    ///   selected at once.
+    /// * `style`: the selection group style.
     /// * `id`: the selection group ID.
+    /// * `multi`: whether more than one option can be selected at once.  If not,
+    ///   selecting an option turns off the one that was selected before.
     fn at(
         &self,
         site: &dyn ChildPosition,
         style: &'static str,
         id: &str,
+        multi: bool,
     ) -> Arc<dyn SelectionControl>;
 }
 
@@ -1279,8 +1281,9 @@ impl SelectionComponent for () {
         site: &dyn ChildPosition,
         style: &'static str,
         id: &str,
+        multi: bool,
     ) -> Arc<dyn SelectionControl> {
-        let _ = (site, style, id);
+        let _ = (site, style, id, multi);
         Arc::new(StandardNullControl {})
     }
 }
@@ -1493,8 +1496,9 @@ pub trait StandardDS: Send + Sync {
         site: &dyn ChildPosition,
         style: &'static str,
         id: &str,
+        multi: bool,
     ) -> Arc<dyn SelectionControl> {
-        SelectionComponent::at(&(), site, style, id)
+        SelectionComponent::at(&(), site, style, id, multi)
     }
 }
 
@@ -1674,11 +1678,12 @@ where
         site: &dyn ChildPosition,
         style: &'static str,
         id: &str,
+        multi: bool,
     ) -> Arc<dyn SelectionControl> {
         self.delegate_ref()
             .standard_components()
             .selection_impl
-            .at(site, style, id)
+            .at(site, style, id, multi)
     }
 }
 

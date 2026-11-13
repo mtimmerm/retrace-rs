@@ -3,10 +3,10 @@
 //!
 //! A group and its options are separate elements: the options are the children of the
 //! group's main slot, each a [`SelectionOption`] whose look follows the group's style
-//! (the element layer gives the options the group's style).  Mutual exclusion is the
-//! group's business: when an option of a one-of group reports that it was selected,
-//! the group turns the previously selected option off (found through
-//! [`ElementWidget::get_value`]) and reports that too.
+//! (the element layer gives the options the group's style).  Whether only one option
+//! may be selected is up to the application: when it is, the application turns the
+//! previously selected option off, and sets its value like any other.  The widgets
+//! only show the options' values and report the user's changes to them.
 
 use std::sync::Arc;
 
@@ -73,9 +73,10 @@ impl SelectionVariant {
         }
     }
 
-    /// Whether only one option can be selected at a time.
-    fn exclusive(self) -> bool {
-        self != Self::Checklist
+    /// Whether the user can turn a selected option off by activating it again.  In
+    /// the other styles, an option is turned off by selecting another one.
+    fn deselectable(self) -> bool {
+        self == Self::Checklist
     }
 
     /// The cells between options unless the `gap` property says.
@@ -95,9 +96,7 @@ impl SelectionVariant {
 /// (the children of its main slot), laid out as the [`SelectionVariant`] says, with
 /// the `gap`, `justify`, and `align` properties applying as in a row or column.
 ///
-/// Input goes to the options.  In a one-of group, when an option reports that the user
-/// selected it, the group turns off every other option that was on and reports each as
-/// that option's value.
+/// Input goes to the options, which report it themselves.
 #[delegate_trait(ElementWidgetImplDelegate)]
 pub struct SelectionGroup {
     base: ElementWidgetBase,
@@ -170,45 +169,6 @@ impl SelectionGroup {
     /// The option widgets among the children.
     fn options(&self) -> Vec<Arc<dyn ElementWidget>> {
         child_elements(&self.items())
-    }
-
-    /// After routing input to the options: if one of them reported being selected and
-    /// only one may be, turn the others off and report them.  Returns whether that
-    /// changed an option's layout.
-    fn enforce_exclusion<E>(&self, event: &mut WidgetEvent<E>) -> bool {
-        if !self.variant.exclusive() {
-            return false;
-        }
-        let options = self.options();
-        let selected = event.inputs.iter().find_map(|(id, input)| {
-            matches!(input, WidgetInput::Value(name, PropValue::Bool(true)) if *name == INPUT_VALUE)
-                .then_some(*id)
-        });
-        let Some(selected) = selected else {
-            return false;
-        };
-        if !options.iter().any(|o| o.id() == selected) {
-            return false;
-        }
-        // The options turned off are reported before the one turned on, so that the
-        // application never sees two selected.
-        let at = event
-            .inputs
-            .iter()
-            .position(|(id, _)| *id == selected)
-            .unwrap_or(event.inputs.len());
-        let mut off_inputs = Vec::new();
-        let mut changed = false;
-        for option in options {
-            if option.id() == selected || !is_selected(&option) {
-                continue;
-            }
-            let off = PropValue::Bool(false);
-            changed |= option.set_prop(PROP_VALUE, &off);
-            off_inputs.push((option.id(), WidgetInput::Value(INPUT_VALUE, off)));
-        }
-        event.inputs.splice(at..at, off_inputs);
-        changed
     }
 
     fn after_routing(&self, child_changed: bool) -> bool {
@@ -341,12 +301,12 @@ impl ElementWidgetImpl for SelectionGroup {
     }
 
     fn handle_key(&self, event: &mut WidgetEvent<KeyEvent>) -> bool {
-        let changed = self.children.route_key(event) | self.enforce_exclusion(event);
+        let changed = self.children.route_key(event);
         self.after_routing(changed)
     }
 
     fn handle_mouse(&self, event: &mut WidgetEvent<MouseEvent>) -> bool {
-        let changed = self.children.route_mouse(event) | self.enforce_exclusion(event);
+        let changed = self.children.route_mouse(event);
         self.after_routing(changed)
     }
 
@@ -462,12 +422,13 @@ impl SelectionOption {
     }
 
     /// The user activated the option: select it (or toggle it in a check list), and
-    /// report the value.
+    /// report the value.  Options always report their values: the application needs
+    /// to know them to keep only one selected, where it does.
     fn activate<E>(&self, event: &mut WidgetEvent<E>) {
         if !is_enabled(&self.base) {
             return;
         }
-        let value = if self.variant.exclusive() {
+        let value = if !self.variant.deselectable() {
             if self.value() {
                 event.consume();
                 return;
@@ -478,11 +439,7 @@ impl SelectionOption {
         };
         let value = PropValue::Bool(value);
         self.base.store_prop(PROP_VALUE, &value);
-        if self.base.listens_for(INPUT_VALUE) {
-            event.send(self.base.id(), WidgetInput::Value(INPUT_VALUE, value), true);
-        } else {
-            event.consume();
-        }
+        event.send(self.base.id(), WidgetInput::Value(INPUT_VALUE, value), true);
     }
 }
 

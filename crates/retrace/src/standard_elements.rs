@@ -31,15 +31,16 @@
 //! | [`booleanInput`](IFACE_BOOLEAN_INPUT) | `id`, `required`, `value`, `enabled` | `label`, `description`, `help`, `error` | [`INPUT_VALUE`] |
 //! | [`numberInput`](IFACE_NUMBER_INPUT) | `id`, `required`, `value`, `minValue`, `maxValue`, `enabled` | `label`, `description`, `help`, `error` | [`INPUT_VALUE`] |
 //! | [`stringInput`](IFACE_STRING_INPUT) | `id`, `required`, `value`, `enabled` | `label`, `description`, `help`, `error`, `placeholder` | [`INPUT_VALUE`] |
-//! | [`selectionGroup`](IFACE_SELECTION_GROUP) | `id` | `label`, `icon`, `description`, main (the options) | |
+//! | [`selectionGroup`](IFACE_SELECTION_GROUP) | | `label`, `icon`, `description`, main (the options) | |
 //! | [`selectionOption`](IFACE_SELECTION_OPTION) | `id`, `required`, `value`, `enabled` | `label`, `icon`, `description`, `help`, `error` | [`INPUT_VALUE`] |
 //!
 //! The `style` of every element is the style passed to `at`; a selection group's options
 //! have the group's style.  A selection group works like a container whose main slot
-//! holds its options, each of which works like a Boolean input.  Mutual exclusion among
-//! the options is the presenter's business: when the user selects an option, the
-//! presenter turns off the previously selected option if the style calls for it, and
-//! reports both value changes.
+//! holds its options, each of which works like a Boolean input.  Unless the group
+//! allows multiple selections, when the user selects an option, the group turns the
+//! others off in the build that follows, and sends that to the presenter.  The
+//! presenter only has to show the options' values, and report the user's changes to
+//! them.  Values the application sets are left as they are.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
@@ -47,7 +48,7 @@ use std::sync::{Arc, Weak};
 use delegate_trait::delegate_trait;
 use parking_lot::Mutex;
 
-use crate::core::{BuildContext, ChildPosition, Fragment, MappedFragment};
+use crate::core::{BuildContext, ChildPosition, CompletionContext, Fragment, MappedFragment};
 use crate::element::{
     DisplayOnlyElementNode, ElementControl, ElementNodeBase, ElementNodeImpl,
     ElementNodeImplDelegate,
@@ -1265,6 +1266,10 @@ struct SelectionState {
     option_list: Vec<Arc<SelectionOptionNode>>,
     /// The fragment of options in the main slot, for the build in progress.
     options: Option<Arc<dyn MappedFragment>>,
+    /// In a group that allows only one selection, the option the user just selected,
+    /// if any: the others are turned off as they are added in the build in progress.
+    /// Cleared when the build is complete.
+    prev_exclusive: Option<Arc<SelectionOptionNode>>,
 }
 
 /// The node of a selection group element.  Its options are
@@ -1273,6 +1278,7 @@ struct SelectionState {
 #[delegate_trait(ElementNodeImplDelegate)]
 struct SelectionGroupNode {
     base: ElementNodeBase,
+    /// The group's ID: the prefix of its options' IDs.
     id: String,
     state: Mutex<SelectionState>,
 }
@@ -1281,13 +1287,43 @@ impl ElementNodeImpl for SelectionGroupNode {
     fn base(&self) -> &ElementNodeBase {
         &self.base
     }
+    /// Complete the element, then forget the option the user selected: it is only
+    /// needed while the options are added.
+    fn complete_impl(&self, cx: &mut dyn CompletionContext) -> bool {
+        let ret = self.base().complete(cx);
+        self.state.lock().prev_exclusive.take();
+        ret
+    }
+
+    /// Archive the element, and let go of the option the user selected.
+    fn archive_impl(&self) {
+        self.base().archive();
+        self.state.lock().prev_exclusive.take();
+    }
 }
 
 impl SelectionGroupNode {
     /// Start a build: the options are placed in a fresh mapped fragment, so that those
     /// not added again are archived.
-    fn start_build(&self) {
+    ///
+    /// Unless the group allows `multi`ple selections, find the option the user just
+    /// selected, if any: the others are turned off as they are added again.  The
+    /// options from the last build haven't been reset yet, so input they received since
+    /// then is still marked on them.  Selections the application made are left alone.
+    fn start_build(&self, multi: bool) {
         let mut st = self.state.lock();
+        if !multi {
+            // Mutual exclusion applies to what the user selects: an option that is on,
+            // and was turned on since the last build.
+            st.prev_exclusive = st
+                .option_list
+                .iter()
+                .find(|option| {
+                    option.input.state.lock().value
+                        && option.input.base.has_event_incoming(INPUT_VALUE)
+                })
+                .cloned();
+        }
         st.options = Some(self.base.slot(SLOT_MAIN).mapped());
         st.option_list.clear();
     }
@@ -1308,16 +1344,32 @@ impl SelectionControl for SelectionGroupNode {
     /// same value from the previous build.  A new option is selected if `is_default`;
     /// an option's ID is the group's ID and the value, separated by a slash.
     fn add_option(&self, value: &str, is_default: bool) -> Arc<dyn InputControl<bool>> {
-        let options = self
-            .state
-            .lock()
-            .options
-            .get_or_insert_with(|| self.base.slot(SLOT_MAIN).mapped())
-            .clone();
+        let (options, prev_exclusive) = {
+            let mut st = self.state.lock();
+            (
+                st.options
+                    .get_or_insert_with(|| self.base.slot(SLOT_MAIN).mapped())
+                    .clone(),
+                st.prev_exclusive.clone(),
+            )
+        };
         let style = self.base.style();
         let option_id = format!("{}/{}", self.id, value);
         let node = options.next(value).reuse_or_set(
-            |old: &SelectionOptionNode| old.input.try_reset(style, &option_id, false, |_| {}),
+            |old: &SelectionOptionNode| {
+                if !old.input.try_reset(style, &option_id, false, |_| {}) {
+                    return false;
+                }
+                // Reusing the old node.  If a different mutually exclusive selection was
+                // made in the previous iteration and the old node is selected, then deselect it
+                if let Some(pex) = prev_exclusive
+                    && pex.option_value != old.option_value
+                    && old.input.state.lock().value
+                {
+                    old.set_value(false);
+                }
+                true
+            },
             |ctx| {
                 Arc::new_cyclic(|weak: &Weak<SelectionOptionNode>| SelectionOptionNode {
                     input: InputBase::new(
@@ -1399,8 +1451,9 @@ impl InputControl<bool> for SelectionOptionNode {
 }
 
 /// The standard [`SelectionComponent`]: a [`selectionGroup`](IFACE_SELECTION_GROUP)
-/// element with an `id` prop; `label`, `icon`, and `description` slots; and its options
-/// in the main slot.  Each option is a [`selectionOption`](IFACE_SELECTION_OPTION)
+/// element with `label`, `icon`, and `description` slots, and its options in the main
+/// slot.  The group's `id` isn't sent to the presenter: it identifies the group's
+/// node, and prefixes its options' IDs.  Each option is a [`selectionOption`](IFACE_SELECTION_OPTION)
 /// element in the group's style, with the props, slots, and `valueChange` event of a
 /// Boolean input; its `id` is the group's ID and the option value, separated by a
 /// slash.
@@ -1416,14 +1469,13 @@ impl SelectionComponent for ElementSelectionComponent {
         site: &dyn ChildPosition,
         style: &'static str,
         id: &str,
+        multi: bool,
     ) -> Arc<dyn SelectionControl> {
         site.reuse_or_set(
             |old: &SelectionGroupNode| {
                 if old.base.style() == style && old.id == id {
                     old.base.reset();
-                    // Queued for when the element is created again after archiving.
-                    old.base.init_prop(PROP_ID, old.id.as_str().into());
-                    old.start_build();
+                    old.start_build(multi);
                     true
                 } else {
                     false
@@ -1441,10 +1493,10 @@ impl SelectionComponent for ElementSelectionComponent {
                     state: Mutex::new(SelectionState {
                         options: None,
                         option_list: Vec::new(),
+                        prev_exclusive: None,
                     }),
                 });
-                node.base.init_prop(PROP_ID, id.into());
-                node.start_build();
+                node.start_build(multi);
                 node
             },
         )

@@ -2,8 +2,8 @@
 //! `tabs`, and `segmented`.
 //!
 //! Each style has the same three options; what is selected in each is shown below.
-//! Only the check list allows more than one selection: in the others, the presenter
-//! turns the previous selection off.  The options hold their own selected state, so the
+//! Only the check list allows more than one selection: in the others, selecting an
+//! option turns the previous selection off.  The options hold their own selected state, so the
 //! demo needs no state.
 
 use std::sync::Arc;
@@ -49,7 +49,11 @@ impl EncapsulatedComponent for SelectionDemo {
 
         let mut selections = Vec::new();
         for style in STYLES {
-            let group = ds.selection(showcase.next(), style, style);
+            // Only a check list allows several selections; in the other styles,
+            // selecting an option turns the previous one off.  The style is how it
+            // looks, and `multi` how it behaves, so they must agree.
+            let multi = style == "checklist";
+            let group = ds.selection(showcase.next(), style, style, multi);
             group.label().text(&format!("The {style}"));
             gap.with_value(&mut |gap| group.set_trimmed("gap", gap));
             for value in OPTIONS {

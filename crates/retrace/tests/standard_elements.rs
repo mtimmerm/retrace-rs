@@ -327,7 +327,7 @@ fn selection_group_tracks_its_options() {
     let seen = Arc::new(Mutex::new(Vec::<String>::new()));
     let s = seen.clone();
     let mut h = Harness::with_procedure(move |site: &dyn ChildPosition| {
-        let group = ElementSelectionComponent.at(site, "radio", "color");
+        let group = ElementSelectionComponent.at(site, "radio", "color", false);
         group.label().text("Color");
         for value in ["red", "green"] {
             let option = group.add_option(value, false);
@@ -341,7 +341,6 @@ fn selection_group_tracks_its_options() {
         [
             "create #0 panel/",
             "create #1 selectionGroup/radio",
-            "prop #1 id=String(\"color\")",
             "create #2 selectionOption/radio",
             "prop #2 id=String(\"color/red\")",
             "prop #2 required=Bool(false)",
@@ -362,12 +361,43 @@ fn selection_group_tracks_its_options() {
         ]
     );
 
-    // The user picks red, then green; the presenter turns red off itself and reports
-    // both changes.  Nothing is sent back: the elements already show the new state.
+    // The user picks red: nothing is sent back, since the element already shows it.
     assert_eq!(h.input_value(2, true), Vec::<String>::new());
-    h.input_value(3, true);
-    assert_eq!(h.input_value(2, false), Vec::<String>::new());
-    assert_eq!(*seen.lock().unwrap(), ["", "red", "red,green", "green"]);
+    // The user picks green: only one option may be selected, so the group turns red
+    // off in the build that follows, and the build never sees both selected.
+    assert_eq!(h.input_value(3, true), ["prop #2 value=Bool(false)"]);
+    assert_eq!(*seen.lock().unwrap(), ["", "red", "green"]);
+    assert!(h.errors().is_empty());
+}
+
+#[test]
+fn selection_group_leaves_application_selections_alone() {
+    let knobs = Arc::new(Knobs::default());
+    let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+    let (k, s) = (knobs.clone(), seen.clone());
+    let mut h = Harness::with_procedure(move |site: &dyn ChildPosition| {
+        k.capture(site);
+        let group = ElementSelectionComponent.at(site, "radio", "color", false);
+        let red = group.add_option("red", true);
+        let green = group.add_option("green", false);
+        red.is_changed();
+        green.is_changed();
+        // The application selects green as well, once.
+        if *k.name.lock().unwrap() == "pick green" {
+            *k.name.lock().unwrap() = "";
+            green.set_value(true);
+        }
+        s.lock().unwrap().push(group.get_selection().join(","));
+    });
+    h.create();
+    *knobs.name.lock().unwrap() = "pick green";
+    knobs.refresh();
+    assert_eq!(h.pong(), ["prop #3 value=Bool(true)"]);
+    // Mutual exclusion only applies to what the user selects, so another build leaves
+    // both selected; turning red off is up to the application.
+    knobs.refresh();
+    assert!(h.pong().is_empty());
+    assert_eq!(*seen.lock().unwrap(), ["red", "red,green", "red,green"]);
     assert!(h.errors().is_empty());
 }
 
@@ -419,7 +449,7 @@ fn default_design_system_components_are_inert() {
         input.placeholder().text("Your name");
         let items = ds.list(row.next(), "bullets");
         items.next().text("one");
-        let group = ds.selection(row.next(), "radio", "pick");
+        let group = ds.selection(row.next(), "radio", "pick", false);
         let option = group.add_option("a", false);
         s.lock().unwrap().push(format!(
             "clicked={} changed={} set={} value={:?} items={} selected={} option={}",

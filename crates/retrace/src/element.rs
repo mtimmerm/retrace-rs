@@ -699,6 +699,19 @@ impl ElementNodeBase {
         *flags |= LF_SET;
         received
     }
+
+    /// Check whether the element has received the named event since it was last
+    /// reset: input that the *next* iteration will report through
+    /// [`has_event`](Self::has_event).  Unlike `has_event`, this doesn't listen for
+    /// the event.
+    pub fn has_event_incoming(&self, name: &'static str) -> bool {
+        let mut state = self.state.lock();
+        if let Some(flags) = state.flags_mut(name) {
+            (*flags & LF_RECEIVED) != 0
+        } else {
+            false
+        }
+    }
     /// Create the element in the presenter on first completion, send pending properties
     /// and listener changes, and complete the slots.  Returns `true` when the element was
     /// just created, so that the parent re-renders to include it.

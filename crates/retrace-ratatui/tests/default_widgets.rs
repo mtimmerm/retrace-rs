@@ -367,7 +367,7 @@ fn radio_group_keeps_one_option_selected() {
     let ds = StandardElementDS::new();
     let (seen, s) = seen();
     let (mut session, errors) = session(20, 4, move |site| {
-        let group = ds.selection(site, "radio", "color");
+        let group = ds.selection(site, "radio", "color", false);
         group.label().text("Color");
         for value in ["red", "green"] {
             let option = group.add_option(value, false);
@@ -379,12 +379,13 @@ fn radio_group_keeps_one_option_selected() {
     session.draw().unwrap();
     assert_eq!(screen(&session), ["Color", "(○) red", "(○) green", ""]);
 
-    // Selecting green, then red, leaves only red selected.
+    // Selecting green, then red, leaves only red selected: each selection turns the
+    // previous one off, so no build sees two, or none.
     session.handle(click(1, 2));
     session.handle(click(1, 1));
     session.draw().unwrap();
     assert_eq!(screen(&session), ["Color", "(●) red", "(○) green", ""]);
-    assert_eq!(*seen.lock().unwrap(), ["", "green", "", "red"]);
+    assert_eq!(*seen.lock().unwrap(), ["", "green", "red"]);
     assert!(errors.0.lock().unwrap().is_empty());
 }
 
@@ -393,7 +394,7 @@ fn tabs_and_checklists_render_their_options() {
     let ds = StandardElementDS::new();
     let (mut session, errors) = session(20, 5, move |site| {
         let col = site.fragment();
-        let tabs = ds.selection(col.next(), "tabs", "view");
+        let tabs = ds.selection(col.next(), "tabs", "view", false);
         for value in ["Edit", "Run"] {
             let option = tabs.add_option(value, false);
             option.label().text(value);
@@ -401,7 +402,7 @@ fn tabs_and_checklists_render_their_options() {
                 option.set_value(true);
             }
         }
-        let list = ds.selection(col.next(), "checklist", "extras");
+        let list = ds.selection(col.next(), "checklist", "extras", true);
         let extra = list.add_option("fries", false);
         extra.label().text("Fries");
         extra.set_value(true);
@@ -567,7 +568,7 @@ fn controls_hidden_by_a_select_keep_their_values() {
         let col = site.fragment();
         // A choice between two text inputs; the one not chosen is hidden by the
         // `select`, which keeps its node (and so its value) for when it comes back.
-        let choice = ds.selection(col.next(), "segmented", "which");
+        let choice = ds.selection(col.next(), "segmented", "which", false);
         for value in ["a", "b"] {
             choice.add_option(value, value == "a").label().text(value);
         }

@@ -219,7 +219,8 @@ impl GalleryDS {
         choices: &[&'static str],
         default_value: &str,
     ) -> Arc<dyn SelectionControl> {
-        let group = self.selection(site, "segmented", id);
+        // One choice at a time: selecting one turns the previous one off.
+        let group = self.selection(site, "segmented", id, false);
         group.label().text(label);
         for choice in choices {
             let option = group.add_option(choice, *choice == default_value);

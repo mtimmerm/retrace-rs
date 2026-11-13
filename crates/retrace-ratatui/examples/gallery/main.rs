@@ -138,7 +138,8 @@ impl ComponentImpl for Gallery {
         sidebar.init_str("padding", "0,1");
 
         // The nav selector that chooses the demo to show.
-        let nav = ds.selection(sidebar.content(), "radio", "nav");
+        // One demo at a time: selecting one turns the previous one off.
+        let nav = ds.selection(sidebar.content(), "radio", "nav", false);
 
         // The demo, in a panel that fills the rest of the row.
         let panel = ds.container(cells.next(), "panel");
@@ -164,8 +165,8 @@ impl ComponentImpl for Gallery {
             }
         }
         if !did_select {
-            // Nothing is chosen (briefly, while the presenter turns one option off
-            // before turning another on): show nothing, but keep the demos' state.
+            // Nothing is chosen.  The user can't turn a radio button off, but an
+            // application could: show nothing, but keep the demos' state.
             panel.title().blank();
             panel.content().select("");
         }
