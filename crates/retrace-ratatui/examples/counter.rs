@@ -16,7 +16,7 @@ use parking_lot::Mutex;
 use ratatui::crossterm::event::{KeyCode, KeyModifiers};
 use retrace::components::{BuildResult, ComponentBase, ComponentImpl, ComponentImplDelegate};
 use retrace::core::ChildPosition;
-use retrace::element::RetracePanelHandler;
+use retrace::element::RetraceAppHandler;
 use retrace::flex::ErrorReporter;
 use retrace::mutex_refresh::refresh_lock;
 use retrace::protocol::ElementUiHost;
@@ -43,8 +43,8 @@ impl ComponentImpl for Counter {
         // one, so the text above shows the new count.
         let mut count = refresh_lock(&self.count, target.context());
         let ds = &self.ds;
-        let stack = target.fragment();
-        let window = ds.container(stack.next(), "col");
+        // The app's one window: whatever is at the root site is the app's windows.
+        let window = ds.container(target, "col");
         window.init_str("width", ",80,1");
         window.init_str("height", ",,1");
         window.init_str("justify", "end");
@@ -89,8 +89,8 @@ fn main() {
             count: Mutex::new(0),
         });
     };
-    // The panel root is a column; the counter's content goes in its main slot.
-    let handler = RetracePanelHandler::new(Arc::new(root), "container", "col", errors.clone());
+    // The counter's content goes in the main slot of the app's root: its windows.
+    let handler = RetraceAppHandler::new(Arc::new(root), errors.clone());
     let mut host = RatatuiUiHost::new(errors);
     register_default_widgets(&mut host);
     host.close_on(KeyCode::Esc, KeyModifiers::NONE);

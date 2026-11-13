@@ -1,4 +1,4 @@
-//! Tests of the ratatui presenter, driving a [`PanelSession`] on a `TestBackend` with a
+//! Tests of the ratatui presenter, driving a [`AppSession`] on a `TestBackend` with a
 //! real Retrace application behind it.
 
 use std::error::Error;
@@ -20,17 +20,16 @@ use retrace::components::{
 };
 use retrace::core::{ChildPosition, RefreshProc};
 use retrace::element::{
-    DisplayOnlyElementNode, ElementControl, ElementNodeImpl, RetracePanelHandler,
+    DisplayOnlyElementNode, ElementControl, ElementNodeImpl, RetraceAppHandler,
 };
 use retrace::flex::ErrorReporter;
 use retrace::protocol::{ElementId, INPUT_BLUR, INPUT_CLICK, INPUT_FOCUS, SLOT_MAIN};
 use retrace::standard_controls::{DisplayControlExt, StandardDS};
 use retrace::standard_elements::{SLOT_LABEL, StandardElementDS};
-use retrace_ratatui::standard_containers::ColElement;
 use retrace_ratatui::{
-    ElementWidget, ElementWidgetBase, ElementWidgetImpl, ElementWidgetImplDelegate, FocusEvent,
-    FocusEventKind, Message, PanelSession, RatatuiUiHost, SizeConstraint, SlotItem,
-    TerminalMetrics, WidgetEvent, WidgetInput, register_default_widgets,
+    AppSession, ElementWidget, ElementWidgetBase, ElementWidgetImpl, ElementWidgetImplDelegate,
+    FocusEvent, FocusEventKind, Message, RatatuiUiHost, SizeConstraint, SlotItem, TerminalMetrics,
+    WidgetEvent, WidgetInput, register_default_widgets,
 };
 
 // ---------------------------------------------------------------------------
@@ -45,27 +44,56 @@ type BuildProc = Arc<dyn Fn(&dyn ChildPosition) + Send + Sync>;
 struct Procedure {
     base: ComponentBase,
     build: BuildProc,
+    /// Whether to build in a single window, or at the app's root directly, where each
+    /// item is a window.
+    in_window: bool,
 }
 
 impl ComponentImpl for Procedure {
     fn base(&self) -> &ComponentBase {
         &self.base
     }
+    /// Build the procedure in a single window (a column that fills the terminal), or at
+    /// the root.
     fn build(&self, target: &dyn ChildPosition) -> BuildResult {
-        (self.build)(target);
+        if !self.in_window {
+            (self.build)(target);
+            return Ok(());
+        }
+        let window = target.reuse_or_set(
+            |old: &DisplayOnlyElementNode| {
+                old.base().reset();
+                true
+            },
+            |ctx| DisplayOnlyElementNode::new(ctx.clone(), "container", "col"),
+        );
+        window.init_str("width", ",");
+        window.init_str("height", ",");
+        (self.build)(window.slot(SLOT_MAIN));
         Ok(())
     }
 }
 
-/// A root component that places a [`Procedure`] at the root.
+/// A root component that places a [`Procedure`] at the root, building in the app's
+/// only window.
 fn procedure_root(
     build: impl Fn(&dyn ChildPosition) + Send + Sync + 'static,
+) -> impl EncapsulatedComponent + 'static {
+    procedure_at_root(build, true)
+}
+
+/// A root component that places a [`Procedure`] at the root, building in a single
+/// window if `in_window`, or at the root itself, where each item is a window.
+fn procedure_at_root(
+    build: impl Fn(&dyn ChildPosition) + Send + Sync + 'static,
+    in_window: bool,
 ) -> impl EncapsulatedComponent + 'static {
     let build: BuildProc = Arc::new(build);
     move |site: &dyn ChildPosition| {
         site.set(Procedure {
             base: ComponentBase::new(site.context().clone()),
             build: build.clone(),
+            in_window,
         });
     }
 }
@@ -178,18 +206,10 @@ impl ElementWidgetImpl for Bracketed {
 // Harness
 // ---------------------------------------------------------------------------
 
-/// A host that knows the root `panel/` (a column) and `button/bracket` (a
-/// [`Bracketed`]) besides the standard containers and the default widgets, reporting
-/// errors to `errors`.
+/// A host that knows `button/bracket` (a [`Bracketed`]) besides the standard
+/// containers and the default widgets, reporting errors to `errors`.
 fn host(errors: &Arc<Errors>) -> RatatuiUiHost {
     let mut host = RatatuiUiHost::new(errors.clone());
-    host.register(
-        "panel",
-        "",
-        |id: ElementId, iface: &str, style: &str, errors: Arc<dyn ErrorReporter>| {
-            ColElement::new(id, iface, style, errors) as Arc<dyn ElementWidget>
-        },
-    );
     host.register("button", "bracket", Bracketed::create);
     register_default_widgets(&mut host);
     host
@@ -199,17 +219,16 @@ fn host(errors: &Arc<Errors>) -> RatatuiUiHost {
 /// receiver of the messages the application queues.
 fn session(
     build: impl Fn(&dyn ChildPosition) + Send + Sync + 'static,
-) -> (PanelSession<TestBackend>, Receiver<Message>, Arc<Errors>) {
+) -> (AppSession<TestBackend>, Receiver<Message>, Arc<Errors>) {
     let errors = Arc::new(Errors::default());
-    let handler =
-        RetracePanelHandler::new(Arc::new(procedure_root(build)), "panel", "", errors.clone());
+    let handler = RetraceAppHandler::new(Arc::new(procedure_root(build)), errors.clone());
     let terminal = Terminal::new(TestBackend::new(20, 5)).unwrap();
     let (session, receiver) = host(&errors).session(terminal, Box::new(handler));
     (session, receiver, errors)
 }
 
 /// The rows of the terminal, trimmed on the right.
-fn screen(session: &PanelSession<TestBackend>) -> Vec<String> {
+fn screen(session: &AppSession<TestBackend>) -> Vec<String> {
     let buffer = session.terminal().backend().buffer();
     let area = buffer.area;
     (0..area.height)
@@ -307,7 +326,7 @@ fn a_ping_rebuilds_and_redraws() {
     session.draw().unwrap();
     assert_eq!(screen(&session)[0], "one");
 
-    // The application changes its state and asks for a refresh: the panel queues a
+    // The application changes its state and asks for a refresh: the app queues a
     // ping of the root through its connection, and the pong rebuilds the UI.
     *text.lock().unwrap() = "two".to_owned();
     (refresh.lock().unwrap().as_ref().unwrap())();
@@ -353,7 +372,7 @@ fn a_mouse_click_goes_to_the_element_under_it() {
 }
 
 #[test]
-fn ctrl_c_closes_the_panel() {
+fn ctrl_c_closes_the_app() {
     let (mut session, _, _) = session(|site| site.text("x"));
     assert!(!session.is_closed());
     session.handle(Message::Event(Event::Key(KeyEvent::new(
@@ -494,13 +513,11 @@ fn terminal_metrics_reach_every_element_and_resizes_are_broadcast() {
 
     let ds = StandardElementDS::new();
     let errors = Arc::new(Errors::default());
-    let handler = RetracePanelHandler::new(
+    let handler = RetraceAppHandler::new(
         Arc::new(procedure_root(move |site| {
             let row = ds.container(site, "row");
             ds.icon(row.content(), "ruler");
         })),
-        "panel",
-        "",
         errors.clone(),
     );
     let mut host = host(&errors);
@@ -816,7 +833,7 @@ fn stack_places_children_in_both_directions() {
 fn padding_is_inside_the_border_and_included_in_a_specified_size() {
     let ds = StandardElementDS::new();
     let errors = Arc::new(Errors::default());
-    let handler = RetracePanelHandler::new(
+    let handler = RetraceAppHandler::new(
         Arc::new(procedure_root(move |site| {
             let list = site.fragment();
             // A padded button beside some text, so that it isn't stretched: the padding
@@ -847,8 +864,6 @@ fn padding_is_inside_the_border_and_included_in_a_specified_size() {
             row.slot(SLOT_MAIN).text("y");
             list.next().text("Bye");
         })),
-        "panel",
-        "",
         errors.clone(),
     );
     let terminal = Terminal::new(TestBackend::new(20, 8)).unwrap();
@@ -859,4 +874,80 @@ fn padding_is_inside_the_border_and_included_in_a_specified_size() {
         [" [ OK ] x", "", "  y", "", "Bye", "", "", ""]
     );
     assert!(errors.0.lock().unwrap().is_empty());
+}
+
+#[test]
+fn windows_stack_and_only_the_top_one_takes_input() {
+    let ds = StandardElementDS::new();
+    let clicks = Arc::new(Mutex::new(Vec::<&str>::new()));
+    let dialog_open = Arc::new(AtomicBool::new(true));
+    let (c, open) = (clicks.clone(), dialog_open.clone());
+    let errors = Arc::new(Errors::default());
+    let build = move |site: &dyn ChildPosition| {
+        // Each item at the root is a window: a full-size one, and a dialog over it.
+        let windows = site.fragment();
+        let main = ds.container(windows.next(), "col");
+        main.init_str("width", ",");
+        main.init_str("height", ",");
+        let under = ds.button(main.content(), "bracket", "under");
+        under.label().text("Under");
+        if under.is_clicked() {
+            c.lock().unwrap().push("under");
+        }
+        if open.load(Ordering::SeqCst) {
+            let dialog = ds.container(windows.next(), "row");
+            let top = ds.button(dialog.content(), "bracket", "top");
+            top.label().text("Top");
+            if top.is_clicked() {
+                c.lock().unwrap().push("top");
+                open.store(false, Ordering::SeqCst);
+                (site.context().refresh_proc())();
+            }
+        }
+    };
+    let handler = RetraceAppHandler::new(Arc::new(procedure_at_root(build, false)), errors.clone());
+    let terminal = Terminal::new(TestBackend::new(20, 5)).unwrap();
+    let (mut session, _) = host(&errors).session(terminal, Box::new(handler));
+    session.draw().unwrap();
+    // The dialog is sized by its content and centered over the window under it.
+    assert_eq!(screen(&session), ["[Under]", "", "     [Top]", "", ""]);
+
+    // A press on the window under the dialog goes nowhere; Tab finds only the dialog.
+    session.handle(click(1, 0));
+    session.handle(key(KeyCode::Tab));
+    session.handle(key(KeyCode::Enter));
+    assert_eq!(*clicks.lock().unwrap(), ["top"]);
+
+    // The dialog closed itself, so the window under it takes input again.
+    session.draw().unwrap();
+    assert_eq!(screen(&session)[2], "");
+    session.handle(key(KeyCode::Tab));
+    session.handle(key(KeyCode::Enter));
+    assert_eq!(*clicks.lock().unwrap(), ["top", "under"]);
+    assert!(errors.0.lock().unwrap().is_empty());
+}
+
+#[test]
+fn the_root_element_is_the_presenters() {
+    let errors = Arc::new(Errors::default());
+    // An app handler that tries to create the root, as the old protocol had it.
+    struct CreatesRoot;
+    impl retrace::protocol::ElementAppHandler for CreatesRoot {
+        fn handle_create(
+            &mut self,
+            _connection: Arc<dyn retrace::protocol::ElementAppConnection>,
+            update_sink: &mut dyn retrace::protocol::ElementAppUpdateSink,
+        ) {
+            update_sink.create_element(retrace::protocol::TARGET_ID_ROOT, "container", "col");
+        }
+    }
+    let terminal = Terminal::new(TestBackend::new(20, 5)).unwrap();
+    let (mut session, _) = host(&errors).session(terminal, Box::new(CreatesRoot));
+    session.draw().unwrap();
+    assert_eq!(
+        *errors.0.lock().unwrap(),
+        [
+            "Creating an element: the root element is the presenter's, so it can't be created (with iface \"container\" and style \"col\")"
+        ]
+    );
 }

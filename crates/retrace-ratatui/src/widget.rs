@@ -277,7 +277,7 @@ impl<E> WidgetEvent<E> {
 
 /// A presenter-side element.
 ///
-/// The host keeps every element of a panel as an `Arc<dyn ElementWidget>`, indexed by
+/// The host keeps every element of an app as an `Arc<dyn ElementWidget>`, indexed by
 /// ID and arranged in a tree through the elements' slots.  The methods are grouped into
 /// the protocol updates the host applies, the layout and rendering it drives every
 /// frame, and the input that is routed down the tree.  All methods take `&self`: a
@@ -303,12 +303,12 @@ pub trait ElementWidget: Send + Sync {
     // ---- Protocol updates ------------------------------------------------------
 
     /// Set a property.  See
-    /// [`ElementPanelUpdateSink::set_element_prop`](retrace::protocol::ElementPanelUpdateSink::set_element_prop).
+    /// [`ElementAppUpdateSink::set_element_prop`](retrace::protocol::ElementAppUpdateSink::set_element_prop).
     /// Returns `true` if this invalidated the element's layout constraints.
     fn set_prop(&self, name: &str, value: &PropValue<'_>) -> bool;
 
     /// Set the complete set of events the element listens for.  See
-    /// [`ElementPanelUpdateSink::set_element_listeners`](retrace::protocol::ElementPanelUpdateSink::set_element_listeners).
+    /// [`ElementAppUpdateSink::set_element_listeners`](retrace::protocol::ElementAppUpdateSink::set_element_listeners).
     /// Returns `true` if this invalidated the element's layout constraints.
     fn set_listeners(&self, events: &[&str]) -> bool;
 

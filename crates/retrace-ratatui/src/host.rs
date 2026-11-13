@@ -1,19 +1,26 @@
-//! The host: runs an application's panel handler on a ratatui terminal.
+//! The host: runs an application's app handler on a ratatui terminal.
 //!
 //! [`RatatuiUiHost`] is the [`ElementUiHost`] of this crate.  Its [`run`](RatatuiUiHost::run)
-//! sets the terminal up with crossterm, creates a [`PanelSession`] for the application's
-//! main panel, and processes messages until the panel is closed.  The session is also
-//! usable on its own, with any ratatui backend, which is how the crate is tested.
+//! sets the terminal up with crossterm, creates an [`AppSession`] for the application,
+//! and processes messages until the app is closed.  The session is also usable on its
+//! own, with any ratatui backend, which is how the crate is tested.
+//!
+//! # Windows
+//!
+//! The root of the element tree is an [`AppRoot`](crate::app_root::AppRoot), which the
+//! host provides: the application puts its windows in its main slot.  A terminal shows
+//! them stacked, the last on top, and only the top window receives input.
 //!
 //! # Input
 //!
-//! Every terminal event is handed to the root widget, and the widgets route it down
+//! Every terminal event is handed to the root widget, which hands it to the top window,
+//! and the widgets route it down
 //! the tree (see the [widget module docs](crate::widget#input)).  A key press that no
 //! widget consumes is turned into a focus change where it is one: Tab and Shift+Tab
 //! move the focus forward and back in tab order, and the arrow keys move it in their
 //! direction, towards the element best aligned with the current focus center.  A move
 //! that runs off the end starts again from the beginning.  Ctrl+C (and any other key registered with
-//! [`RatatuiUiHost::close_on`]) closes the panel.  What an element does with input is
+//! [`RatatuiUiHost::close_on`]) closes the app.  What an element does with input is
 //! up to its widget; the input the widgets generate in response (such as
 //! [`INPUT_CLICK`](retrace::protocol::INPUT_CLICK)) is delivered to the application.
 
@@ -33,7 +40,7 @@ use ratatui::layout::Rect;
 use ratatui::{DefaultTerminal, Terminal, Viewport};
 use retrace::flex::ErrorReporter;
 use retrace::protocol::{
-    ElementId, ElementPanelConnection, ElementPanelHandler, ElementUiHost, INPUT_PONG,
+    ElementAppConnection, ElementAppHandler, ElementId, ElementUiHost, INPUT_PONG,
 };
 
 use crate::standard_containers::{ColElement, RowElement, StackElement};
@@ -44,27 +51,27 @@ use crate::widget::{
 };
 
 //=============================================================================
-// Messages and the panel connection
+// Messages and the app connection
 //=============================================================================
 
-/// Something for a [`PanelSession`] to process.
+/// Something for a [`AppSession`] to process.
 #[derive(Debug)]
 pub enum Message {
     /// A terminal event.
     Event(Event),
-    /// A ping of an element (see [`ElementPanelConnection::ping`]), to be answered with
+    /// A ping of an element (see [`ElementAppConnection::ping`]), to be answered with
     /// an [`INPUT_PONG`] event.
     Ping(ElementId),
-    /// Close the panel.
+    /// Close the app.
     Close,
 }
 
-/// The application's connection to the panel: it queues messages for the session.
-struct PanelConnection {
+/// The application's connection to the app: it queues messages for the session.
+struct AppConnection {
     sender: Sender<Message>,
 }
 
-impl ElementPanelConnection for PanelConnection {
+impl ElementAppConnection for AppConnection {
     fn close(&self) {
         let _ = self.sender.send(Message::Close);
     }
@@ -75,19 +82,19 @@ impl ElementPanelConnection for PanelConnection {
 }
 
 //=============================================================================
-// The panel session
+// The app session
 //=============================================================================
 
-/// A panel being presented on a ratatui terminal: the application's handler, the tree
+/// An app being presented on a ratatui terminal: the application's handler, the tree
 /// of elements it has created, and the keyboard focus.
 ///
 /// The session is driven by [messages](Message): [`handle`](Self::handle) applies one
-/// to the panel, and [`draw`](Self::draw) renders the result.  [`RatatuiUiHost::run`]
+/// to the app, and [`draw`](Self::draw) renders the result.  [`RatatuiUiHost::run`]
 /// feeds it terminal events, pings, and closes; a test can feed it whatever it likes on
 /// a [`TestBackend`](ratatui::backend::TestBackend).
-pub struct PanelSession<B: Backend> {
+pub struct AppSession<B: Backend> {
     terminal: Terminal<B>,
-    handler: Box<dyn ElementPanelHandler>,
+    handler: Box<dyn ElementAppHandler>,
     factories: FactoryMap,
     error_reporter: Arc<dyn ErrorReporter>,
     tree: ElementTree,
@@ -99,24 +106,24 @@ pub struct PanelSession<B: Backend> {
     root_area: Rect,
     root_has_focus: bool,
     sender: Sender<Message>,
-    /// The key presses that close the panel.
+    /// The key presses that close the app.
     close_keys: Vec<(KeyCode, KeyModifiers)>,
     closed: bool,
 }
 
-impl<B: Backend> PanelSession<B> {
-    /// Create the panel: the handler renders its initial UI, which is not drawn until
+impl<B: Backend> AppSession<B> {
+    /// Create the app: the handler renders its initial UI, which is not drawn until
     /// [`draw`](Self::draw).  Messages the application queues through its connection
     /// (pings and closes) arrive on `receiver`.
     fn create(
         terminal: Terminal<B>,
-        mut handler: Box<dyn ElementPanelHandler>,
+        mut handler: Box<dyn ElementAppHandler>,
         factories: FactoryMap,
         error_reporter: Arc<dyn ErrorReporter>,
         close_keys: Vec<(KeyCode, KeyModifiers)>,
     ) -> (Self, Receiver<Message>) {
         let (sender, receiver) = channel();
-        let connection = Arc::new(PanelConnection {
+        let connection = Arc::new(AppConnection {
             sender: sender.clone(),
         });
         let metrics = terminal
@@ -164,12 +171,12 @@ impl<B: Backend> PanelSession<B> {
         &mut self.terminal
     }
 
-    /// Whether the panel has been closed; nothing more should be done with it.
+    /// Whether the app has been closed; nothing more should be done with it.
     pub fn is_closed(&self) -> bool {
         self.closed
     }
 
-    /// Draw the panel, after determining the elements' layout constraints.
+    /// Draw the app, after determining the elements' layout constraints.
     pub fn draw(&mut self) -> Result<(), B::Error> {
         let root = self.tree.root().clone();
         // Nothing is rendered with invalid constraints: running both layout passes on the
@@ -191,7 +198,7 @@ impl<B: Backend> PanelSession<B> {
         Ok(())
     }
 
-    /// Apply a message to the panel.  Nothing is drawn; call [`draw`](Self::draw) once
+    /// Apply a message to the app.  Nothing is drawn; call [`draw`](Self::draw) once
     /// the pending messages are processed.
     pub fn handle(&mut self, message: Message) {
         if self.closed {
@@ -388,7 +395,7 @@ impl RatatuiUiHost {
             .insert((iface.to_owned(), style.to_owned()), Arc::new(factory));
     }
 
-    /// Add a key press that closes the panel, and so exits the application.  Ctrl+C
+    /// Add a key press that closes the app, and so exits the application.  Ctrl+C
     /// does from the start.
     pub fn close_on(&mut self, code: KeyCode, modifiers: KeyModifiers) {
         self.close_keys.push((code, modifiers));
@@ -399,16 +406,16 @@ impl RatatuiUiHost {
         self.mouse = enabled;
     }
 
-    /// Create a session presenting `handler`'s panel on `terminal`, with this host's
+    /// Create a session presenting `handler`'s app on `terminal`, with this host's
     /// factories.  The handler's initial UI is created; messages the application queues
     /// through its connection arrive on the returned receiver, and the caller is
     /// responsible for feeding them (and any terminal events) to the session.
     pub fn session<B: Backend>(
         &self,
         terminal: Terminal<B>,
-        handler: Box<dyn ElementPanelHandler>,
-    ) -> (PanelSession<B>, Receiver<Message>) {
-        PanelSession::create(
+        handler: Box<dyn ElementAppHandler>,
+    ) -> (AppSession<B>, Receiver<Message>) {
+        AppSession::create(
             terminal,
             handler,
             self.factories.clone(),
@@ -417,12 +424,12 @@ impl RatatuiUiHost {
         )
     }
 
-    /// Run the main panel on `terminal` until it is closed, with terminal events read
+    /// Run the app on `terminal` until it is closed, with terminal events read
     /// on a background thread.
     fn run_on(
         &self,
         terminal: DefaultTerminal,
-        handler: Box<dyn ElementPanelHandler>,
+        handler: Box<dyn ElementAppHandler>,
     ) -> io::Result<()> {
         let (mut session, receiver) = self.session(terminal, handler);
         let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -467,9 +474,9 @@ impl RatatuiUiHost {
 }
 
 impl ElementUiHost for RatatuiUiHost {
-    /// Take over the terminal, run the application until its main panel is closed, and
+    /// Take over the terminal, run the application until it is closed, and
     /// restore the terminal.  Blocks for the life of the application.
-    fn run(&self, main_panel_handler: Box<dyn ElementPanelHandler>) {
+    fn run(&self, app_handler: Box<dyn ElementAppHandler>) {
         // Without a real terminal (in a debugger's console, say), the reported size is
         // degenerate: draw into a fixed area the size of the default metrics, which is
         // what the layout assumes in that case (see `TerminalMetrics::clamped`).
@@ -484,7 +491,7 @@ impl ElementUiHost for RatatuiUiHost {
         if self.mouse {
             let _ = execute!(io::stdout(), EnableMouseCapture);
         }
-        let result = self.run_on(terminal, main_panel_handler);
+        let result = self.run_on(terminal, app_handler);
         if self.mouse {
             let _ = execute!(io::stdout(), DisableMouseCapture);
         }

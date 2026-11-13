@@ -1,4 +1,4 @@
-//! The tree of elements in a panel, and the protocol update sink that maintains it.
+//! The tree of elements in an app, and the protocol update sink that maintains it.
 
 use std::collections::HashMap;
 use std::error::Error;
@@ -12,9 +12,10 @@ use retrace::core::TextContentSink;
 use retrace::flex::ErrorReporter;
 use retrace::prop_value::PropValue;
 use retrace::protocol::{
-    ElementContentProvider, ElementContentSink, ElementId, ElementPanelUpdateSink, TARGET_ID_ROOT,
+    ElementAppUpdateSink, ElementContentProvider, ElementContentSink, ElementId, TARGET_ID_ROOT,
 };
 
+use crate::app_root::AppRoot;
 use crate::widget::{
     ElementWidget, ElementWidgetBase, ElementWidgetFactory, ElementWidgetImpl,
     ElementWidgetImplDelegate, SizeConstraint, SlotItem, TerminalMetrics,
@@ -104,13 +105,35 @@ impl ElementWidgetImpl for UnsupportedWidget {
     fn render(&self, _area: Rect, _buf: &mut Buffer) {}
 }
 
+/// The error reported when an application tries to create the root element, which is
+/// the presenter's.
+#[derive(Debug)]
+pub struct RootIsPresenters {
+    /// The interface name the application gave.
+    pub iface: String,
+    /// The style the application gave.
+    pub style: String,
+}
+
+impl fmt::Display for RootIsPresenters {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "the root element is the presenter's, so it can't be created (with iface {:?} and style {:?})",
+            self.iface, self.style
+        )
+    }
+}
+
+impl Error for RootIsPresenters {}
+
 //=============================================================================
 // The element tree
 //=============================================================================
 
-/// The elements of a panel, indexed by ID, with the panel root as element
-/// [`TARGET_ID_ROOT`].  The root is created by the application like any other element;
-/// until it is, it is an [`UnsupportedWidget`].
+/// The elements of an app, indexed by ID, with the app's root as element
+/// [`TARGET_ID_ROOT`]: an [`AppRoot`], which the presenter provides, and whose main
+/// slot holds the app's windows.
 pub(crate) struct ElementTree {
     elements: HashMap<ElementId, Arc<dyn ElementWidget>>,
     /// The element whose slot each element was last placed in.  Elements don't know
@@ -120,11 +143,9 @@ pub(crate) struct ElementTree {
 }
 
 impl ElementTree {
-    /// A tree whose root is not yet created: an [`UnsupportedWidget`], which presents
-    /// nothing, until the application creates the root element.
+    /// A tree with just its root, which has no windows yet.
     pub(crate) fn new(error_reporter: Arc<dyn ErrorReporter>) -> Self {
-        let root: Arc<dyn ElementWidget> =
-            UnsupportedWidget::new(TARGET_ID_ROOT, "", "", error_reporter);
+        let root: Arc<dyn ElementWidget> = AppRoot::new(error_reporter);
         Self {
             elements: HashMap::new(),
             parents: HashMap::new(),
@@ -150,7 +171,7 @@ impl ElementTree {
         }
     }
 
-    /// The panel root.
+    /// The app's root.
     pub(crate) fn root(&self) -> &Arc<dyn ElementWidget> {
         &self.root
     }
@@ -169,7 +190,7 @@ impl ElementTree {
 // The update sink
 //=============================================================================
 
-/// The [`ElementPanelUpdateSink`] through which the application updates a panel: each
+/// The [`ElementAppUpdateSink`] through which the application updates its UI: each
 /// update is applied to the [`ElementTree`], creating widgets with the factories.
 pub(crate) struct TreeUpdater<'a> {
     pub(crate) tree: &'a mut ElementTree,
@@ -177,8 +198,18 @@ pub(crate) struct TreeUpdater<'a> {
     pub(crate) error_reporter: &'a Arc<dyn ErrorReporter>,
 }
 
-impl ElementPanelUpdateSink for TreeUpdater<'_> {
+impl ElementAppUpdateSink for TreeUpdater<'_> {
     fn create_element(&mut self, target_id: ElementId, iface: &str, style: &str) {
+        if target_id == TARGET_ID_ROOT {
+            self.error_reporter.report(
+                "Creating an element",
+                &RootIsPresenters {
+                    iface: iface.to_owned(),
+                    style: style.to_owned(),
+                },
+            );
+            return;
+        }
         let widget = match self.factories.get(&(iface.to_owned(), style.to_owned())) {
             Some(factory) => factory.create(target_id, iface, style, self.error_reporter.clone()),
             None => {
@@ -192,13 +223,8 @@ impl ElementPanelUpdateSink for TreeUpdater<'_> {
                 UnsupportedWidget::new(target_id, iface, style, self.error_reporter.clone())
             }
         };
-        // IDs are reused once freed: whatever was there is simply replaced.  The root
-        // is created the same way as any other element.
-        if target_id == TARGET_ID_ROOT {
-            self.tree.root = widget;
-        } else {
-            self.tree.elements.insert(target_id, widget);
-        }
+        // IDs are reused once freed: whatever was there is simply replaced.
+        self.tree.elements.insert(target_id, widget);
     }
 
     fn set_element_listeners(&mut self, target_id: ElementId, events: &[&str]) {

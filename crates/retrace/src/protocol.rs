@@ -9,15 +9,17 @@
 //!
 //! In an element-based UI as defined by this protocol:
 //!
-//! - The UI consists of a main window and a number of other windows;
-//! - Each window has a "panel" as its main content area;
-//! - A panel is the root of a tree of elements, which defines the UI in the panel;
-//! - Each element in a panel has a unique integer ID.  The panel itself has ID 0
-//!   ([`TARGET_ID_ROOT`]);
+//! - An *app*'s UI is a tree of elements, each with a unique integer ID.  The root,
+//!   with ID 0 ([`TARGET_ID_ROOT`]), is provided by the presenter;
+//! - The items in the root's main slot are the app's *windows*.  A presenter that can
+//!   show several windows shows each in a window of its own; one that can't (in a
+//!   terminal, say) shows them stacked, and only the topmost one receives input.  Either
+//!   way, the application controls its windows and dialogs through the content of the
+//!   root;
 //! - An automatic layout algorithm is applied to position elements in the UI;
-//! - Elements and panels have properties that can be set to control their appearance
-//!   and behaviour;
-//! - Elements and panels can capture and report user input.
+//! - Elements have properties that can be set to control their appearance and
+//!   behaviour;
+//! - Elements can capture and report user input.
 //!
 //! The protocol defined in this module is completely independent of the Retrace
 //! UI-building framework.  The [`element`](crate::element) module links the two together
@@ -26,10 +28,10 @@
 //!
 //! The roles in the protocol are:
 //!
-//! - The **presenter** implements [`ElementUiHost`], [`ElementPanelConnection`],
-//!   [`ElementPanelUpdateSink`], and [`ElementContentSink`].  It owns the windows and
+//! - The **presenter** implements [`ElementUiHost`], [`ElementAppConnection`],
+//!   [`ElementAppUpdateSink`], and [`ElementContentSink`].  It owns the windows and
 //!   the element trees, and delivers input.
-//! - The **application** implements [`ElementPanelHandler`] (and, when it has content to
+//! - The **application** implements [`ElementAppHandler`] (and, when it has content to
 //!   send, [`ElementContentProvider`]).  It decides what elements exist and how they
 //!   respond to input.
 
@@ -42,7 +44,7 @@ use crate::prop_value::PropValue;
 // Input event / value names
 //=============================================================================
 
-/// Event sent in response to [`ElementPanelConnection::ping`].
+/// Event sent in response to [`ElementAppConnection::ping`].
 pub const INPUT_PONG: &str = "!";
 /// The element was clicked or activated.
 pub const INPUT_CLICK: &str = "c";
@@ -66,26 +68,27 @@ pub const INPUT_MOVE_LEFT: &str = "<<";
 pub const INPUT_MOVE_RIGHT: &str = ">>";
 
 /// The name of "the value of the element", as reported through
-/// [`ElementPanelHandler::handle_input_value`] by input controls.
+/// [`ElementAppHandler::handle_input_value`] by input controls.
 pub const INPUT_VALUE: &str = "=";
 
 //=============================================================================
 // Slots and IDs
 //=============================================================================
 
-/// The name of the main content slot of an element (or of the panel root).
+/// The name of the main content slot of an element.  In the app's root, it holds the
+/// windows.
 pub const SLOT_MAIN: &str = "";
 
 /// UIs are built from "elements", and each element has an integer ID of this type.
-/// ID 0 ([`TARGET_ID_ROOT`]) is the root element of the panel that contains the UI,
-/// which the application creates like any other element; the panel presents whatever
-/// is at the root.  IDs are assigned by the application for each panel.
+/// ID 0 ([`TARGET_ID_ROOT`]) is the root element of the app, which the presenter
+/// provides.  The application assigns the IDs of the elements it creates.
 ///
-/// Note that panel implementations will use element IDs as array indexes, so they are
-/// expected to be small integers, tightly packed and reused where possible.
+/// Note that presenters will use element IDs as array indexes, so they are expected to
+/// be small integers, tightly packed and reused where possible.
 pub type ElementId = u32;
 
-/// The element ID of the panel root, which the application creates before using it.
+/// The element ID of the app's root element, which the presenter provides.  The items
+/// in its main slot are the app's windows.
 pub const TARGET_ID_ROOT: ElementId = 0;
 
 //=============================================================================
@@ -97,15 +100,16 @@ pub trait ElementUiHost {
     /// Run an application.
     ///
     /// This creates or connects to the main application window and processes the UI,
-    /// driving `main_panel_handler` with the panel lifecycle and input.  The host takes
+    /// driving `app_handler` with the app's lifecycle and input.  The host takes
     /// ownership of the handler, and calls it only from the thread that processes the
     /// UI.  Whether this call blocks until the application is done, or returns
     /// immediately and processes the UI elsewhere, depends on the host.
-    fn run(&self, main_panel_handler: Box<dyn ElementPanelHandler>);
+    fn run(&self, app_handler: Box<dyn ElementAppHandler>);
 }
 
-/// A panel handler defines the user interface in a panel (like the content area of a
-/// window), by implementing lifecycle and input-processing methods.
+/// An app handler defines an application's user interface, by implementing lifecycle
+/// and input-processing methods.  Its UI is what it puts in the app's root element: its
+/// windows, and their content.
 ///
 /// All methods but [`handle_create`](Self::handle_create) have default no-op
 /// implementations, so that backward compatibility can be maintained when new features
@@ -113,20 +117,20 @@ pub trait ElementUiHost {
 ///
 /// A handler is owned by the presenter and may be driven from whatever thread the
 /// presenter uses, hence `Send`.
-pub trait ElementPanelHandler: Send {
-    /// Handle the creation of the panel by rendering the initial UI.
+pub trait ElementAppHandler: Send {
+    /// Handle the creation of the app by rendering its initial UI.
     ///
-    /// * `connection` is the long-lived connection to the panel.  It can be remembered
-    ///   and used asynchronously.
-    /// * `update_sink` should be used to render the panel UI.  It is only valid for the
+    /// * `connection` is the long-lived connection to the app.  It can be remembered and
+    ///   used asynchronously.
+    /// * `update_sink` should be used to render the app's UI.  It is only valid for the
     ///   duration of this call.
     fn handle_create(
         &mut self,
-        connection: Arc<dyn ElementPanelConnection>,
-        update_sink: &mut dyn ElementPanelUpdateSink,
+        connection: Arc<dyn ElementAppConnection>,
+        update_sink: &mut dyn ElementAppUpdateSink,
     );
 
-    /// Called when the panel is removed from the UI.
+    /// Called when the app is closed.
     fn handle_drop(&mut self) {}
 
     /// Handle an event notification sent from an element.
@@ -138,7 +142,7 @@ pub trait ElementPanelHandler: Send {
     fn handle_input_event(
         &mut self,
         target_id: ElementId,
-        update_sink: &mut dyn ElementPanelUpdateSink,
+        update_sink: &mut dyn ElementAppUpdateSink,
         name: &str,
     ) {
         let _ = (target_id, update_sink, name);
@@ -154,7 +158,7 @@ pub trait ElementPanelHandler: Send {
     fn handle_input_value(
         &mut self,
         target_id: ElementId,
-        update_sink: &mut dyn ElementPanelUpdateSink,
+        update_sink: &mut dyn ElementAppUpdateSink,
         name: &str,
         value: &PropValue<'_>,
     ) {
@@ -169,7 +173,7 @@ pub trait ElementPanelHandler: Send {
     fn handle_resize(
         &mut self,
         target_id: ElementId,
-        update_sink: &mut dyn ElementPanelUpdateSink,
+        update_sink: &mut dyn ElementAppUpdateSink,
         name: &str,
         width: f64,
         height: f64,
@@ -182,18 +186,16 @@ pub trait ElementPanelHandler: Send {
 // Presenter-side interfaces
 //=============================================================================
 
-/// This connection is provided to the [`handle_create`](ElementPanelHandler::handle_create)
-/// method of a panel handler when the panel is first created.  It is a long-lived,
-/// thread-safe object.  It remains valid as long as a reference to it is held, although
-/// calling it after the panel is destroyed will not necessarily have any effect.
-pub trait ElementPanelConnection: Send + Sync {
-    /// Close the window/tab/etc. that contains the panel and release any resources
-    /// associated with it.
+/// This connection is provided to the [`handle_create`](ElementAppHandler::handle_create)
+/// method of an app handler when the app is created.  It is a long-lived, thread-safe
+/// object.  It remains valid as long as a reference to it is held, although calling it
+/// after the app is closed will not necessarily have any effect.
+pub trait ElementAppConnection: Send + Sync {
+    /// Close the app: all of its windows, and any resources associated with it.  To
+    /// close one window, remove it from the root instead.
     ///
-    /// If this is the main window panel, then the application will close.
-    ///
-    /// In environments where the application does not control its own exit, attempting
-    /// to close the main window will have no effect.
+    /// In environments where the application does not control its own exit, this will
+    /// have no effect.
     fn close(&self);
 
     /// Ping the identified element.  An event with name [`INPUT_PONG`] will be sent back
@@ -205,14 +207,14 @@ pub trait ElementPanelConnection: Send + Sync {
     fn ping(&self, target_id: ElementId);
 }
 
-/// This interface is used to update the UI content in a panel.  It is a short-lived
+/// This interface is used to update the UI content of an app.  It is a short-lived
 /// interface that is only valid during the handler method that it's passed to, and is
 /// written to by everything that completes during that call.
 ///
 /// Each element in the tree is identified by an integer `target_id`.  Target `0`
-/// ([`TARGET_ID_ROOT`]) is the panel's root element, which the application creates
-/// first; the panel presents whatever is at the root, and nothing until then.
-pub trait ElementPanelUpdateSink {
+/// ([`TARGET_ID_ROOT`]) is the app's root element, which the presenter provides: the
+/// application doesn't create it, and fills its main slot with the app's windows.
+pub trait ElementAppUpdateSink {
     /// Create a new element with ID `target_id`.
     ///
     /// If an element with ID `target_id` already exists, then it is disassociated from
@@ -221,8 +223,8 @@ pub trait ElementPanelUpdateSink {
     /// The type of an element is determined by its required "interface" (`iface`) and
     /// "style" (`style`).
     ///
-    /// * `target_id`: the target ID for the new element.  [`TARGET_ID_ROOT`] creates
-    ///   (or replaces) the panel's root element.
+    /// * `target_id`: the target ID for the new element.  It must not be
+    ///   [`TARGET_ID_ROOT`]: the root is the presenter's.
     /// * `iface`: the name of the element's interface.  This determines the types of
     ///   interactions that the element can support.  The set of supported interfaces is
     ///   independent of this protocol.  Applications should know which kinds of
@@ -243,8 +245,8 @@ pub trait ElementPanelUpdateSink {
     /// Set a property of the element at `target_id`.
     fn set_element_prop(&mut self, target_id: ElementId, name: &str, value: &PropValue<'_>);
 
-    /// Update the content of the element at `target_id`.  Use [`TARGET_ID_ROOT`] to
-    /// update the panel root content.
+    /// Update the content of the element at `target_id`.  Use [`TARGET_ID_ROOT`] and
+    /// [`SLOT_MAIN`] to set the app's windows.
     ///
     /// * `slot_name`: the name of the slot to update in the element.  The "main" content
     ///   slot, which most container elements support, is [`SLOT_MAIN`].

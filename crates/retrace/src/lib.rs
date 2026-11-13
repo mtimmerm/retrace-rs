@@ -41,8 +41,8 @@
 //! - [`protocol`] defines the element-based UI protocol, a native-language contract
 //!   between an application and a *presenter* that owns windows and element trees.
 //! - [`element`] links the protocol to the core: [`ElementNodeBase`](element::ElementNodeBase)
-//!   underlies every element node, and [`RetracePanelHandler`](element::RetracePanelHandler)
-//!   runs a component as the contents of a panel.
+//!   underlies every element node, and [`RetraceAppHandler`](element::RetraceAppHandler)
+//!   runs a component as an app, whose content is the app's windows.
 //! - [`standard_controls`] defines the standard control interfaces: the component
 //!   traits, whose implementations a *design system* aggregates, the control traits
 //!   that build procedures use, and [`StandardDS`](standard_controls::StandardDS), the

@@ -1,4 +1,4 @@
-//! Tests of the default widgets, driving a [`PanelSession`] on a `TestBackend` with a
+//! Tests of the default widgets, driving a [`AppSession`] on a `TestBackend` with a
 //! Retrace application built against the standard element design system.
 
 use std::error::Error;
@@ -16,12 +16,15 @@ use retrace::components::{
     BuildResult, ComponentBase, ComponentImpl, ComponentImplDelegate, EncapsulatedComponent,
 };
 use retrace::core::ChildPosition;
-use retrace::element::RetracePanelHandler;
+use retrace::element::{
+    DisplayOnlyElementNode, ElementControl, ElementNodeImpl, RetraceAppHandler,
+};
 use retrace::flex::ErrorReporter;
 use retrace::mutex_refresh::refresh_lock;
+use retrace::protocol::SLOT_MAIN;
 use retrace::standard_controls::{DisplayControlExt, SelectionControlExt, StandardDS};
 use retrace::standard_elements::StandardElementDS;
-use retrace_ratatui::{Message, PanelSession, RatatuiUiHost, register_default_widgets};
+use retrace_ratatui::{AppSession, Message, RatatuiUiHost, register_default_widgets};
 
 // ---------------------------------------------------------------------------
 // Harness
@@ -41,9 +44,23 @@ impl ComponentImpl for Procedure {
         &self.base
     }
     fn build(&self, target: &dyn ChildPosition) -> BuildResult {
-        (self.build)(target);
+        (self.build)(window(target).slot(SLOT_MAIN));
         Ok(())
     }
+}
+
+/// The app's only window, at `site`: a column that fills the terminal.
+fn window(site: &dyn ChildPosition) -> Arc<DisplayOnlyElementNode> {
+    let window = site.reuse_or_set(
+        |old: &DisplayOnlyElementNode| {
+            old.base().reset();
+            true
+        },
+        |ctx| DisplayOnlyElementNode::new(ctx.clone(), "container", "col"),
+    );
+    window.init_str("width", ",");
+    window.init_str("height", ",");
+    window
 }
 
 fn procedure_root(
@@ -76,14 +93,9 @@ fn session(
     width: u16,
     height: u16,
     build: impl Fn(&dyn ChildPosition) + Send + Sync + 'static,
-) -> (PanelSession<TestBackend>, Arc<Errors>) {
+) -> (AppSession<TestBackend>, Arc<Errors>) {
     let errors = Arc::new(Errors::default());
-    let handler = RetracePanelHandler::new(
-        Arc::new(procedure_root(build)),
-        "container",
-        "col",
-        errors.clone(),
-    );
+    let handler = RetraceAppHandler::new(Arc::new(procedure_root(build)), errors.clone());
     let mut host = RatatuiUiHost::new(errors.clone());
     register_default_widgets(&mut host);
     let terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
@@ -92,7 +104,7 @@ fn session(
 }
 
 /// The rows of the terminal, trimmed on the right.
-fn screen(session: &PanelSession<TestBackend>) -> Vec<String> {
+fn screen(session: &AppSession<TestBackend>) -> Vec<String> {
     let buffer = session.terminal().backend().buffer();
     let area = buffer.area;
     (0..area.height)
@@ -106,7 +118,7 @@ fn screen(session: &PanelSession<TestBackend>) -> Vec<String> {
 }
 
 /// Whether the cell at (`x`, `y`) is drawn in reverse video: the focus style.
-fn reversed(session: &PanelSession<TestBackend>, x: u16, y: u16) -> bool {
+fn reversed(session: &AppSession<TestBackend>, x: u16, y: u16) -> bool {
     session.terminal().backend().buffer()[(x, y)]
         .modifier
         .contains(Modifier::REVERSED)
@@ -126,7 +138,7 @@ fn click(column: u16, row: u16) -> Message {
 }
 
 /// Type `text` into the focused element.
-fn type_text(session: &mut PanelSession<TestBackend>, text: &str) {
+fn type_text(session: &mut AppSession<TestBackend>, text: &str) {
     for c in text.chars() {
         session.handle(key(KeyCode::Char(c)));
     }
@@ -523,7 +535,8 @@ impl ComponentImpl for Counter {
     }
     fn build(&self, target: &dyn ChildPosition) -> BuildResult {
         let mut count = refresh_lock(&self.count, target.context());
-        let col = target.fragment();
+        let window = window(target);
+        let col = window.slot(SLOT_MAIN).fragment();
         self.ds
             .string_formatter(col.next(), "text", &format!("Count: {}", *count));
         let up = self.ds.button(col.next(), "secondary", "up");
@@ -546,7 +559,7 @@ fn state_changed_through_a_refresh_lock_is_shown() {
             count: parking_lot::Mutex::new(0),
         });
     };
-    let handler = RetracePanelHandler::new(Arc::new(root), "container", "col", errors.clone());
+    let handler = RetraceAppHandler::new(Arc::new(root), errors.clone());
     let mut host = RatatuiUiHost::new(errors.clone());
     register_default_widgets(&mut host);
     let terminal = Terminal::new(TestBackend::new(20, 2)).unwrap();

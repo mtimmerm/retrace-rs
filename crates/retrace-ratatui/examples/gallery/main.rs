@@ -44,7 +44,7 @@ use retrace::components::{
     BuildResult, ComponentBase, ComponentImpl, ComponentImplDelegate, EncapsulatedComponent,
 };
 use retrace::core::ChildPosition;
-use retrace::element::RetracePanelHandler;
+use retrace::element::RetraceAppHandler;
 use retrace::flex::ErrorReporter;
 use retrace::protocol::ElementUiHost;
 use retrace::standard_controls::{DisplayControlExt, StandardDS};
@@ -120,10 +120,17 @@ impl ComponentImpl for Gallery {
     fn build(&self, target: &dyn ChildPosition) -> BuildResult {
         let ds = &*self.ds;
 
-        // The root element is a column: the sidebar and the demo side by side, and
-        // the key hints below them.  Layout properties that never change only need
-        // setting when an element is created, hence `init_prop`.
-        let column = target.fragment();
+        // What the gallery puts at its site is the app's windows: it has one, a column
+        // that fills the terminal.  A dialog would be a second window, on top of it.
+        // Layout properties that never change only need setting when an element is
+        // created, hence `init_*`.
+        let window = ds.container(target, "col");
+        window.init_str("width", ",");
+        window.init_str("height", ",");
+
+        // The window holds the sidebar and the demo side by side, and the key hints
+        // below them.
+        let column = window.content().fragment();
         let body = ds.container(column.next(), "row");
         body.init_number("gap", 1.0);
         body.init_str("height", ","); // Take all the height there is.
@@ -204,8 +211,8 @@ fn main() {
         screenshots(&host, &errors);
         return;
     }
-    // The panel's root element is a column; the gallery builds its content.
-    let handler = RetracePanelHandler::new(Arc::new(gallery(0)), "container", "col", errors);
+    // The gallery's content goes in the main slot of the app's root: its windows.
+    let handler = RetraceAppHandler::new(Arc::new(gallery(0)), errors);
     host.run(Box::new(handler));
 }
 
@@ -216,8 +223,7 @@ fn screenshots(host: &RatatuiUiHost, errors: &Arc<dyn ErrorReporter>) {
         .map(|(name, _)| *name)
         .collect();
     for (i, name) in names.iter().enumerate() {
-        let handler =
-            RetracePanelHandler::new(Arc::new(gallery(i)), "container", "col", errors.clone());
+        let handler = RetraceAppHandler::new(Arc::new(gallery(i)), errors.clone());
         let terminal = Terminal::new(TestBackend::new(100, 36)).expect("a test terminal");
         let (mut session, _receiver) = host.session(terminal, Box::new(handler));
         session.draw().expect("drawing on a test terminal");

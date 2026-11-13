@@ -198,7 +198,6 @@ fn create_builds_elements_and_root_content() {
     assert_eq!(
         log,
         [
-            "create #0 panel/",
             "create #1 container/panel",
             "create #2 booleanInput/switch",
             "prop #2 value=Bool(false)",
@@ -278,7 +277,6 @@ fn has_event_sees_events_from_the_previous_iteration() {
     assert_eq!(
         log,
         [
-            "create #0 panel/",
             "create #1 display/button",
             "listeners #1 c",
             "slot #0 \"\" = [#1]",
@@ -365,10 +363,7 @@ fn root_refresh_recompletes_the_tree_without_rerunning_the_root_component() {
         component(site, |base| Counter(base, builds));
     });
     let mut h = Harness::new(root);
-    assert_eq!(
-        h.create(),
-        ["create #0 panel/", "slot #0 \"\" = [\"build 1\"]"]
-    );
+    assert_eq!(h.create(), ["slot #0 \"\" = [\"build 1\"]"]);
     refresh_root(&refresh);
     assert_eq!(h.pings(), [TARGET_ID_ROOT]);
     assert_eq!(h.pong(), ["slot #0 \"\" = [\"build 2\"]"]);
@@ -408,14 +403,7 @@ fn archived_elements_free_their_ids_and_new_ones_reuse_them() {
         component(site, |base| Switcher(base, flag));
     });
     let mut h = Harness::new(root);
-    assert_eq!(
-        h.create(),
-        [
-            "create #0 panel/",
-            "create #1 display/a",
-            "slot #0 \"\" = [#1]"
-        ]
-    );
+    assert_eq!(h.create(), ["create #1 display/a", "slot #0 \"\" = [#1]"]);
 
     // Switch: element 1 is archived (its ID freed) and the new element reuses ID 1.
     *flag.lock().unwrap() = false;
@@ -461,14 +449,7 @@ fn dropped_element_nodes_release_their_ids() {
         component(site, |base| Switcher(base, flag));
     });
     let mut h = Harness::new(root);
-    assert_eq!(
-        h.create(),
-        [
-            "create #0 panel/",
-            "create #1 display/a",
-            "slot #0 \"\" = [#1]"
-        ]
-    );
+    assert_eq!(h.create(), ["create #1 display/a", "slot #0 \"\" = [#1]"]);
     *flag.lock().unwrap() = false;
     refresh_root(&refresh);
     assert_eq!(h.pong(), ["create #1 display/b", "slot #0 \"\" = [#1]"]);
@@ -542,10 +523,7 @@ fn child_site_shares_a_node_between_caller_and_component() {
         component(site, |base| Page(base, text));
     });
     let mut h = Harness::new(root);
-    assert_eq!(
-        h.create(),
-        ["create #0 panel/", "slot #0 \"\" = [\"Title\" \"first\"]"]
-    );
+    assert_eq!(h.create(), ["slot #0 \"\" = [\"Title\" \"first\"]"]);
 
     // Rebuilding with the same text changes nothing.
     refresh_root(&refresh);
@@ -591,7 +569,6 @@ fn slot_positions_stay_valid_and_can_be_held_together() {
     assert_eq!(
         h.create(),
         [
-            "create #0 panel/",
             "create #1 card/plain",
             "slot #1 \"title\" = [\"Title!\"]",
             "slot #1 \"body\" = [\"Body\"]",
@@ -616,10 +593,7 @@ fn build_errors_are_reported_not_propagated() {
     let mut h = Harness::new(|site: &dyn ChildPosition| {
         component(site, Failing);
     });
-    assert_eq!(
-        h.create(),
-        ["create #0 panel/", "slot #0 \"\" = [\"partial\"]"]
-    );
+    assert_eq!(h.create(), ["slot #0 \"\" = [\"partial\"]"]);
     assert_eq!(h.errors(), ["Error building component: kaboom"]);
 }
 
@@ -629,16 +603,16 @@ fn input_before_create_is_reported() {
     assert!(h.input_event(1, INPUT_CLICK).is_empty());
     assert_eq!(
         h.errors(),
-        ["Input received before the panel was created: element 1, c"]
+        ["Input received before the app was created: element 1, c"]
     );
 }
 
 #[test]
-fn panel_context_is_reachable_from_build_contexts() {
+fn app_context_is_reachable_from_build_contexts() {
     let mut h = Harness::new(|site: &dyn ChildPosition| {
-        let panel = InterfaceKey::<dyn ElementPanelContext>::get(site.context()).unwrap();
-        panel.ping(7);
-        panel.close();
+        let app = InterfaceKey::<dyn ElementAppContext>::get(site.context()).unwrap();
+        app.ping(7);
+        app.close();
         site.text("ok");
     });
     h.create();
@@ -650,7 +624,7 @@ fn panel_context_is_reachable_from_build_contexts() {
 fn handler_and_nodes_are_thread_safe() {
     fn assert_send<T: Send>() {}
     fn assert_send_sync<T: Send + Sync>() {}
-    assert_send::<RetracePanelHandler>();
+    assert_send::<RetraceAppHandler>();
     assert_send_sync::<ToggleNode>();
     assert_send_sync::<DisplayOnlyElementNode>();
     assert_send_sync::<Inner>();

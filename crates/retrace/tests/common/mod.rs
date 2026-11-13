@@ -25,7 +25,7 @@ pub struct FakeConnection {
     pub closed: AtomicUsize,
 }
 
-impl ElementPanelConnection for FakeConnection {
+impl ElementAppConnection for FakeConnection {
     fn close(&self) {
         self.closed.fetch_add(1, Ordering::SeqCst);
     }
@@ -56,7 +56,7 @@ pub struct RecordingSink {
     pub log: Vec<String>,
 }
 
-impl ElementPanelUpdateSink for RecordingSink {
+impl ElementAppUpdateSink for RecordingSink {
     fn create_element(&mut self, target_id: ElementId, iface: &str, style: &str) {
         self.log
             .push(format!("create #{target_id} {iface}/{style}"));
@@ -96,7 +96,7 @@ impl ErrorReporter for Errors {
 }
 
 pub struct Harness {
-    pub handler: RetracePanelHandler,
+    pub handler: RetraceAppHandler,
     pub connection: Arc<FakeConnection>,
     pub errors: Arc<Errors>,
     pub sink: RecordingSink,
@@ -106,7 +106,7 @@ impl Harness {
     pub fn new(root: impl EncapsulatedComponent + 'static) -> Self {
         let errors = Arc::new(Errors::default());
         Self {
-            handler: RetracePanelHandler::new(Arc::new(root), "panel", "", errors.clone()),
+            handler: RetraceAppHandler::new(Arc::new(root), errors.clone()),
             connection: Arc::new(FakeConnection::default()),
             errors,
             sink: RecordingSink::default(),
@@ -159,7 +159,7 @@ impl Harness {
 pub type BuildProc = Arc<dyn Fn(&dyn ChildPosition) + Send + Sync>;
 
 /// A component that runs a closure as its build procedure.  A build procedure placed
-/// at the panel root directly is only run once (a root refresh re-completes the tree
+/// at the app root directly is only run once (a root refresh re-completes the tree
 /// without re-running the root component), so tests that need rebuilds put their
 /// procedure inside one of these.
 #[delegate_trait(ComponentImplDelegate)]

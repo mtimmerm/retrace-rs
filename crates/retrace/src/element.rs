@@ -5,12 +5,13 @@
 //!
 //! The pieces are:
 //!
-//! - [`RetracePanelHandler`]: an [`ElementPanelHandler`] that presents an
-//!   [`EncapsulatedComponent`] as the contents of a panel.  It owns the root
-//!   [`NodeSite`] and the panel context, and turns presenter callbacks into node
+//! - [`RetraceAppHandler`]: an [`ElementAppHandler`] that presents an
+//!   [`EncapsulatedComponent`] as an app: the component's content is the app's
+//!   windows.  It owns the root [`NodeSite`] and the app context, and turns presenter
+//!   callbacks into node
 //!   lifecycle calls.
-//! - [`ElementPanelContext`]: the interface that every build context in an
-//!   element-based UI provides (`InterfaceKey::<dyn ElementPanelContext>::get(ctx)`),
+//! - [`ElementAppContext`]: the interface that every build context in an
+//!   element-based UI provides (`InterfaceKey::<dyn ElementAppContext>::get(ctx)`),
 //!   through which element nodes allocate IDs, register for input, and request
 //!   refreshes.
 //! - [`ElementNodeBase`] and [`ElementNodeImpl`]: the [`Node`] implementation for
@@ -21,34 +22,34 @@
 //!   element is added to the UI, and the [`ElementInputHandler`] for the element.
 //!   [`DisplayOnlyElementNode`] is the ready-made node for display-only elements.
 //! - The interfaces that element nodes obtain from their contexts:
-//!   [`ElementPanelUpdateSink`] from the [`CompletionContext`] passed to `complete`
+//!   [`ElementAppUpdateSink`] from the [`CompletionContext`] passed to `complete`
 //!   (with `get_mut`), and [`ElementContentSink`] from the render target passed to
 //!   `render` (with `get_mut`).
 //!
 //! # How input and refreshes flow
 //!
-//! When an element node is first completed it allocates an element ID from the panel
+//! When an element node is first completed it allocates an element ID from the app
 //! context and registers itself (as an [`ElementInputHandler`]) for that ID.  The
-//! presenter delivers input to the panel handler by element ID, and the handler passes
+//! presenter delivers input to the app handler by element ID, and the handler passes
 //! it straight to the node, which runs the [`ElementNodeImpl`] hook, records the event
 //! for [`has_event`](ElementControl::has_event) if it is being listened for, and then
 //! calls the refresh procedure of its build context so that the build that owns the
 //! element runs again.
 //!
-//! A build context inside an element slot refreshes by asking the panel context to
+//! A build context inside an element slot refreshes by asking the app context to
 //! refresh that element's slot.  Refresh requests are collected and processed at the end
 //! of the current presenter callback, or, when the request comes from elsewhere, after
-//! the presenter answers a [ping](ElementPanelConnection::ping) of the panel root with
+//! the presenter answers a [ping](ElementAppConnection::ping) of the app root with
 //! an [`INPUT_PONG`](crate::protocol::INPUT_PONG) event.  Processing a request completes
 //! the targeted slot (or the root) and sends the new content to the presenter if it
 //! changed.
 //!
 //! # The presenter's sinks
 //!
-//! Nothing is buffered on the way to the presenter.  The [`ElementPanelUpdateSink`]
+//! Nothing is buffered on the way to the presenter.  The [`ElementAppUpdateSink`]
 //! that the presenter passes to a handler call is handed to every node completed during
 //! that call, through the [`ElementCompletionContext`]: an element node obtains it with
-//! `InterfaceKey::<dyn ElementPanelUpdateSink>::get_mut(cx)` and writes its updates
+//! `InterfaceKey::<dyn ElementAppUpdateSink>::get_mut(cx)` and writes its updates
 //! straight to it.  When a slot's content has changed, the slot is given to the sink as a
 //! [`SiteContent`], and the [`ElementContentSink`] that the presenter supplies to read it
 //! becomes the [`ElementRenderTarget`] that the slot's nodes render into.
@@ -67,8 +68,8 @@ use crate::core::{
 use crate::flex::{ErrorReporter, FlexObject, InterfaceKey, InterfaceRequest};
 use crate::prop_value::PropValue;
 use crate::protocol::{
-    ElementContentProvider, ElementContentSink, ElementId, ElementPanelConnection,
-    ElementPanelHandler, ElementPanelUpdateSink, SLOT_MAIN, TARGET_ID_ROOT,
+    ElementAppConnection, ElementAppHandler, ElementAppUpdateSink, ElementContentProvider,
+    ElementContentSink, ElementId, SLOT_MAIN, TARGET_ID_ROOT,
 };
 use crate::standard_controls::DisplayControl;
 
@@ -77,8 +78,8 @@ use crate::standard_controls::DisplayControl;
 //=============================================================================
 
 /// An object that handles input directed to an element.  Element nodes register
-/// themselves with the panel context under their element ID (see
-/// [`ElementPanelContext::alloc_id`]), and the panel handler dispatches to them.
+/// themselves with the app context under their element ID (see
+/// [`ElementAppContext::alloc_id`]), and the app handler dispatches to them.
 ///
 /// Event names arrive from the presenter as plain strings; a handler only reacts to
 /// those it is listening for (see [`ElementNodeBase::mark_event_received`]).
@@ -114,7 +115,7 @@ pub trait ElementInputHandler: Send + Sync {
     /// to be sent to `update_sink` if necessary.
     fn handle_content_refresh(
         &self,
-        update_sink: &mut dyn ElementPanelUpdateSink,
+        update_sink: &mut dyn ElementAppUpdateSink,
         slot_names: &[&'static str],
     );
 }
@@ -140,7 +141,7 @@ where
 
     fn handle_content_refresh(
         &self,
-        update_sink: &mut dyn ElementPanelUpdateSink,
+        update_sink: &mut dyn ElementAppUpdateSink,
         slot_names: &[&'static str],
     ) {
         self.delegate_ref()
@@ -169,7 +170,7 @@ impl ElementInputHandler for dyn ElementNodeImplDelegate {
     #[inline]
     fn handle_content_refresh(
         &self,
-        update_sink: &mut dyn ElementPanelUpdateSink,
+        update_sink: &mut dyn ElementAppUpdateSink,
         slot_names: &[&'static str],
     ) {
         ElementNodeImpl::handle_content_refresh(self, update_sink, slot_names);
@@ -289,7 +290,7 @@ pub trait ElementNodeImpl: Send + Sync {
     /// named slots and send their content where it changed.
     fn handle_content_refresh(
         &self,
-        update_sink: &mut dyn ElementPanelUpdateSink,
+        update_sink: &mut dyn ElementAppUpdateSink,
         slot_names: &[&'static str],
     ) {
         let base = self.base();
@@ -519,7 +520,7 @@ impl ElementState {
 /// Slots are reached through [`ElementControl::slot`], which hands out the slot's own
 /// position, valid for as long as the node lives.
 ///
-/// The base registers the *instance* with the panel as the element's
+/// The base registers the *instance* with the app as the element's
 /// [`ElementInputHandler`], so it needs a weak reference to the instance, which the
 /// instance's constructor obtains by building its `Arc` with [`Arc::new_cyclic`] (see
 /// [`DisplayOnlyElementNode::new`]).  The element is created in the presenter
@@ -530,7 +531,7 @@ pub struct ElementNodeBase {
     ctx: Arc<dyn BuildContext>,
     iface: &'static str,
     style: &'static str,
-    /// The instance, as the input handler to register with the panel.
+    /// The instance, as the input handler to register with the app.
     handler: Weak<dyn ElementInputHandler>,
     state: Mutex<ElementState>,
     /// The element's slots.
@@ -541,7 +542,7 @@ impl ElementNodeBase {
     /// Create the base of a new element node in the BUILDING state.
     ///
     /// `ctx` is the context of the site the node is being placed in; it must provide
-    /// [`ElementPanelContext`] or the node will never be completed.  `handler` is a weak
+    /// [`ElementAppContext`] or the node will never be completed.  `handler` is a weak
     /// reference to the input handler that can be registered to direct input to the element;
     /// this is normally the instance that owns the base, and is obtained with
     /// [`Arc::new_cyclic`].
@@ -598,9 +599,9 @@ impl ElementNodeBase {
         &self.ctx
     }
 
-    /// The panel context of the node's build context, if the UI is element-based.
-    pub fn panel(&self) -> Option<&dyn ElementPanelContext> {
-        InterfaceKey::<dyn ElementPanelContext>::get(&self.ctx)
+    /// The app context of the node's build context, if the UI is element-based.
+    pub fn app(&self) -> Option<&dyn ElementAppContext> {
+        InterfaceKey::<dyn ElementAppContext>::get(&self.ctx)
     }
 
     /// Record that the named event was received.  The name is matched against the
@@ -633,9 +634,9 @@ impl ElementNodeBase {
     /// Release the element ID, if any.
     fn free_id(&self) {
         if let Some(id) = self.state.lock().id.take()
-            && let Some(panel) = self.panel()
+            && let Some(app) = self.app()
         {
-            panel.free_id(id);
+            app.free_id(id);
         }
     }
 
@@ -647,7 +648,7 @@ impl ElementNodeBase {
         id: ElementId,
         only: Option<&[&'static str]>,
         force: bool,
-        sink: &mut dyn ElementPanelUpdateSink,
+        sink: &mut dyn ElementAppUpdateSink,
     ) {
         for slot in self.slots.iter() {
             if only.is_some_and(|only| !only.contains(&slot.name)) {
@@ -720,10 +721,10 @@ impl ElementNodeBase {
         let (id, is_new) = match self.id() {
             Some(id) => (id, false),
             None => {
-                let Some(panel) = self.panel() else {
+                let Some(app) = self.app() else {
                     return false;
                 };
-                let id = panel.alloc_id(self.handler.clone());
+                let id = app.alloc_id(self.handler.clone());
                 self.state.lock().id = Some(id);
                 (id, true)
             }
@@ -752,7 +753,7 @@ impl ElementNodeBase {
             (props, listeners)
         };
 
-        let Some(sink) = InterfaceKey::<dyn ElementPanelUpdateSink>::get_mut(cx) else {
+        let Some(sink) = InterfaceKey::<dyn ElementAppUpdateSink>::get_mut(cx) else {
             // Nothing can be sent to the presenter; what would have been sent is
             // discarded.
             return is_new;
@@ -814,7 +815,7 @@ impl DisplayOnlyElementNode {
     /// Create a display-only element node in the BUILDING state.
     ///
     /// `ctx` is the context of the site the node is being placed in; it must provide
-    /// [`ElementPanelContext`] or the node will never be completed.
+    /// [`ElementAppContext`] or the node will never be completed.
     pub fn new(ctx: Arc<dyn BuildContext>, iface: &'static str, style: &'static str) -> Arc<Self> {
         Arc::new_cyclic(|weak: &Weak<Self>| Self {
             base: ElementNodeBase::new(ctx, iface, style, weak.clone()),
@@ -829,22 +830,21 @@ impl ElementNodeImpl for DisplayOnlyElementNode {
 }
 
 //=============================================================================
-// Panel context
+// App context
 //=============================================================================
 
 /// In an element-based Retrace UI, this interface is provided by every build context
 /// ([`NodeSite::context`]), and can be accessed with
-/// `InterfaceKey::<dyn ElementPanelContext>::get(ctx)`.
+/// `InterfaceKey::<dyn ElementAppContext>::get(ctx)`.
 ///
-/// Typically, every node in a panel will get the same instance of this interface.
-pub trait ElementPanelContext {
-    /// Close the window/tab/etc. that contains the panel and release any resources
-    /// associated with it.
+/// Typically, every node in an app will get the same instance of this interface.
+pub trait ElementAppContext {
+    /// Close the app: all of its windows, and any resources associated with it.  To
+    /// close one window, remove it from the root instead.  See
+    /// [`ElementAppConnection::close`].
     ///
-    /// If this is the main window panel, then the application will close.
-    ///
-    /// In environments where the application does not control its own exit, attempting
-    /// to close the main window will have no effect.
+    /// In environments where the application does not control its own exit, this will
+    /// have no effect.
     fn close(&self);
 
     /// Ping the identified element.  An event with name
@@ -861,8 +861,8 @@ pub trait ElementPanelContext {
     /// Typically an ID will be allocated when a [`Node`] representing an element is added
     /// to a UI, and freed when the node is archived.
     ///
-    /// Element IDs are used as array indexes, so they must be > 0 (the root panel has ID
-    /// 0), and should be small integers.  They should be compact and reused where
+    /// Element IDs are used as array indexes, so they must be > 0 (the app's root has
+    /// ID 0), and should be small integers.  They should be compact and reused where
     /// possible.
     ///
     /// `input_handler` receives the input events that target the element.  It is held
@@ -876,7 +876,7 @@ pub trait ElementPanelContext {
     /// Request a refresh of the contents of the targeted element slot.
     ///
     /// This can be called at any time, from any thread.  Use [`TARGET_ID_ROOT`] and
-    /// [`SLOT_MAIN`] to refresh the whole panel.
+    /// [`SLOT_MAIN`] to refresh the whole app.
     fn request_content_refresh(&self, target_id: ElementId, slot_name: &'static str);
 }
 
@@ -925,7 +925,7 @@ impl<'s> FlexObject for ElementRenderTarget<'s> {
 }
 
 /// Presents the rendered content of a [`NodeSite`] as an [`ElementContentProvider`],
-/// for [`ElementPanelUpdateSink::set_element_slot`].  The site is rendered straight into
+/// for [`ElementAppUpdateSink::set_element_slot`].  The site is rendered straight into
 /// the sink that the presenter supplies.
 pub struct SiteContent<'a>(pub &'a mut NodeSite);
 
@@ -940,14 +940,14 @@ impl ElementContentProvider for SiteContent<'_> {
 //=============================================================================
 
 /// The [`CompletionContext`] passed to [`Node::complete`]
-/// for nodes inside an element slot (or the panel root).  It provides the
-/// [`ElementPanelUpdateSink`] of the current handler call by `get_mut`, and its child build
+/// for nodes inside an element slot (including the app root's).  It provides the
+/// [`ElementAppUpdateSink`] of the current handler call by `get_mut`, and its child build
 /// contexts refresh the slot it was created for.
 pub struct ElementCompletionContext<'s> {
     build_ctx: Arc<dyn BuildContext>,
     target_id: ElementId,
     slot_name: &'static str,
-    sink: &'s mut dyn ElementPanelUpdateSink,
+    sink: &'s mut dyn ElementAppUpdateSink,
 }
 
 impl<'s> ElementCompletionContext<'s> {
@@ -958,7 +958,7 @@ impl<'s> ElementCompletionContext<'s> {
         build_ctx: Arc<dyn BuildContext>,
         target_id: ElementId,
         slot_name: &'static str,
-        sink: &'s mut dyn ElementPanelUpdateSink,
+        sink: &'s mut dyn ElementAppUpdateSink,
     ) -> Self {
         Self {
             build_ctx,
@@ -977,16 +977,16 @@ impl<'s> FlexObject for ElementCompletionContext<'s> {
         // trait object's own lifetime bound is widened.
         //
         // SAFETY: the reference stays bounded by `'a`, which is within `'s`, the borrow
-        // of the sink; and `ElementPanelUpdateSink` has no method or supertrait through
+        // of the sink; and `ElementAppUpdateSink` has no method or supertrait through
         // which a `'static` bound could be exploited (nothing downcasts it or keeps it
         // beyond the borrow), so widening the bound cannot be observed unsoundly.
-        let sink: &'a mut (dyn ElementPanelUpdateSink + 'static) = unsafe {
+        let sink: &'a mut (dyn ElementAppUpdateSink + 'static) = unsafe {
             std::mem::transmute::<
-                &'a mut (dyn ElementPanelUpdateSink + 's),
-                &'a mut (dyn ElementPanelUpdateSink + 'static),
+                &'a mut (dyn ElementAppUpdateSink + 's),
+                &'a mut (dyn ElementAppUpdateSink + 'static),
             >(&mut *self.sink)
         };
-        request.provide_mut::<dyn ElementPanelUpdateSink>(sink);
+        request.provide_mut::<dyn ElementAppUpdateSink>(sink);
     }
 }
 
@@ -1001,10 +1001,10 @@ impl CompletionContext for ElementCompletionContext<'_> {
 }
 
 /// The build context of the nodes inside an element slot.  It forwards everything to
-/// the panel's context except the refresh procedure, which requests a refresh of the
+/// the app's context except the refresh procedure, which requests a refresh of the
 /// slot's content.
 struct ElementSlotBuildContext {
-    /// The panel-level context (slot contexts are flattened rather than chained).
+    /// The app-level context (slot contexts are flattened rather than chained).
     parent: Arc<dyn BuildContext>,
     refresh: RefreshProc,
 }
@@ -1019,8 +1019,8 @@ impl ElementSlotBuildContext {
         let refresh: RefreshProc = {
             let parent = parent.clone();
             Arc::new(move || {
-                if let Some(panel) = InterfaceKey::<dyn ElementPanelContext>::get(&parent) {
-                    panel.request_content_refresh(target_id, slot_name);
+                if let Some(app) = InterfaceKey::<dyn ElementAppContext>::get(&parent) {
+                    app.request_content_refresh(target_id, slot_name);
                 }
             })
         };
@@ -1045,53 +1045,46 @@ impl BuildContext for ElementSlotBuildContext {
 }
 
 //=============================================================================
-// Panel handler
+// App handler
 //=============================================================================
 
-/// An [`ElementPanelHandler`] implementation that presents an [`EncapsulatedComponent`]
-/// as the panel contents.  This can be sent to
+/// An [`ElementAppHandler`] implementation that presents an [`EncapsulatedComponent`]
+/// as an app.  This can be sent to
 /// [`ElementUiHost::run`](crate::protocol::ElementUiHost::run) to run the Retrace
 /// component as an application.
 ///
 /// In order to render successfully, the application component should be built from
-/// element-protocol-compatible nodes, using [`ElementPanelContext`],
-/// [`ElementPanelUpdateSink`], and [`ElementContentSink`] (usually through
+/// element-protocol-compatible nodes, using [`ElementAppContext`],
+/// [`ElementAppUpdateSink`], and [`ElementContentSink`] (usually through
 /// [`DisplayOnlyElementNode`]).
 ///
-/// The handler creates the panel's root element ([`TARGET_ID_ROOT`]) with the interface
-/// and style it is given, and puts the component's content in the root's main slot;
-/// which interface and style make a suitable root depends on the presenter.
-pub struct RetracePanelHandler {
+/// The component's content goes in the main slot of the app's root element
+/// ([`TARGET_ID_ROOT`]), which the presenter provides: each item there is a window, so
+/// the component controls the app's windows and dialogs.
+pub struct RetraceAppHandler {
     root_component: Arc<dyn EncapsulatedComponent>,
-    root_iface: &'static str,
-    root_style: &'static str,
     error_reporter: Arc<dyn ErrorReporter>,
     /// Created by `handle_create`.
-    panel: Option<Panel>,
+    app: Option<App>,
 }
 
-/// The live state of a created panel.
-struct Panel {
-    ctx: Arc<PanelContext>,
+/// The live state of a created app.
+struct App {
+    ctx: Arc<AppContext>,
     root_site: RootSite,
 }
 
-impl RetracePanelHandler {
-    /// Create a handler that presents `root_component` in the main slot of a root
-    /// element with the given interface and style, reporting errors to
-    /// `error_reporter`.
+impl RetraceAppHandler {
+    /// Create a handler that presents `root_component` in the main slot of the app's
+    /// root element, reporting errors to `error_reporter`.
     pub fn new(
         root_component: Arc<dyn EncapsulatedComponent>,
-        root_iface: &'static str,
-        root_style: &'static str,
         error_reporter: Arc<dyn ErrorReporter>,
     ) -> Self {
         Self {
             root_component,
-            root_iface,
-            root_style,
             error_reporter,
-            panel: None,
+            app: None,
         }
     }
 
@@ -1100,37 +1093,36 @@ impl RetracePanelHandler {
     fn dispatch_input(
         &mut self,
         target_id: ElementId,
-        update_sink: &mut dyn ElementPanelUpdateSink,
+        update_sink: &mut dyn ElementAppUpdateSink,
         what: &str,
         deliver: impl FnOnce(&dyn ElementInputHandler),
     ) {
-        let Some(panel) = &self.panel else {
+        let Some(app) = &self.app else {
             self.error_reporter.report(
-                "Input received before the panel was created",
-                &PanelError(format!("element {target_id}, {what}")),
+                "Input received before the app was created",
+                &AppError(format!("element {target_id}, {what}")),
             );
             return;
         };
-        panel.ctx.set_refresh_pending();
-        if let Some(handler) = panel.ctx.input_handler(target_id) {
+        app.ctx.set_refresh_pending();
+        if let Some(handler) = app.ctx.input_handler(target_id) {
             deliver(&*handler);
         }
-        panel
-            .ctx
-            .process_refresh_requests(&panel.root_site, update_sink);
+        app.ctx
+            .process_refresh_requests(&app.root_site, update_sink);
     }
 }
 
-impl ElementPanelHandler for RetracePanelHandler {
+impl ElementAppHandler for RetraceAppHandler {
     fn handle_create(
         &mut self,
-        connection: Arc<dyn ElementPanelConnection>,
-        update_sink: &mut dyn ElementPanelUpdateSink,
+        connection: Arc<dyn ElementAppConnection>,
+        update_sink: &mut dyn ElementAppUpdateSink,
     ) {
-        let ctx = PanelContext::new(connection, self.error_reporter.clone());
+        let ctx = AppContext::new(connection, self.error_reporter.clone());
         let root_site = RootSite::new(ctx.clone());
         ctx.set_refresh_pending();
-        update_sink.create_element(TARGET_ID_ROOT, self.root_iface, self.root_style);
+        // The root element is the presenter's; the component fills its main slot.
         self.root_component.at(&root_site);
         let mut cx = ElementCompletionContext::new(
             ctx.clone(),
@@ -1145,19 +1137,19 @@ impl ElementPanelHandler for RetracePanelHandler {
             &mut SiteContent(&mut root_site.lock()),
         );
         ctx.process_refresh_requests(&root_site, update_sink);
-        self.panel = Some(Panel { ctx, root_site });
+        self.app = Some(App { ctx, root_site });
     }
 
     fn handle_drop(&mut self) {
-        if let Some(panel) = &self.panel {
-            panel.root_site.archive();
+        if let Some(app) = &self.app {
+            app.root_site.archive();
         }
     }
 
     fn handle_input_event(
         &mut self,
         target_id: ElementId,
-        update_sink: &mut dyn ElementPanelUpdateSink,
+        update_sink: &mut dyn ElementAppUpdateSink,
         name: &str,
     ) {
         self.dispatch_input(target_id, update_sink, name, |handler| {
@@ -1168,7 +1160,7 @@ impl ElementPanelHandler for RetracePanelHandler {
     fn handle_input_value(
         &mut self,
         target_id: ElementId,
-        update_sink: &mut dyn ElementPanelUpdateSink,
+        update_sink: &mut dyn ElementAppUpdateSink,
         name: &str,
         value: &PropValue<'_>,
     ) {
@@ -1180,7 +1172,7 @@ impl ElementPanelHandler for RetracePanelHandler {
     fn handle_resize(
         &mut self,
         target_id: ElementId,
-        update_sink: &mut dyn ElementPanelUpdateSink,
+        update_sink: &mut dyn ElementAppUpdateSink,
         name: &str,
         width: f64,
         height: f64,
@@ -1191,20 +1183,20 @@ impl ElementPanelHandler for RetracePanelHandler {
     }
 }
 
-/// An error raised by the panel machinery itself.
+/// An error raised by the app machinery itself.
 #[derive(Debug)]
-struct PanelError(String);
+struct AppError(String);
 
-impl std::fmt::Display for PanelError {
+impl std::fmt::Display for AppError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.0)
     }
 }
 
-impl std::error::Error for PanelError {}
+impl std::error::Error for AppError {}
 
 //=============================================================================
-// Panel context
+// App context
 //=============================================================================
 
 /// The element ID registry.  Index 0 is the root and is never allocated.
@@ -1213,10 +1205,10 @@ struct Registry {
     free_ids: Vec<ElementId>,
 }
 
-/// The build context of the root site of a [`RetracePanelHandler`], and the
-/// [`ElementPanelContext`] of every node in the panel.
-struct PanelContext {
-    connection: Arc<dyn ElementPanelConnection>,
+/// The build context of the root site of a [`RetraceAppHandler`], and the
+/// [`ElementAppContext`] of every node in the app.
+struct AppContext {
+    connection: Arc<dyn ElementAppConnection>,
     error_reporter: Arc<dyn ErrorReporter>,
     registry: Mutex<Registry>,
     /// Slots to refresh, per element, in request order.
@@ -1228,19 +1220,19 @@ struct PanelContext {
     refresh: RefreshProc,
 }
 
-impl PanelContext {
+impl AppContext {
     fn new(
-        connection: Arc<dyn ElementPanelConnection>,
+        connection: Arc<dyn ElementAppConnection>,
         error_reporter: Arc<dyn ErrorReporter>,
     ) -> Arc<Self> {
-        Arc::new_cyclic(|weak: &Weak<PanelContext>| {
+        Arc::new_cyclic(|weak: &Weak<AppContext>| {
             let weak = weak.clone();
             let refresh: RefreshProc = Arc::new(move || {
                 if let Some(ctx) = weak.upgrade() {
                     ctx.request_content_refresh(TARGET_ID_ROOT, SLOT_MAIN);
                 }
             });
-            PanelContext {
+            AppContext {
                 connection,
                 error_reporter,
                 registry: Mutex::new(Registry {
@@ -1298,7 +1290,7 @@ impl PanelContext {
     fn process_refresh_requests(
         self: &Arc<Self>,
         root_site: &RootSite,
-        update_sink: &mut dyn ElementPanelUpdateSink,
+        update_sink: &mut dyn ElementAppUpdateSink,
     ) {
         self.set_refresh_pending();
         let mut refresh_count = 0;
@@ -1310,7 +1302,7 @@ impl PanelContext {
             if refresh_count > 100 {
                 self.error_reporter.report(
                     "Excessive refresh requests detected",
-                    &PanelError(
+                    &AppError(
                         "Interrupting refresh processing due to excessive re-triggering.".into(),
                     ),
                 );
@@ -1349,13 +1341,13 @@ impl PanelContext {
     }
 }
 
-impl FlexObject for PanelContext {
+impl FlexObject for AppContext {
     fn provide<'a>(&'a self, request: &mut InterfaceRequest<'a, '_>) {
-        request.provide::<dyn ElementPanelContext>(self);
+        request.provide::<dyn ElementAppContext>(self);
     }
 }
 
-impl BuildContext for PanelContext {
+impl BuildContext for AppContext {
     fn refresh_proc(&self) -> RefreshProc {
         self.refresh.clone()
     }
@@ -1364,7 +1356,7 @@ impl BuildContext for PanelContext {
     }
 }
 
-impl ElementPanelContext for PanelContext {
+impl ElementAppContext for AppContext {
     fn close(&self) {
         self.connection.close();
     }
