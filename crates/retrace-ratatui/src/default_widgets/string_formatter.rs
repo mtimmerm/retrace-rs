@@ -75,6 +75,7 @@ impl StringFormatter {
             PropValue::Null => String::new(),
             PropValue::Bool(b) => b.to_string(),
             PropValue::Number(n) => n.to_string(),
+            PropValue::Coords((x, y)) => format!("({x}, {y})"),
             value => value.as_str().unwrap_or("").to_owned(),
         }
     }

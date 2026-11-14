@@ -12,7 +12,8 @@
 /// [`set_value`](Self::set_value), or [`make_static`](Self::make_static) turns a `Str`
 /// into a `String`, giving a `PropValue<'static>` that borrows nothing.
 ///
-/// `From` conversions exist for the natural Rust types (`&str` borrows), and `Option<T>`
+/// `From` conversions exist for the natural Rust types (`&str` borrows, and `(f64, f64)`
+/// makes [`Coords`](Self::Coords)), and `Option<T>`
 /// maps `None` to [`Null`](Self::Null), so `node.set_prop("enabled", true.into())` and
 /// `PropValue::from(Some(3.0))` both work.
 #[derive(Clone, Debug, Default)]
@@ -24,6 +25,8 @@ pub enum PropValue<'a> {
     Bool(bool),
     /// A number.  All numeric values are floating point.
     Number(f64),
+    /// A pair of coordinates, `(x, y)`.
+    Coords((f64, f64)),
     /// An owned string.
     String(String),
     /// A borrowed string, equivalent to [`String`](Self::String).
@@ -46,6 +49,13 @@ impl<'a> PropValue<'a> {
     pub fn as_number(&self) -> Option<f64> {
         match self {
             PropValue::Number(n) => Some(*n),
+            _ => None,
+        }
+    }
+    /// The coordinates, if this is a `Coords`.
+    pub fn as_coords(&self) -> Option<(f64, f64)> {
+        match self {
+            PropValue::Coords(c) => Some(*c),
             _ => None,
         }
     }
@@ -89,6 +99,7 @@ impl<'a> PropValue<'a> {
             PropValue::Null => PropValue::Null,
             PropValue::Bool(b) => PropValue::Bool(*b),
             PropValue::Number(n) => PropValue::Number(*n),
+            PropValue::Coords(c) => PropValue::Coords(*c),
             PropValue::String(s) => PropValue::String(s.clone()),
             PropValue::Str(s) => PropValue::String((*s).to_owned()),
         }
@@ -101,6 +112,7 @@ impl<'a> PropValue<'a> {
             PropValue::Null => PropValue::Null,
             PropValue::Bool(b) => PropValue::Bool(*b),
             PropValue::Number(n) => PropValue::Number(*n),
+            PropValue::Coords(c) => PropValue::Coords(*c),
             PropValue::String(s) => PropValue::Str(s.as_str()),
             PropValue::Str(s) => PropValue::Str(s),
         }
@@ -116,6 +128,7 @@ impl<'a> PropValue<'a> {
             PropValue::Null => PropValue::Null,
             PropValue::Bool(b) => PropValue::Bool(b),
             PropValue::Number(n) => PropValue::Number(n),
+            PropValue::Coords(c) => PropValue::Coords(c),
             PropValue::String(s) => PropValue::String(s),
             PropValue::Str(s) => PropValue::String(s.to_owned()),
         }
@@ -129,6 +142,7 @@ impl PartialEq<PropValue<'_>> for PropValue<'_> {
             (PropValue::Null, PropValue::Null) => true,
             (PropValue::Bool(a), PropValue::Bool(b)) => a == b,
             (PropValue::Number(a), PropValue::Number(b)) => a == b,
+            (PropValue::Coords(a), PropValue::Coords(b)) => a == b,
             _ => match (self.as_str(), other.as_str()) {
                 (Some(a), Some(b)) => a == b,
                 _ => false,
@@ -167,6 +181,12 @@ impl From<u32> for PropValue<'_> {
         PropValue::Number(v.into())
     }
 }
+impl From<(f64, f64)> for PropValue<'_> {
+    #[inline]
+    fn from(v: (f64, f64)) -> Self {
+        PropValue::Coords(v)
+    }
+}
 impl<'a> From<&'a str> for PropValue<'a> {
     #[inline]
     fn from(v: &'a str) -> Self {
@@ -200,6 +220,10 @@ mod tests {
         assert_eq!(PropValue::from("s").as_str(), Some("s"));
         assert_eq!(PropValue::String("s".into()).as_str(), Some("s"));
         assert_ne!(PropValue::from("1"), PropValue::from(1));
+        assert_eq!(PropValue::from((1.0, 2.0)), PropValue::Coords((1.0, 2.0)));
+        assert_eq!(PropValue::from((1.0, 2.0)).as_coords(), Some((1.0, 2.0)));
+        assert_ne!(PropValue::from((1.0, 2.0)), PropValue::from((2.0, 1.0)));
+        assert_eq!(PropValue::from(1).as_coords(), None);
         assert!(PropValue::default().is_null());
     }
 
@@ -212,6 +236,10 @@ mod tests {
             PropValue::Str("s")
         ));
         assert_eq!(PropValue::from(2).clone_ref(), PropValue::Number(2.0));
+        assert_eq!(
+            PropValue::from((1.0, 2.0)).clone_ref(),
+            PropValue::Coords((1.0, 2.0))
+        );
         assert!(PropValue::Null.clone_ref().is_null());
     }
 
@@ -238,6 +266,8 @@ mod tests {
         assert!(matches!(&target, PropValue::String(s) if s == "new"));
         target.set_value(&PropValue::from(2));
         assert_eq!(target, PropValue::Number(2.0));
+        target.set_value(&PropValue::from((3.0, 4.0)));
+        assert_eq!(target, PropValue::Coords((3.0, 4.0)));
         target.set_value(&PropValue::from("again"));
         assert!(matches!(&target, PropValue::String(s) if s == "again"));
     }
