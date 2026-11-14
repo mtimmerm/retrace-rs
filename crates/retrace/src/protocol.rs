@@ -137,6 +137,22 @@ pub trait ElementAppHandler: Send {
         let _ = (target_id, update_sink, name, value);
     }
 
+    /// Called when an element sends an ad-hoc message.  A message has a name and a
+    /// value, like a value input, but it doesn't indicate a change of state.
+    ///
+    /// * `update_sink` should be used to make changes to the UI in response to the
+    ///   message.  It is only valid for the duration of this call.
+    /// * `name` is the name of the message.
+    fn handle_input_message(
+        &mut self,
+        target_id: ElementId,
+        update_sink: &mut dyn ElementAppUpdateSink,
+        name: &str,
+        value: &PropValue<'_>,
+    ) {
+        let _ = (target_id, update_sink, name, value);
+    }
+
     /// Called when the size of the element changes, if the element reports size changes
     /// (most don't).  The root element ([`TARGET_ID_ROOT`]) always does: its size is the
     /// area that the app's windows are laid out in.

@@ -282,6 +282,15 @@ impl<B: Backend> AppSession<B> {
                     self.handler
                         .handle_input_value(target_id, &mut updater, name, &value);
                 }
+                WidgetInput::Message(name, value) => {
+                    let mut updater = TreeUpdater {
+                        tree: &mut self.tree,
+                        factories: &self.factories,
+                        error_reporter: &self.error_reporter,
+                    };
+                    self.handler
+                        .handle_input_message(target_id, &mut updater, name, &value);
+                }
             }
         }
     }

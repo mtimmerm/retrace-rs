@@ -53,6 +53,12 @@ pub trait ElementInputHandler: Send + Sync {
         let _ = (name, value);
     }
 
+    /// Called when the element sends an ad-hoc message.  A message has a name and a
+    /// value, like a value input, but it doesn't indicate a change of state.
+    fn handle_input_message(&self, name: &str, value: &PropValue<'_>) {
+        let _ = (name, value);
+    }
+
     /// Called to update content.  This should cause `complete` to be called on the
     /// children of the element in the named slots, and then the contents of those slots
     /// to be sent to `update_sink` if necessary.
@@ -78,6 +84,10 @@ where
         self.delegate_ref().handle_input_value(name, value)
     }
 
+    fn handle_input_message(&self, name: &str, value: &PropValue<'_>) {
+        self.delegate_ref().handle_input_message(name, value)
+    }
+
     fn handle_content_refresh(
         &self,
         update_sink: &mut dyn ElementAppUpdateSink,
@@ -97,6 +107,11 @@ impl ElementInputHandler for dyn ElementNodeImplDelegate {
     #[inline]
     fn handle_input_value(&self, name: &str, value: &PropValue<'_>) {
         ElementNodeImpl::handle_input_value(self, name, value);
+    }
+
+    #[inline]
+    fn handle_input_message(&self, name: &str, value: &PropValue<'_>) {
+        ElementNodeImpl::handle_input_message(self, name, value);
     }
 
     /// [`ElementInputHandler::handle_content_refresh`] for the element: complete the
@@ -207,6 +222,16 @@ pub trait ElementNodeImpl: Send + Sync {
     /// `name` is [`INPUT_VALUE`](crate::protocol::INPUT_VALUE) to indicate the "value of
     /// the element" for the element input controls.
     fn handle_input_value(&self, name: &str, value: &PropValue<'_>) {
+        self.base().input_received(name);
+        let _ = value;
+    }
+
+    /// Called when the element sends an ad-hoc message.  A message has a name and a
+    /// value, like a value input, but it doesn't indicate a change of state.
+    ///
+    /// The default records it like any other input, for
+    /// [`has_event`](ElementControl::has_event).
+    fn handle_input_message(&self, name: &str, value: &PropValue<'_>) {
         self.base().input_received(name);
         let _ = value;
     }
@@ -1118,6 +1143,18 @@ impl ElementAppHandler for RetraceElementAppHandler {
     ) {
         self.dispatch_input(target_id, update_sink, name, |handler| {
             handler.handle_input_value(name, value)
+        });
+    }
+
+    fn handle_input_message(
+        &mut self,
+        target_id: ElementId,
+        update_sink: &mut dyn ElementAppUpdateSink,
+        name: &str,
+        value: &PropValue<'_>,
+    ) {
+        self.dispatch_input(target_id, update_sink, name, |handler| {
+            handler.handle_input_message(name, value)
         });
     }
 

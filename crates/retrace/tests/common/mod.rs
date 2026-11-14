@@ -143,6 +143,17 @@ impl Harness {
         self.take_log()
     }
 
+    pub fn input_message<'v>(
+        &mut self,
+        id: ElementId,
+        name: &str,
+        value: impl Into<PropValue<'v>>,
+    ) -> Vec<String> {
+        self.handler
+            .handle_input_message(id, &mut self.sink, name, &value.into());
+        self.take_log()
+    }
+
     pub fn input_event(&mut self, id: ElementId, name: &str) -> Vec<String> {
         self.handler.handle_input_event(id, &mut self.sink, name);
         self.take_log()

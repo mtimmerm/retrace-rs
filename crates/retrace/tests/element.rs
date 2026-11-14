@@ -772,3 +772,60 @@ fn resizing_the_root_rebuilds_what_observed_the_layout_area() {
     assert!(h.pings().is_empty());
     assert!(h.errors().is_empty());
 }
+
+#[test]
+fn messages_reach_the_node_and_count_as_events() {
+    /// An element that keeps the messages it was sent.
+    #[delegate_trait(ElementNodeImplDelegate)]
+    struct Receiver {
+        base: ElementNodeBase,
+        messages: Mutex<Vec<(String, PropValue<'static>)>>,
+    }
+    impl ElementNodeImpl for Receiver {
+        fn base(&self) -> &ElementNodeBase {
+            &self.base
+        }
+        fn handle_input_message(&self, name: &str, value: &PropValue<'_>) {
+            self.messages
+                .lock()
+                .unwrap()
+                .push((name.to_owned(), value.clone_static()));
+            self.base().input_received(name);
+        }
+    }
+
+    type Seen = Arc<Mutex<Vec<(bool, Vec<(String, PropValue<'static>)>)>>>;
+    let seen: Seen = Arc::default();
+    let s = seen.clone();
+    let mut h = Harness::with_procedure(move |site: &dyn ChildPosition| {
+        let node = site.reuse_or_set(
+            |old: &Receiver| {
+                old.base().reset();
+                true
+            },
+            |ctx| {
+                Arc::new_cyclic(|weak: &Weak<Receiver>| Receiver {
+                    base: ElementNodeBase::new(ctx.clone(), "receiver", "plain", weak.clone()),
+                    messages: Mutex::default(),
+                })
+            },
+        );
+        let heard = node.has_event("hello");
+        s.lock()
+            .unwrap()
+            .push((heard, node.messages.lock().unwrap().clone()));
+    });
+    h.create();
+
+    // The message is handed to the node with its value, and the build that listens
+    // for it is refreshed and sees it.
+    h.input_message(1, "hello", 42);
+    assert_eq!(
+        *seen.lock().unwrap(),
+        [
+            (false, vec![]),
+            (true, vec![("hello".to_owned(), PropValue::Number(42.0))]),
+        ]
+    );
+    assert!(h.errors().is_empty());
+}

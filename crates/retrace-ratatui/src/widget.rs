@@ -110,6 +110,9 @@ pub enum WidgetInput {
     /// A changed value; the name is normally
     /// [`INPUT_VALUE`](retrace::INPUT_VALUE).
     Value(&'static str, PropValue<'static>),
+    /// An ad-hoc message, with a name and a value like a changed value, but not
+    /// indicating a change of state.
+    Message(&'static str, PropValue<'static>),
 }
 
 /// The kinds of change of keyboard focus.
