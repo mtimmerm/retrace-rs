@@ -33,7 +33,7 @@
 //! presenter delivers input to the app handler by element ID, and the handler passes
 //! it straight to the node, which runs the [`ElementNodeImpl`] hook, records the event
 //! for [`has_event`](ElementControl::has_event) if it is being listened for, and then
-//! calls the refresh procedure of its build context so that the build that owns the
+//! fires the refresh listener of its build context so that the build that owns the
 //! element runs again.
 //!
 //! A build context inside an element slot refreshes by asking the app context to
@@ -62,10 +62,10 @@ use parking_lot::Mutex;
 
 use crate::components::EncapsulatedComponent;
 use crate::core::{
-    BuildContext, ChildPosition, CompletionContext, Node, NodeSite, RefreshProc, RootSite,
-    TextContentSink,
+    BuildContext, ChildPosition, CompletionContext, Node, NodeSite, RootSite, TextContentSink,
 };
 use crate::flex::{ErrorReporter, FlexObject, InterfaceKey, InterfaceRequest};
+use crate::observables::Listener;
 use crate::prop_value::PropValue;
 use crate::protocol::{
     ElementAppConnection, ElementAppHandler, ElementAppUpdateSink, ElementContentProvider,
@@ -627,7 +627,7 @@ impl ElementNodeBase {
     /// call it themselves.
     pub fn input_received(&self, name: &str) {
         if self.mark_event_received(name).is_some() {
-            (self.ctx.refresh_proc())();
+            self.ctx.refresh_listener().fire();
         }
     }
 
@@ -873,11 +873,21 @@ pub trait ElementAppContext {
     /// Free an element ID that was previously allocated by [`alloc_id`](Self::alloc_id).
     fn free_id(&self, id: ElementId);
 
-    /// Request a refresh of the contents of the targeted element slot.
+    /// Get a listener that, when fired, requests a refresh of the contents of the
+    /// targeted element slot.  Use [`TARGET_ID_ROOT`] and [`SLOT_MAIN`] to refresh the
+    /// whole app.
     ///
-    /// This can be called at any time, from any thread.  Use [`TARGET_ID_ROOT`] and
-    /// [`SLOT_MAIN`] to refresh the whole app.
-    fn request_content_refresh(&self, target_id: ElementId, slot_name: &'static str);
+    /// The same listener is returned for a slot every time, until it is disconnected.
+    /// It can be fired at any time, from any thread.  It is disconnected (and firing it
+    /// does nothing) once `target_id` is freed, and so stays disconnected if the ID is
+    /// allocated again to another element, whose slots get listeners of their own.  If
+    /// `target_id` isn't allocated, the listener is disconnected from the start.  The
+    /// root's listeners disconnect when the app is gone.
+    fn get_refresh_listener(
+        &self,
+        target_id: ElementId,
+        slot_name: &'static str,
+    ) -> Arc<dyn Listener>;
 }
 
 //=============================================================================
@@ -1001,12 +1011,18 @@ impl CompletionContext for ElementCompletionContext<'_> {
 }
 
 /// The build context of the nodes inside an element slot.  It forwards everything to
-/// the app's context except the refresh procedure, which requests a refresh of the
+/// the app's context except the refresh listener, which requests a refresh of the
 /// slot's content.
+///
+/// The listener is asked of the app context on demand, which returns the same one
+/// while the element's ID is allocated.  Once the ID is freed, a context left over from
+/// the element gets a disconnected listener, or the listener of whichever element the
+/// ID has since been given to.
 struct ElementSlotBuildContext {
     /// The app-level context (slot contexts are flattened rather than chained).
     parent: Arc<dyn BuildContext>,
-    refresh: RefreshProc,
+    target_id: ElementId,
+    slot_name: &'static str,
 }
 
 impl ElementSlotBuildContext {
@@ -1016,15 +1032,11 @@ impl ElementSlotBuildContext {
             Some(slot_ctx) => slot_ctx.parent.clone(),
             None => parent,
         };
-        let refresh: RefreshProc = {
-            let parent = parent.clone();
-            Arc::new(move || {
-                if let Some(app) = InterfaceKey::<dyn ElementAppContext>::get(&parent) {
-                    app.request_content_refresh(target_id, slot_name);
-                }
-            })
-        };
-        Self { parent, refresh }
+        Self {
+            parent,
+            target_id,
+            slot_name,
+        }
     }
 }
 
@@ -1036,8 +1048,11 @@ impl FlexObject for ElementSlotBuildContext {
 }
 
 impl BuildContext for ElementSlotBuildContext {
-    fn refresh_proc(&self) -> RefreshProc {
-        self.refresh.clone()
+    fn refresh_listener(&self) -> Arc<dyn Listener> {
+        match InterfaceKey::<dyn ElementAppContext>::get(&self.parent) {
+            Some(app) => app.get_refresh_listener(self.target_id, self.slot_name),
+            None => Arc::new(()),
+        }
     }
     fn error_reporter(&self) -> &dyn ErrorReporter {
         self.parent.error_reporter()
@@ -1201,8 +1216,98 @@ impl std::error::Error for AppError {}
 
 /// The element ID registry.  Index 0 is the root and is never allocated.
 struct Registry {
-    handlers: Vec<Option<Weak<dyn ElementInputHandler>>>,
+    handlers: Vec<Option<Registration>>,
     free_ids: Vec<ElementId>,
+}
+
+/// An allocated element ID: the element's input handler, and the refresh listeners
+/// for its slots, which are disconnected when the ID is freed.
+struct Registration {
+    handler: Weak<dyn ElementInputHandler>,
+    listeners: SlotListeners,
+}
+
+impl Drop for Registration {
+    /// The ID is being freed: disconnect its refresh listeners.
+    fn drop(&mut self) {
+        self.listeners.disconnect();
+    }
+}
+
+/// The refresh listeners for the slots of one element, made when they are first asked
+/// for; the same listener is handed out for a slot every time, until it is
+/// disconnected.
+#[derive(Default)]
+struct SlotListeners(Mutex<Vec<Arc<RefreshListener>>>);
+
+impl SlotListeners {
+    /// The listener for slot `slot_name` of element `target_id`, made if it doesn't
+    /// exist yet.
+    fn get(
+        &self,
+        app: &Weak<AppContext>,
+        target_id: ElementId,
+        slot_name: &'static str,
+    ) -> Arc<RefreshListener> {
+        let mut listeners = self.0.lock();
+        if let Some(listener) = listeners.iter().find(|l| l.slot_name == slot_name) {
+            return listener.clone();
+        }
+        let listener = RefreshListener::new(app.clone(), target_id, slot_name, true);
+        listeners.push(listener.clone());
+        listener
+    }
+
+    /// Disconnect every listener, and forget them all.
+    fn disconnect(&self) {
+        for listener in self.0.lock().drain(..) {
+            listener.connected.store(false, Ordering::Release);
+        }
+    }
+}
+
+/// A refresh listener of an [`AppContext`]: firing it requests a refresh of one slot
+/// of one element.  See [`ElementAppContext::get_refresh_listener`].
+struct RefreshListener {
+    app: Weak<AppContext>,
+    /// This listener, so that firing it can queue it as a request.
+    this: Weak<RefreshListener>,
+    target_id: ElementId,
+    slot_name: &'static str,
+    /// Cleared when the element's ID is freed.  The root's is never cleared.
+    connected: AtomicBool,
+}
+
+impl RefreshListener {
+    fn new(
+        app: Weak<AppContext>,
+        target_id: ElementId,
+        slot_name: &'static str,
+        connected: bool,
+    ) -> Arc<Self> {
+        Arc::new_cyclic(|this| Self {
+            app,
+            this: this.clone(),
+            target_id,
+            slot_name,
+            connected: AtomicBool::new(connected),
+        })
+    }
+}
+
+impl Listener for RefreshListener {
+    fn fire(&self) {
+        if let Some(app) = self.app.upgrade()
+            && let Some(this) = self.this.upgrade()
+            && self.connected.load(Ordering::Acquire)
+        {
+            app.request_refresh(this);
+        }
+    }
+
+    fn is_connected(&self) -> bool {
+        self.connected.load(Ordering::Acquire) && self.app.strong_count() > 0
+    }
 }
 
 /// The build context of the root site of a [`RetraceAppHandler`], and the
@@ -1211,13 +1316,16 @@ struct AppContext {
     connection: Arc<dyn ElementAppConnection>,
     error_reporter: Arc<dyn ErrorReporter>,
     registry: Mutex<Registry>,
-    /// Slots to refresh, per element, in request order.
-    refresh_requests: Mutex<Vec<(ElementId, Vec<&'static str>)>>,
+    /// The listeners that were fired, in order, each once: the slots to refresh.
+    refresh_requests: Mutex<Vec<Arc<RefreshListener>>>,
     /// A `process_refresh_requests` call is pending, so no ping is needed to trigger
     /// one.
     refresh_pending: AtomicBool,
-    /// The root build context's refresh procedure (weakly bound to this context).
-    refresh: RefreshProc,
+    /// The refresh listeners for the root's slots; the root build context's is for
+    /// the main slot.  They are never disconnected while the app lives.
+    root_listeners: SlotListeners,
+    /// This context, for the refresh listeners it makes.
+    this: Weak<AppContext>,
 }
 
 impl AppContext {
@@ -1225,24 +1333,17 @@ impl AppContext {
         connection: Arc<dyn ElementAppConnection>,
         error_reporter: Arc<dyn ErrorReporter>,
     ) -> Arc<Self> {
-        Arc::new_cyclic(|weak: &Weak<AppContext>| {
-            let weak = weak.clone();
-            let refresh: RefreshProc = Arc::new(move || {
-                if let Some(ctx) = weak.upgrade() {
-                    ctx.request_content_refresh(TARGET_ID_ROOT, SLOT_MAIN);
-                }
-            });
-            AppContext {
-                connection,
-                error_reporter,
-                registry: Mutex::new(Registry {
-                    handlers: vec![None],
-                    free_ids: Vec::new(),
-                }),
-                refresh_requests: Mutex::new(Vec::new()),
-                refresh_pending: AtomicBool::new(false),
-                refresh,
-            }
+        Arc::new_cyclic(|weak: &Weak<AppContext>| AppContext {
+            connection,
+            error_reporter,
+            registry: Mutex::new(Registry {
+                handlers: vec![None],
+                free_ids: Vec::new(),
+            }),
+            refresh_requests: Mutex::new(Vec::new()),
+            refresh_pending: AtomicBool::new(false),
+            root_listeners: SlotListeners::default(),
+            this: weak.clone(),
         })
     }
 
@@ -1253,15 +1354,17 @@ impl AppContext {
         self.refresh_pending.store(true, Ordering::Release);
     }
 
-    fn add_refresh_request(&self, target_id: ElementId, slot_name: &'static str) {
-        let mut requests = self.refresh_requests.lock();
-        match requests.iter_mut().find(|(id, _)| *id == target_id) {
-            Some((_, slots)) => {
-                if !slots.contains(&slot_name) {
-                    slots.push(slot_name);
-                }
+    /// Request the refresh of the slot `listener` is for, and ping the presenter for
+    /// it unless a ping is already pending.
+    fn request_refresh(&self, listener: Arc<RefreshListener>) {
+        {
+            let mut requests = self.refresh_requests.lock();
+            if !requests.iter().any(|l| Arc::ptr_eq(l, &listener)) {
+                requests.push(listener);
             }
-            None => requests.push((target_id, vec![slot_name])),
+        }
+        if !self.refresh_pending.swap(true, Ordering::AcqRel) {
+            self.connection.ping(TARGET_ID_ROOT);
         }
     }
 
@@ -1273,10 +1376,11 @@ impl AppContext {
         }
         let mut registry = self.registry.lock();
         let slot = registry.handlers.get_mut(id as usize)?;
-        let weak = slot.as_ref()?;
-        match weak.upgrade() {
+        let registration = slot.as_ref()?;
+        match registration.handler.upgrade() {
             Some(handler) => Some(handler),
             None => {
+                // Dropping the registration disconnects its refresh listeners.
                 *slot = None;
                 registry.free_ids.push(id);
                 None
@@ -1309,7 +1413,20 @@ impl AppContext {
                 break;
             }
             refresh_count += 1;
-            for (target_id, slot_names) in requests {
+            // The slots to refresh, per element, in request order.  A listener that
+            // was disconnected since it was fired was for an ID that has been freed
+            // (and perhaps allocated again to another element), so it is skipped.
+            let mut targets: Vec<(ElementId, Vec<&'static str>)> = Vec::new();
+            for listener in requests {
+                if !listener.connected.load(Ordering::Acquire) {
+                    continue;
+                }
+                match targets.iter_mut().find(|(id, _)| *id == listener.target_id) {
+                    Some((_, slots)) => slots.push(listener.slot_name),
+                    None => targets.push((listener.target_id, vec![listener.slot_name])),
+                }
+            }
+            for (target_id, slot_names) in targets {
                 if target_id == TARGET_ID_ROOT {
                     if slot_names.contains(&SLOT_MAIN) {
                         let mut cx = ElementCompletionContext::new(
@@ -1348,8 +1465,9 @@ impl FlexObject for AppContext {
 }
 
 impl BuildContext for AppContext {
-    fn refresh_proc(&self) -> RefreshProc {
-        self.refresh.clone()
+    fn refresh_listener(&self) -> Arc<dyn Listener> {
+        self.root_listeners
+            .get(&self.this, TARGET_ID_ROOT, SLOT_MAIN)
     }
     fn error_reporter(&self) -> &dyn ErrorReporter {
         &*self.error_reporter
@@ -1367,16 +1485,21 @@ impl ElementAppContext for AppContext {
 
     fn alloc_id(&self, input_handler: Weak<dyn ElementInputHandler>) -> ElementId {
         let mut registry = self.registry.lock();
+        let registration = Some(Registration {
+            handler: input_handler,
+            listeners: SlotListeners::default(),
+        });
         if let Some(id) = registry.free_ids.pop() {
-            registry.handlers[id as usize] = Some(input_handler);
+            registry.handlers[id as usize] = registration;
             id
         } else {
             let id = registry.handlers.len() as ElementId;
-            registry.handlers.push(Some(input_handler));
+            registry.handlers.push(registration);
             id
         }
     }
 
+    /// Free the ID.  Dropping its registration disconnects its refresh listeners.
     fn free_id(&self, id: ElementId) {
         let mut registry = self.registry.lock();
         if id != TARGET_ID_ROOT
@@ -1387,10 +1510,23 @@ impl ElementAppContext for AppContext {
         }
     }
 
-    fn request_content_refresh(&self, target_id: ElementId, slot_name: &'static str) {
-        self.add_refresh_request(target_id, slot_name);
-        if !self.refresh_pending.swap(true, Ordering::AcqRel) {
-            self.connection.ping(TARGET_ID_ROOT);
+    fn get_refresh_listener(
+        &self,
+        target_id: ElementId,
+        slot_name: &'static str,
+    ) -> Arc<dyn Listener> {
+        if target_id == TARGET_ID_ROOT {
+            return self.root_listeners.get(&self.this, target_id, slot_name);
+        }
+        let registry = self.registry.lock();
+        match registry
+            .handlers
+            .get(target_id as usize)
+            .and_then(Option::as_ref)
+        {
+            Some(registration) => registration.listeners.get(&self.this, target_id, slot_name),
+            // Not allocated: there is nothing to refresh.
+            None => RefreshListener::new(self.this.clone(), target_id, slot_name, false),
         }
     }
 }

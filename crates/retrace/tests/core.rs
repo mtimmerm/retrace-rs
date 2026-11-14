@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 
 use retrace::core::*;
 use retrace::flex::*;
+use retrace::observables::Listener;
 
 // ---------------------------------------------------------------------------
 // Test presenter
@@ -15,7 +16,8 @@ use retrace::flex::*;
 
 #[derive(Default)]
 struct TestCtx {
-    refreshes: Arc<AtomicUsize>,
+    /// The context's one refresh listener, which counts how often it is fired.
+    refresh: Arc<CountingListener>,
     errors: Mutex<Vec<String>>,
 }
 
@@ -30,12 +32,23 @@ impl ErrorReporter for TestCtx {
 
 impl FlexObject for TestCtx {}
 
+/// A refresh listener that counts how often it is fired.
+#[derive(Default)]
+struct CountingListener(AtomicUsize);
+
+impl Listener for CountingListener {
+    fn fire(&self) {
+        self.0.fetch_add(1, Ordering::SeqCst);
+    }
+    fn is_connected(&self) -> bool {
+        true
+    }
+}
+
 impl BuildContext for TestCtx {
-    fn refresh_proc(&self) -> RefreshProc {
-        let counter = self.refreshes.clone();
-        Arc::new(move || {
-            counter.fetch_add(1, Ordering::SeqCst);
-        })
+    fn refresh_listener(&self) -> Arc<dyn Listener> {
+        // The same listener every time, as the trait requires.
+        self.refresh.clone()
     }
     fn error_reporter(&self) -> &dyn ErrorReporter {
         self
@@ -284,11 +297,11 @@ fn context_is_available_from_sites_and_reports_errors() {
     let child = list.next();
     // Child sites share their parent's context.
     assert!(Arc::ptr_eq(child.context(), &h.cx.0));
-    child.context().refresh_proc()();
+    child.context().refresh_listener().fire();
     child
         .context()
         .report_error("building", &std::io::Error::other("boom"));
-    assert_eq!(h.ctx.refreshes.load(Ordering::SeqCst), 1);
+    assert_eq!(h.ctx.refresh.0.load(Ordering::SeqCst), 1);
     assert_eq!(*h.ctx.errors.lock().unwrap(), ["building: boom"]);
 }
 

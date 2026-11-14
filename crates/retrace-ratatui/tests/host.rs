@@ -18,11 +18,12 @@ use ratatui::widgets::{Paragraph, Widget};
 use retrace::components::{
     BuildResult, ComponentBase, ComponentImpl, ComponentImplDelegate, EncapsulatedComponent,
 };
-use retrace::core::{ChildPosition, RefreshProc};
+use retrace::core::ChildPosition;
 use retrace::element::{
     DisplayOnlyElementNode, ElementControl, ElementNodeImpl, RetraceAppHandler,
 };
 use retrace::flex::ErrorReporter;
+use retrace::observables::Listener;
 use retrace::protocol::{ElementId, INPUT_BLUR, INPUT_CLICK, INPUT_FOCUS, SLOT_MAIN};
 use retrace::standard_controls::{DisplayControlExt, StandardDS};
 use retrace::standard_elements::{SLOT_LABEL, StandardElementDS};
@@ -317,10 +318,10 @@ fn unsupported_elements_are_reported_and_take_no_space() {
 #[test]
 fn a_ping_rebuilds_and_redraws() {
     let text = Arc::new(Mutex::new("one".to_owned()));
-    let refresh = Arc::new(Mutex::new(None::<RefreshProc>));
+    let refresh = Arc::new(Mutex::new(None::<Arc<dyn Listener>>));
     let (t, r) = (text.clone(), refresh.clone());
     let (mut session, receiver, errors) = session(move |site| {
-        *r.lock().unwrap() = Some(site.context().refresh_proc());
+        *r.lock().unwrap() = Some(site.context().refresh_listener());
         site.text(&t.lock().unwrap());
     });
     session.draw().unwrap();
@@ -329,7 +330,7 @@ fn a_ping_rebuilds_and_redraws() {
     // The application changes its state and asks for a refresh: the app queues a
     // ping of the root through its connection, and the pong rebuilds the UI.
     *text.lock().unwrap() = "two".to_owned();
-    (refresh.lock().unwrap().as_ref().unwrap())();
+    refresh.lock().unwrap().as_ref().unwrap().fire();
     let message = receiver.try_recv().unwrap();
     assert!(matches!(message, Message::Ping(0)), "{message:?}");
     session.handle(message);
@@ -386,10 +387,10 @@ fn ctrl_c_closes_the_app() {
 fn nested_changes_invalidate_the_ancestors_so_layout_follows() {
     let ds = StandardElementDS::new();
     let text = Arc::new(Mutex::new("a".to_owned()));
-    let refresh = Arc::new(Mutex::new(None::<RefreshProc>));
+    let refresh = Arc::new(Mutex::new(None::<Arc<dyn Listener>>));
     let (t, r) = (text.clone(), refresh.clone());
     let (mut session, receiver, errors) = session(move |site| {
-        *r.lock().unwrap() = Some(site.context().refresh_proc());
+        *r.lock().unwrap() = Some(site.context().refresh_listener());
         let list = site.fragment();
         list.next().text("Hello");
         let card = ds.container(list.next(), "col");
@@ -402,7 +403,7 @@ fn nested_changes_invalidate_the_ancestors_so_layout_follows() {
     // The card's content grows to two lines.  The card's and the root's constraints
     // must be invalidated, or the card would keep its one-row height.
     *text.lock().unwrap() = "a\nb".to_owned();
-    (refresh.lock().unwrap().as_ref().unwrap())();
+    refresh.lock().unwrap().as_ref().unwrap().fire();
     session.handle(receiver.try_recv().unwrap());
     session.draw().unwrap();
     assert_eq!(screen(&session), ["Hello", "a", "b", "Bye", ""]);
@@ -901,7 +902,7 @@ fn windows_stack_and_only_the_top_one_takes_input() {
             if top.is_clicked() {
                 c.lock().unwrap().push("top");
                 open.store(false, Ordering::SeqCst);
-                (site.context().refresh_proc())();
+                site.context().refresh_listener().fire();
             }
         }
     };

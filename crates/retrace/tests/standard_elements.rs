@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use common::*;
 use retrace::core::*;
+use retrace::observables::Listener;
 use retrace::protocol::*;
 use retrace::standard_controls::*;
 use retrace::standard_elements::*;
@@ -17,15 +18,15 @@ mod common;
 struct Knobs {
     name: Mutex<&'static str>,
     text: Mutex<String>,
-    refresh: Mutex<Option<RefreshProc>>,
+    refresh: Mutex<Option<Arc<dyn Listener>>>,
 }
 
 impl Knobs {
     fn capture(&self, site: &dyn ChildPosition) {
-        *self.refresh.lock().unwrap() = Some(site.context().refresh_proc());
+        *self.refresh.lock().unwrap() = Some(site.context().refresh_listener());
     }
     fn refresh(&self) {
-        self.refresh.lock().unwrap().as_ref().unwrap()();
+        self.refresh.lock().unwrap().as_ref().unwrap().fire();
     }
 }
 

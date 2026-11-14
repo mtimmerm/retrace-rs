@@ -10,6 +10,7 @@ use retrace::components::*;
 use retrace::core::*;
 use retrace::element::*;
 use retrace::flex::*;
+use retrace::observables::Listener;
 use retrace::prop_value::PropValue;
 use retrace::protocol::*;
 use retrace::standard_controls::DisplayControlExt;
@@ -30,22 +31,25 @@ fn component<I: ComponentImpl + Node>(
     )
 }
 
-/// A root component that captures the root build context's refresh procedure so that
+/// A captured refresh listener, shared between a build procedure and its test.
+type SharedListener = Arc<Mutex<Option<Arc<dyn Listener>>>>;
+
+/// A root component that captures the root build context's refresh listener so that
 /// tests can request a full refresh from "outside".
 struct RootWithRefresh<F: Fn(&dyn ChildPosition) + Send + Sync> {
     build: F,
-    refresh: Arc<Mutex<Option<RefreshProc>>>,
+    refresh: SharedListener,
 }
 
 impl<F: Fn(&dyn ChildPosition) + Send + Sync> EncapsulatedComponent for RootWithRefresh<F> {
     fn at(&self, site: &dyn ChildPosition) {
-        *self.refresh.lock().unwrap() = Some(site.context().refresh_proc());
+        *self.refresh.lock().unwrap() = Some(site.context().refresh_listener());
         (self.build)(site);
     }
 }
 
 impl<F: Fn(&dyn ChildPosition) + Send + Sync> RootWithRefresh<F> {
-    fn new(build: F) -> (Self, Arc<Mutex<Option<RefreshProc>>>) {
+    fn new(build: F) -> (Self, SharedListener) {
         let refresh = Arc::new(Mutex::new(None));
         (
             Self {
@@ -57,8 +61,8 @@ impl<F: Fn(&dyn ChildPosition) + Send + Sync> RootWithRefresh<F> {
     }
 }
 
-fn refresh_root(refresh: &Arc<Mutex<Option<RefreshProc>>>) {
-    refresh.lock().unwrap().as_ref().unwrap()();
+fn refresh_root(refresh: &SharedListener) {
+    refresh.lock().unwrap().as_ref().unwrap().fire();
 }
 
 // ---------------------------------------------------------------------------
@@ -291,11 +295,11 @@ fn has_event_sees_events_from_the_previous_iteration() {
 }
 
 #[test]
-fn refresh_proc_from_another_thread_pings_once_and_rebuilds_on_pong() {
+fn refresh_listener_from_another_thread_pings_once_and_rebuilds_on_pong() {
     #[delegate_trait(ComponentImplDelegate)]
     struct Capture {
         base: ComponentBase,
-        refresh: Arc<Mutex<Option<RefreshProc>>>,
+        refresh: SharedListener,
         builds: Arc<AtomicUsize>,
     }
     impl ComponentImpl for Capture {
@@ -303,13 +307,13 @@ fn refresh_proc_from_another_thread_pings_once_and_rebuilds_on_pong() {
             &self.base
         }
         fn build(&self, target: &dyn ChildPosition) -> BuildResult {
-            *self.refresh.lock().unwrap() = Some(target.context().refresh_proc());
+            *self.refresh.lock().unwrap() = Some(target.context().refresh_listener());
             self.builds.fetch_add(1, Ordering::SeqCst);
             target.text("captured");
             Ok(())
         }
     }
-    let captured: Arc<Mutex<Option<RefreshProc>>> = Arc::new(Mutex::new(None));
+    let captured: SharedListener = Arc::new(Mutex::new(None));
     let builds = Arc::new(AtomicUsize::new(0));
     let (captured2, builds2) = (captured.clone(), builds.clone());
     let mut h = Harness::new(move |site: &dyn ChildPosition| {
@@ -323,11 +327,11 @@ fn refresh_proc_from_another_thread_pings_once_and_rebuilds_on_pong() {
     h.create();
     let refresh = captured.lock().unwrap().clone().unwrap();
 
-    // Calling the refresh procedure outside a handler call pings the root exactly once,
-    // no matter how often it is called.
+    // Firing the refresh listener outside a handler call pings the root exactly once,
+    // no matter how often it is fired.
     std::thread::spawn(move || {
-        refresh();
-        refresh();
+        refresh.fire();
+        refresh.fire();
     })
     .join()
     .unwrap();
@@ -630,4 +634,78 @@ fn handler_and_nodes_are_thread_safe() {
     assert_send_sync::<Inner>();
     assert_send_sync::<RootSite>();
     assert_send_sync::<ComponentChildSite>();
+}
+
+#[test]
+fn refresh_listeners_disconnect_when_their_element_id_is_freed() {
+    // The procedure places a column, or a row in its place.
+    let style = Arc::new(Mutex::new("col"));
+    let placed: Arc<Mutex<Option<Arc<DisplayOnlyElementNode>>>> = Arc::default();
+    let context: Arc<Mutex<Option<Arc<dyn BuildContext>>>> = Arc::default();
+    let (s, p, c) = (style.clone(), placed.clone(), context.clone());
+    let mut h = Harness::with_procedure(move |site: &dyn ChildPosition| {
+        *c.lock().unwrap() = Some(site.context().clone());
+        let style = *s.lock().unwrap();
+        let node = site.reuse_or_set(
+            |old: &DisplayOnlyElementNode| {
+                old.base().reset();
+                old.base().style() == style
+            },
+            |ctx| DisplayOnlyElementNode::new(ctx.clone(), "container", style),
+        );
+        *p.lock().unwrap() = Some(node);
+    });
+    h.create();
+    let ctx = context.lock().unwrap().clone().unwrap();
+    let app = InterfaceKey::<dyn ElementAppContext>::get(&ctx).unwrap();
+    let id = placed
+        .lock()
+        .unwrap()
+        .as_ref()
+        .unwrap()
+        .base()
+        .id()
+        .unwrap();
+    let listener = app.get_refresh_listener(id, SLOT_MAIN);
+    assert!(listener.is_connected());
+    // The same listener every time, one for each slot, and none for unallocated IDs.
+    assert!(Arc::ptr_eq(
+        &listener,
+        &app.get_refresh_listener(id, SLOT_MAIN)
+    ));
+    assert!(!Arc::ptr_eq(
+        &listener,
+        &app.get_refresh_listener(id, "title")
+    ));
+    assert!(!app.get_refresh_listener(id + 7, SLOT_MAIN).is_connected());
+    assert!(Arc::ptr_eq(
+        &ctx.refresh_listener(),
+        &ctx.refresh_listener()
+    ));
+
+    // Replacing the column frees its ID, which the row is given: the column's listener
+    // stays disconnected, and the row's own is connected.
+    *style.lock().unwrap() = "row";
+    ctx.refresh_listener().fire();
+    h.pong();
+    let row_id = placed
+        .lock()
+        .unwrap()
+        .as_ref()
+        .unwrap()
+        .base()
+        .id()
+        .unwrap();
+    assert_eq!(row_id, id);
+    assert!(!listener.is_connected());
+    let row_listener = app.get_refresh_listener(row_id, SLOT_MAIN);
+    assert!(row_listener.is_connected());
+    assert!(!Arc::ptr_eq(&listener, &row_listener));
+
+    // Firing the stale listener asks for nothing.
+    let pings = h.pings().len();
+    listener.fire();
+    assert_eq!(h.pings().len(), pings);
+    assert!(h.pong().is_empty());
+    assert!(h.errors().is_empty());
 }

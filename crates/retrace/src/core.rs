@@ -43,7 +43,7 @@
 //!
 //! Build procedures are not required to run on any particular thread, although a tree
 //! is only ever used by one thread at a time.  Nodes and sites are `Send + Sync`, build
-//! contexts are `Send + Sync`, and the refresh procedures they hand out may be called
+//! contexts are `Send + Sync`, and the refresh listeners they hand out may be fired
 //! from any thread.
 
 use std::any::Any;
@@ -56,17 +56,12 @@ use std::sync::{Arc, LazyLock};
 use parking_lot::{Mutex, MutexGuard};
 
 use crate::flex::{ErrorReporter, FlexObject, InterfaceKey};
+use crate::observables::Listener;
 use delegate_trait::DelegateProvider;
 
 //=============================================================================
 // Contexts
 //=============================================================================
-
-/// A callback that requests a rebuild of some portion of the UI.
-///
-/// It may be called at any time, from any thread; it is expected to schedule the
-/// rebuild rather than perform it synchronously.  See [`BuildContext::refresh_proc`].
-pub type RefreshProc = Arc<dyn Fn() + Send + Sync>;
 
 /// Build procedure context.
 ///
@@ -76,8 +71,8 @@ pub type RefreshProc = Arc<dyn Fn() + Send + Sync>;
 /// During a UI build procedure, one of these contexts is available to every node that
 /// is used, via the [`ChildPosition`] that it's placed in ([`ChildPosition::context`]).
 ///
-/// It provides access to a "refresh procedure" callback, which can be called at any
-/// time in any thread to request a rebuilding of the UI at that site.
+/// It provides a "refresh listener", which can be fired at any time in any thread to
+/// request a rebuilding of the UI at that site.
 ///
 /// This trait also extends [`FlexObject`], which nodes can query for well-known
 /// interfaces implemented by specific kinds of rendering systems.  Because a build
@@ -91,10 +86,17 @@ pub type RefreshProc = Arc<dyn Fn() + Send + Sync>;
 /// Build procedures may run on different threads over the life of a UI, so a build
 /// context must be `Send + Sync`; any mutable state it holds needs synchronization.
 pub trait BuildContext: FlexObject + Send + Sync {
-    /// Get a refresh procedure that can be called at any time in any thread to request
+    /// Get a refresh listener that can be fired at any time in any thread to request
     /// a rebuilding of the UI.  This should rebuild the smallest possible portion of the
-    /// UI that will cause the current build procedure to be re-executed.
-    fn refresh_proc(&self) -> RefreshProc;
+    /// UI that will cause the current build procedure to be re-executed.  Firing it
+    /// schedules the rebuild rather than performing it synchronously.
+    ///
+    /// The same listener is returned every time, until it is disconnected
+    /// ([`Listener::is_connected`] returns `false`), which it is when there is no longer
+    /// anything for it to refresh; firing it does nothing after that.  So a listener
+    /// can be compared with [`Arc::ptr_eq`], or kept in a set of listeners without
+    /// being duplicated.
+    fn refresh_listener(&self) -> Arc<dyn Listener>;
 
     /// Get the error reporter of the build context.  This reporter should be used to
     /// report build errors that are caught and not propagated.
@@ -111,8 +113,8 @@ pub trait BuildContext: FlexObject + Send + Sync {
 /// The inert build context: `()` never refreshes anything and discards reported
 /// errors.  It is the context of the inert [`ChildPosition`] `()`.
 impl BuildContext for () {
-    fn refresh_proc(&self) -> RefreshProc {
-        Arc::new(|| {})
+    fn refresh_listener(&self) -> Arc<dyn Listener> {
+        Arc::new(())
     }
 
     fn error_reporter(&self) -> &dyn ErrorReporter {
@@ -138,9 +140,9 @@ pub trait CompletionContext: FlexObject {
     /// during the current `complete` call.  Nodes with internal build procedures
     /// ("component" nodes) do this.
     ///
-    /// The refresh procedure in the returned build context should cause the current
+    /// The refresh listener of the returned build context should cause the current
     /// `complete` call to be re-executed.  This often requires a smaller amount of
-    /// rebuilding than the node's own refresh procedure.
+    /// rebuilding than the node's own refresh listener.
     ///
     /// Even though a completion context is only valid during the `complete` call, a
     /// build context retrieved via this method is valid for all builds during the

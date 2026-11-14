@@ -25,7 +25,7 @@ use crate::core::BuildContext;
 ///
 /// The lock dereferences to the state for reading.  To change the state, get a mutable
 /// reference with [`as_changed`](Self::as_changed), which marks it changed: when the
-/// lock is dropped, the build context's refresh procedure is called, so that whatever
+/// lock is dropped, the build context's refresh listener is fired, so that whatever
 /// was built from the old state is built again.
 pub struct RefreshLock<'a, T: ?Sized + 'a> {
     context: &'a Arc<dyn BuildContext>,
@@ -35,7 +35,7 @@ pub struct RefreshLock<'a, T: ?Sized + 'a> {
 
 impl<'a, T: ?Sized + 'a> RefreshLock<'a, T> {
     /// Mark the state as changed and get a mutable reference to it.  When this lock is
-    /// dropped, the refresh procedure of its build context will be called.
+    /// dropped, the refresh listener of its build context will be fired.
     #[inline]
     pub fn as_changed(&mut self) -> &mut T {
         self.changed = true;
@@ -52,12 +52,12 @@ impl<'a, T: ?Sized + 'a> Deref for RefreshLock<'a, T> {
 }
 
 impl<'a, T: ?Sized + 'a> Drop for RefreshLock<'a, T> {
-    /// Ask for another build if the state was changed.  Refresh procedures only
+    /// Ask for another build if the state was changed.  Refresh listeners only
     /// schedule the build, so this is safe while the state is still locked.
     #[inline]
     fn drop(&mut self) {
         if self.changed {
-            (self.context.refresh_proc())();
+            self.context.refresh_listener().fire();
         }
     }
 }

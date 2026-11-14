@@ -3,7 +3,7 @@ use parking_lot::Mutex;
 use std::sync::Arc;
 
 /// A target for event dispatch.
-/// An Arc<dyn Listener> can be registered with an observable
+/// An `Arc<dyn Listener>` can be registered with an observable
 /// to receive events.
 /// The `is_connected()` method can be called to determine if
 /// the listener is still connected. Disconnected listeners
@@ -18,12 +18,23 @@ pub trait Listener: Send + Sync {
     fn is_connected(&self) -> bool;
 }
 
+/// The inert listener: `()` does nothing when fired, and is never connected.
+impl Listener for () {
+    fn fire(&self) {}
+
+    fn is_connected(&self) -> bool {
+        false
+    }
+}
+
 /// An implementation of this trait represents a possibly recurring event
-/// that can be waited for
-/// TYPICAL USE:
+/// that can be waited for.
+///
+/// Typical use:
 /// 1. call `add_wait` to make sure you catch the next event
 /// 2. process the previous event, if any
 /// 3. wait for `fire()`
+///
 /// This makes sure that no event will be missed.
 pub trait Waitable {
     /// Add a listener that will be fired on the next occurrence of the

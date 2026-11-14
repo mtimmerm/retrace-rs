@@ -314,7 +314,7 @@ impl Node for dyn ComponentImplDelegate {
 /// [`render`](Self::render), and [`archive`](Self::archive) are the instance's [`Node`]
 /// methods, with the instance passed in so that `complete` can run the instance's build
 /// procedure.  The internal site's build context is the one supplied by
-/// [`CompletionContext::child_build_context`], whose refresh procedure re-completes
+/// [`CompletionContext::child_build_context`], whose refresh listener re-completes
 /// exactly this component's slot of the UI.
 pub struct ComponentBase {
     /// The context of the position the instance was placed in.

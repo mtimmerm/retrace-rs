@@ -62,13 +62,15 @@
 //! use std::sync::Arc;
 //! use retrace::core::*;
 //! use retrace::flex::*;
+//! use retrace::observables::Listener;
 //!
 //! // ---- A tiny presenter ------------------------------------------------------
 //!
 //! struct Ctx;
 //! impl FlexObject for Ctx {}
 //! impl BuildContext for Ctx {
-//!     fn refresh_proc(&self) -> RefreshProc { Arc::new(|| { /* schedule a rebuild */ }) }
+//!     // This presenter only rebuilds when it's told to, so its listener does nothing.
+//!     fn refresh_listener(&self) -> Arc<dyn Listener> { Arc::new(()) }
 //!     fn error_reporter(&self) -> &dyn ErrorReporter { &|msg: &str, e: &dyn Error| eprintln!("{msg}: {e}") }
 //! }
 //!
