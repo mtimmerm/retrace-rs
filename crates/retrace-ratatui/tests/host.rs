@@ -15,22 +15,17 @@ use ratatui::crossterm::event::{
 };
 use ratatui::layout::Rect;
 use ratatui::widgets::{Paragraph, Widget};
-use retrace::components::{
-    BuildResult, ComponentBase, ComponentImpl, ComponentImplDelegate, EncapsulatedComponent,
+use retrace::{
+    BuildResult, ChildPosition, ComponentBase, ComponentImpl, ComponentImplDelegate,
+    DisplayControlExt, DisplayOnlyElementNode, ElementControl, ElementId, ElementNodeImpl,
+    EncapsulatedComponent, ErrorReporter, INPUT_BLUR, INPUT_CLICK, INPUT_FOCUS, Listener,
+    RetraceAppHandler, SLOT_LABEL, SLOT_MAIN, StandardDS, StandardElementDS,
 };
-use retrace::core::ChildPosition;
-use retrace::element::{
-    DisplayOnlyElementNode, ElementControl, ElementNodeImpl, RetraceAppHandler,
-};
-use retrace::flex::ErrorReporter;
-use retrace::observables::Listener;
-use retrace::protocol::{ElementId, INPUT_BLUR, INPUT_CLICK, INPUT_FOCUS, SLOT_MAIN};
-use retrace::standard_controls::{DisplayControlExt, StandardDS};
-use retrace::standard_elements::{SLOT_LABEL, StandardElementDS};
+use retrace_ratatui::default_widgets::register_default_widgets;
 use retrace_ratatui::{
     AppSession, ElementWidget, ElementWidgetBase, ElementWidgetImpl, ElementWidgetImplDelegate,
     FocusEvent, FocusEventKind, Message, RatatuiUiHost, SizeConstraint, SlotItem, TerminalMetrics,
-    WidgetEvent, WidgetInput, register_default_widgets,
+    WidgetEvent, WidgetInput,
 };
 
 // ---------------------------------------------------------------------------
@@ -933,13 +928,13 @@ fn the_root_element_is_the_presenters() {
     let errors = Arc::new(Errors::default());
     // An app handler that tries to create the root, as the old protocol had it.
     struct CreatesRoot;
-    impl retrace::protocol::ElementAppHandler for CreatesRoot {
+    impl retrace::ElementAppHandler for CreatesRoot {
         fn handle_create(
             &mut self,
-            _connection: Arc<dyn retrace::protocol::ElementAppConnection>,
-            update_sink: &mut dyn retrace::protocol::ElementAppUpdateSink,
+            _connection: Arc<dyn retrace::ElementAppConnection>,
+            update_sink: &mut dyn retrace::ElementAppUpdateSink,
         ) {
-            update_sink.create_element(retrace::protocol::TARGET_ID_ROOT, "container", "col");
+            update_sink.create_element(retrace::TARGET_ID_ROOT, "container", "col");
         }
     }
     let terminal = Terminal::new(TestBackend::new(20, 5)).unwrap();

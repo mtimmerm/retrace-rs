@@ -4,11 +4,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use common::*;
-use retrace::core::*;
-use retrace::observables::Listener;
-use retrace::protocol::*;
-use retrace::standard_controls::*;
-use retrace::standard_elements::*;
+use retrace::*;
 
 mod common;
 

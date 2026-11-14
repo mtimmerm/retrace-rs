@@ -1,9 +1,6 @@
 //! Property values.
 //!
-//! [`PropValue`] is the dynamically typed value that is set on a control's properties
-//! and reported back from its inputs.  It is shared by the control interfaces and the
-//! [element protocol](crate::protocol), so that the same value type travels from a build
-//! procedure all the way to the presenter.
+//! See the crate documentation for an overview.
 
 /// A value that can be specified for a control's property, or reported as an input
 /// value from a control.

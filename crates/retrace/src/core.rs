@@ -1,50 +1,6 @@
-//! Retrace UI core interfaces and implementations.
+//! The UI-independent core: contexts, nodes, sites, and the standard nodes.
 //!
-//! This module defines the UI-agnostic traits and core types that are used to build
-//! Retrace UIs targeting any specific UI system.
-//!
-//! # The model
-//!
-//! A Retrace UI is a tree of [`Node`]s.  The tree is *retained*: it persists between
-//! iterations of the UI and holds the state of each part of the interface (input
-//! values, allocated presenter resources, and so on).  The tree is *built* by ordinary
-//! procedural code, written in the style of an immediate-mode UI: each time a build
-//! procedure runs, it walks its part of the UI from top to bottom and *inputs* what
-//! should be there into the [`ChildPosition`]s of the tree, either reusing the node that
-//! is already at each position or replacing it.  Hence "immediate input": immediate-mode
-//! code driving a retained tree.
-//!
-//! After a build procedure runs, the affected nodes are *completed* ([`Node::complete`]),
-//! which gives each node the chance to materialize its new state into the presented UI
-//! and to report whether its rendered representation changed, and then *rendered*
-//! ([`Node::render`]) into the presenter, typically only where something changed.
-//!
-//! # Ownership, locking, and threads
-//!
-//! An active node is owned by its [`NodeSite`], and a node exists in at most one site at
-//! a time.  The site holds it as an `Arc<dyn Node>` because there may be other
-//! *references* to the node as well, which are used to access or modify its state
-//! rather than to place it in the UI: the control handle returned to a build procedure,
-//! a presenter's input registry, or a component that lets its caller fill a child node.
-//! Such references may outlive the site's ownership; the node's memory is released when
-//! the last of them goes away.  Consequently every lifecycle and building method takes
-//! `&self`, and nodes keep their mutable state behind atomics or
-//! [`parking_lot::Mutex`]es.
-//!
-//! Sites are plain values owned by the node that contains them (a site that stands on
-//! its own, such as the root of a UI, is wrapped in a [`RootSite`]), and the tree of
-//! sites and nodes is a strict hierarchy.  A parent therefore holds its lock while it recurses
-//! into its children, and locks are only ever taken parent-first, so the standard nodes
-//! cannot deadlock against each other.  A container never lends out a reference to one
-//! of its sites; instead it hands a build procedure a [`ChildPosition`] view of itself
-//! ([`CurrentChildPosition`]) that delegates to the child site most recently indicated
-//! (see [`Fragment::next`] and [`HasCurrentChild`]).  This is the TypeScript rule that a site obtained from a parent
-//! "is only valid until the next call into that parent", made concrete without guards.
-//!
-//! Build procedures are not required to run on any particular thread, although a tree
-//! is only ever used by one thread at a time.  Nodes and sites are `Send + Sync`, build
-//! contexts are `Send + Sync`, and the refresh listeners they hand out may be fired
-//! from any thread.
+//! See the crate documentation for an overview.
 
 use std::any::Any;
 use std::collections::HashMap;
@@ -184,7 +140,7 @@ pub trait TextContentSink {
 /// exist, and may outlive its time in the site; those references are used to access or
 /// modify the node's state, not to place it in the UI.  All of a node's methods take
 /// `&self`; a node keeps its mutable state behind atomics or mutexes, and holds its
-/// locks while it recurses into its children (see the [module documentation](self)).
+/// locks while it recurses into its children (see the [crate documentation](crate)).
 ///
 /// During its life cycle, a node can transition through several primary states, driven
 /// by calls to the methods in this trait, as well as an implementation-specific `reset`
@@ -442,8 +398,8 @@ impl dyn ChildPosition + '_ {
     /// # use std::sync::Arc;
     /// # use std::sync::atomic::{AtomicBool, Ordering};
     /// # use parking_lot::Mutex;
-    /// # use retrace::core::*;
-    /// # use retrace::flex::{FlexObject, InterfaceKey};
+    /// # use retrace::*;
+    /// # use retrace::{FlexObject, InterfaceKey};
     /// struct Label { text: Mutex<String>, changed: AtomicBool }
     /// impl Label {
     ///     fn reset(&self, text: &str) {

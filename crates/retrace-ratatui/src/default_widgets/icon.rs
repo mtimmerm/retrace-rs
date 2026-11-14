@@ -5,9 +5,7 @@ use std::sync::Arc;
 use delegate_trait::delegate_trait;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use retrace::flex::ErrorReporter;
-use retrace::protocol::ElementId;
-use retrace::standard_elements::IFACE_ICON;
+use retrace::{ElementId, ErrorReporter, IFACE_ICON};
 
 use super::spacing::{inner_area, outer_height, outer_width};
 use super::theme::Theme;
@@ -91,7 +89,7 @@ impl ElementWidgetImpl for Icon {
 }
 
 /// Register an icon for each name in [`ICONS`].
-pub fn register(host: &mut RatatuiUiHost, theme: &Arc<Theme>) {
+pub(crate) fn register(host: &mut RatatuiUiHost, theme: &Arc<Theme>) {
     for (name, glyph) in ICONS {
         let theme = theme.clone();
         host.register(

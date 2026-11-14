@@ -5,9 +5,7 @@ use std::sync::Arc;
 use delegate_trait::delegate_trait;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use retrace::flex::ErrorReporter;
-use retrace::protocol::ElementId;
-use retrace::standard_elements::IFACE_DISPLAY;
+use retrace::{ElementId, ErrorReporter, IFACE_DISPLAY};
 
 use super::spacing::{inner_area, outer_height, outer_width};
 use super::theme::Theme;
@@ -111,7 +109,7 @@ impl ElementWidgetImpl for Display {
 }
 
 /// Register the display styles: `rule`, `vrule`, and `spacer`.
-pub fn register(host: &mut RatatuiUiHost, theme: &Arc<Theme>) {
+pub(crate) fn register(host: &mut RatatuiUiHost, theme: &Arc<Theme>) {
     for (style, variant) in [
         ("rule", DisplayVariant::Rule),
         ("vrule", DisplayVariant::VRule),

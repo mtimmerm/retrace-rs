@@ -5,9 +5,7 @@
 
 use std::sync::Arc;
 
-use retrace::components::EncapsulatedComponent;
-use retrace::core::ChildPosition;
-use retrace::standard_controls::StandardDS;
+use retrace::{ChildPosition, EncapsulatedComponent, StandardDS};
 
 use crate::common::GalleryDS;
 

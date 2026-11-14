@@ -10,9 +10,7 @@ use ratatui::crossterm::event::{KeyEvent, MouseEvent};
 use ratatui::layout::{Direction, Position, Rect};
 use ratatui::text::Span;
 use ratatui::widgets::{Block, Widget};
-use retrace::flex::ErrorReporter;
-use retrace::protocol::{ElementId, SLOT_MAIN};
-use retrace::standard_elements::{IFACE_CONTAINER, SLOT_TITLE};
+use retrace::{ElementId, ErrorReporter, IFACE_CONTAINER, SLOT_MAIN, SLOT_TITLE};
 
 use super::spacing::{inner_width, outer_height, outer_width};
 use super::text::slot_text;
@@ -237,7 +235,7 @@ impl ElementWidgetImpl for BoxContainer {
 }
 
 /// Register the bordered container styles: `box` and `panel`.
-pub fn register(host: &mut RatatuiUiHost, theme: &Arc<Theme>) {
+pub(crate) fn register(host: &mut RatatuiUiHost, theme: &Arc<Theme>) {
     for (style, variant) in [("box", BoxVariant::Box), ("panel", BoxVariant::Panel)] {
         let theme = theme.clone();
         host.register(

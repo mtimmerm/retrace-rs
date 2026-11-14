@@ -1,12 +1,7 @@
 //! The default selection groups and their options: radio buttons, check lists, tab
 //! bars, and segmented controls.
 //!
-//! A group and its options are separate elements: the options are the children of the
-//! group's main slot, each a [`SelectionOption`] whose look follows the group's style
-//! (the element layer gives the options the group's style).  Whether only one option
-//! may be selected is up to the application: when it is, the application turns the
-//! previously selected option off, and sets its value like any other.  The widgets
-//! only show the options' values and report the user's changes to them.
+//! See the crate documentation for an overview.
 
 use std::sync::Arc;
 
@@ -16,11 +11,9 @@ use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyEvent, MouseEvent};
 use ratatui::layout::{Direction, Position, Rect};
 use ratatui::style::Modifier;
-use retrace::flex::ErrorReporter;
-use retrace::prop_value::PropValue;
-use retrace::protocol::{ElementId, INPUT_VALUE, SLOT_MAIN};
-use retrace::standard_elements::{
-    IFACE_SELECTION_GROUP, IFACE_SELECTION_OPTION, PROP_VALUE, SLOT_LABEL,
+use retrace::{
+    ElementId, ErrorReporter, IFACE_SELECTION_GROUP, IFACE_SELECTION_OPTION, INPUT_VALUE,
+    PROP_VALUE, PropValue, SLOT_LABEL, SLOT_MAIN,
 };
 
 use super::control::{Control, activates, is_enabled, is_focusable};
@@ -568,7 +561,7 @@ impl ElementWidgetImpl for SelectionOption {
 
 /// Register the selection group styles, `radio`, `checklist`, `tabs`, and
 /// `segmented`, and the option of each.
-pub fn register(host: &mut RatatuiUiHost, theme: &Arc<Theme>) {
+pub(crate) fn register(host: &mut RatatuiUiHost, theme: &Arc<Theme>) {
     for (style, variant) in [
         ("radio", SelectionVariant::Radio),
         ("checklist", SelectionVariant::Checklist),

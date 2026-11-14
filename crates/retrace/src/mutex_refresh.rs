@@ -1,17 +1,6 @@
 //! State that a build procedure changes, and the refresh that has to follow.
 //!
-//! Most of a Retrace UI's state lives in its controls: an input knows its value, a
-//! selection group what is selected.  A build procedure reads that state where it needs
-//! it, and since the controls can be created in any order (the order in which they are
-//! *rendered* is the order of their sites), it can always read a control before it
-//! builds whatever depends on it.
-//!
-//! State that no control holds, like a count of clicks, has to be kept by the
-//! application.  When the build procedure changes it, whatever was already built from
-//! the old value is out of date, so the UI has to be built again.  [`refresh_lock`]
-//! makes that automatic: it locks the state for the build, and if the build changes
-//! it (through [`RefreshLock::as_changed`]), it asks for another build when it is
-//! unlocked.
+//! See the crate documentation for an overview.
 
 use std::ops::Deref;
 use std::sync::Arc;

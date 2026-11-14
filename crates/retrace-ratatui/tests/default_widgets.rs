@@ -12,19 +12,14 @@ use ratatui::crossterm::event::{
 };
 use ratatui::layout::Position;
 use ratatui::style::Modifier;
-use retrace::components::{
-    BuildResult, ComponentBase, ComponentImpl, ComponentImplDelegate, EncapsulatedComponent,
+use retrace::{
+    BuildResult, ChildPosition, ComponentBase, ComponentImpl, ComponentImplDelegate,
+    DisplayControlExt, DisplayOnlyElementNode, ElementControl, ElementNodeImpl,
+    EncapsulatedComponent, ErrorReporter, RetraceAppHandler, SLOT_MAIN, SelectionControlExt,
+    StandardDS, StandardElementDS, refresh_lock,
 };
-use retrace::core::ChildPosition;
-use retrace::element::{
-    DisplayOnlyElementNode, ElementControl, ElementNodeImpl, RetraceAppHandler,
-};
-use retrace::flex::ErrorReporter;
-use retrace::mutex_refresh::refresh_lock;
-use retrace::protocol::SLOT_MAIN;
-use retrace::standard_controls::{DisplayControlExt, SelectionControlExt, StandardDS};
-use retrace::standard_elements::StandardElementDS;
-use retrace_ratatui::{AppSession, Message, RatatuiUiHost, register_default_widgets};
+use retrace_ratatui::default_widgets::register_default_widgets;
+use retrace_ratatui::{AppSession, Message, RatatuiUiHost};
 
 // ---------------------------------------------------------------------------
 // Harness

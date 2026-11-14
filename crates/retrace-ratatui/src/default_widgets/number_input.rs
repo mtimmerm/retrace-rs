@@ -8,10 +8,10 @@ use parking_lot::Mutex;
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, MouseEvent};
 use ratatui::layout::{Position, Rect};
-use retrace::flex::ErrorReporter;
-use retrace::prop_value::PropValue;
-use retrace::protocol::{ElementId, INPUT_VALUE};
-use retrace::standard_elements::{IFACE_NUMBER_INPUT, PROP_MAX_VALUE, PROP_MIN_VALUE, PROP_VALUE};
+use retrace::{
+    ElementId, ErrorReporter, IFACE_NUMBER_INPUT, INPUT_VALUE, PROP_MAX_VALUE, PROP_MIN_VALUE,
+    PROP_VALUE, PropValue,
+};
 
 use super::control::{Control, is_enabled, is_focusable};
 use super::field::{FieldParts, LabelPos};
@@ -37,7 +37,7 @@ pub const PROP_PRECISION: &str = "precision";
 
 /// The look of a [`NumberInput`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NumberVariant {
+pub enum NumberInputVariant {
     /// A typed field: the number is edited as text, and reported whenever the text is
     /// a number (an empty field reports no value).
     Field,
@@ -50,7 +50,7 @@ pub enum NumberVariant {
     Slider,
 }
 
-impl NumberVariant {
+impl NumberInputVariant {
     /// The variant of the element's `style` parameter.
     pub fn from_style(style: &str) -> Option<Self> {
         Some(match style {
@@ -75,7 +75,7 @@ impl NumberVariant {
 pub struct NumberInput {
     base: ElementWidgetBase,
     theme: Arc<Theme>,
-    variant: NumberVariant,
+    variant: NumberInputVariant,
     control: Control,
     /// The text of a typed variant.
     edit: Mutex<TextEdit>,
@@ -93,7 +93,7 @@ impl NumberInput {
         style: &str,
         error_reporter: Arc<dyn ErrorReporter>,
         theme: Arc<Theme>,
-        variant: NumberVariant,
+        variant: NumberInputVariant,
     ) -> Arc<Self> {
         Arc::new(Self {
             base: ElementWidgetBase::new(id, iface, style, error_reporter),
@@ -172,9 +172,11 @@ impl NumberInput {
 
     fn control_width(&self) -> SizeConstraint {
         match self.variant {
-            NumberVariant::Field => SizeConstraint::new(self.digits(), u16::MAX, 1.0),
-            NumberVariant::Spinner => SizeConstraint::fixed(self.digits() + 4),
-            NumberVariant::Slider => SizeConstraint::new(10 + self.digits() + 1, u16::MAX, 1.0),
+            NumberInputVariant::Field => SizeConstraint::new(self.digits(), u16::MAX, 1.0),
+            NumberInputVariant::Spinner => SizeConstraint::fixed(self.digits() + 4),
+            NumberInputVariant::Slider => {
+                SizeConstraint::new(10 + self.digits() + 1, u16::MAX, 1.0)
+            }
         }
     }
 
@@ -193,8 +195,8 @@ impl NumberInput {
     fn parts_of(&self, control: Rect) -> (Rect, Rect, Rect) {
         let w = control.width;
         match self.variant {
-            NumberVariant::Field => (Rect::default(), control, Rect::default()),
-            NumberVariant::Spinner => (
+            NumberInputVariant::Field => (Rect::default(), control, Rect::default()),
+            NumberInputVariant::Spinner => (
                 Rect::new(control.x, control.y, w.min(2), control.height),
                 Rect::new(
                     control.x + 2.min(w),
@@ -209,7 +211,7 @@ impl NumberInput {
                     control.height,
                 ),
             ),
-            NumberVariant::Slider => {
+            NumberInputVariant::Slider => {
                 let digits = (self.digits() + 1).min(w);
                 (
                     Rect::new(control.x, control.y, w - digits, control.height),
@@ -230,7 +232,7 @@ impl NumberInput {
         } else {
             self.clamp(value)
         };
-        if self.variant != NumberVariant::Slider {
+        if self.variant != NumberInputVariant::Slider {
             self.edit.lock().set_text(&self.format(value));
         }
         self.invalid.store(false, Ordering::Relaxed);
@@ -305,7 +307,7 @@ impl ElementWidgetImpl for NumberInput {
 
     fn set_prop(&self, name: &str, value: &PropValue<'_>) -> bool {
         let changed = self.base.set_prop(name, value);
-        if name == PROP_VALUE && self.variant != NumberVariant::Slider {
+        if name == PROP_VALUE && self.variant != NumberInputVariant::Slider {
             let text = self.format(self.value());
             self.edit.lock().set_text(&text);
             self.invalid.store(false, Ordering::Relaxed);
@@ -354,8 +356,8 @@ impl ElementWidgetImpl for NumberInput {
         };
         let (first, second, third) = self.parts_of(control);
         match self.variant {
-            NumberVariant::Field | NumberVariant::Spinner => {
-                if self.variant == NumberVariant::Spinner {
+            NumberInputVariant::Field | NumberInputVariant::Spinner => {
+                if self.variant == NumberInputVariant::Spinner {
                     let arrows = if enabled { theme.accent } else { theme.dim };
                     let prev = format!("{} ", theme.symbols.prev);
                     let next = format!(" {}", theme.symbols.next);
@@ -365,7 +367,7 @@ impl ElementWidgetImpl for NumberInput {
                 buf.set_style(second, theme.input);
                 self.edit.lock().render(second, buf, style, None);
             }
-            NumberVariant::Slider => {
+            NumberInputVariant::Slider => {
                 let (min, max) = self.range();
                 let value = self.value();
                 let track = first;
@@ -404,7 +406,7 @@ impl ElementWidgetImpl for NumberInput {
     }
 
     fn get_focus_cursor(&self, area: Rect) -> Option<Position> {
-        if self.variant == NumberVariant::Slider
+        if self.variant == NumberInputVariant::Slider
             || !self.control.is_focused()
             || !is_enabled(&self.base)
         {
@@ -423,7 +425,7 @@ impl ElementWidgetImpl for NumberInput {
         }
         let key = event.event;
         match self.variant {
-            NumberVariant::Slider => {
+            NumberInputVariant::Slider => {
                 let (min, max) = self.range();
                 match key.code {
                     KeyCode::Left | KeyCode::Down => self.step_by(-1.0, event),
@@ -435,7 +437,7 @@ impl ElementWidgetImpl for NumberInput {
                     _ => {}
                 }
             }
-            NumberVariant::Spinner
+            NumberInputVariant::Spinner
                 if matches!(
                     key.code,
                     KeyCode::Up | KeyCode::Down | KeyCode::Char('+') | KeyCode::Char('-')
@@ -471,9 +473,9 @@ impl ElementWidgetImpl for NumberInput {
         let control = *self.last_control.lock();
         let (first, _, third) = self.parts_of(control);
         match self.variant {
-            NumberVariant::Spinner if first.contains(point) => self.step_by(-1.0, event),
-            NumberVariant::Spinner if third.contains(point) => self.step_by(1.0, event),
-            NumberVariant::Slider if first.contains(point) => {
+            NumberInputVariant::Spinner if first.contains(point) => self.step_by(-1.0, event),
+            NumberInputVariant::Spinner if third.contains(point) => self.step_by(1.0, event),
+            NumberInputVariant::Slider if first.contains(point) => {
                 let value = self.value_at(first, point.x);
                 self.set_value(value, event);
             }
@@ -490,11 +492,11 @@ impl ElementWidgetImpl for NumberInput {
 }
 
 /// Register the number input styles: `field`, `spinner`, and `slider`.
-pub fn register(host: &mut RatatuiUiHost, theme: &Arc<Theme>) {
+pub(crate) fn register(host: &mut RatatuiUiHost, theme: &Arc<Theme>) {
     for (style, variant) in [
-        ("field", NumberVariant::Field),
-        ("spinner", NumberVariant::Spinner),
-        ("slider", NumberVariant::Slider),
+        ("field", NumberInputVariant::Field),
+        ("spinner", NumberInputVariant::Spinner),
+        ("slider", NumberInputVariant::Slider),
     ] {
         let theme = theme.clone();
         host.register(

@@ -6,10 +6,8 @@ use std::sync::Arc;
 use delegate_trait::delegate_trait;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use retrace::flex::ErrorReporter;
-use retrace::protocol::ElementId;
-use retrace::standard_elements::{
-    IFACE_NUMBER_FORMATTER, PROP_MAX_VALUE, PROP_MIN_VALUE, PROP_VALUE,
+use retrace::{
+    ElementId, ErrorReporter, IFACE_NUMBER_FORMATTER, PROP_MAX_VALUE, PROP_MIN_VALUE, PROP_VALUE,
 };
 
 use super::number_input::PROP_PRECISION;
@@ -24,7 +22,7 @@ use crate::widget::{
 
 /// The look of a [`NumberFormatter`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NumberVariant {
+pub enum NumberFormatterVariant {
     /// Rounded to a whole number, with thousands separated by commas.
     Integer,
     /// With a fixed number of decimal places: the `precision` property, or two.
@@ -37,7 +35,7 @@ pub enum NumberVariant {
     Gauge,
 }
 
-impl NumberVariant {
+impl NumberFormatterVariant {
     /// The variant of the element's `style` parameter.
     pub fn from_style(style: &str) -> Option<Self> {
         Some(match style {
@@ -51,12 +49,12 @@ impl NumberVariant {
 }
 
 /// A number formatter: its [`value`](PROP_VALUE) property shown as the
-/// [`NumberVariant`] says, on one line.  No value (null or NaN) shows nothing.
+/// [`NumberFormatterVariant`] says, on one line.  No value (null or NaN) shows nothing.
 #[delegate_trait(ElementWidgetImplDelegate)]
 pub struct NumberFormatter {
     base: ElementWidgetBase,
     theme: Arc<Theme>,
-    variant: NumberVariant,
+    variant: NumberFormatterVariant,
 }
 
 impl NumberFormatter {
@@ -67,7 +65,7 @@ impl NumberFormatter {
         style: &str,
         error_reporter: Arc<dyn ErrorReporter>,
         theme: Arc<Theme>,
-        variant: NumberVariant,
+        variant: NumberFormatterVariant,
     ) -> Arc<Self> {
         Arc::new(Self {
             base: ElementWidgetBase::new(id, iface, style, error_reporter),
@@ -99,16 +97,18 @@ impl NumberFormatter {
     /// The text shown (after the bar, for a gauge).
     fn text(&self) -> String {
         match self.variant {
-            NumberVariant::Integer => self
+            NumberFormatterVariant::Integer => self
                 .number_prop(PROP_VALUE)
                 .map_or(String::new(), |n| with_separators(n.round() as i64)),
-            NumberVariant::Decimal => self
+            NumberFormatterVariant::Decimal => self
                 .number_prop(PROP_VALUE)
                 .map_or(String::new(), |n| format!("{:.*}", self.precision(2), n)),
-            NumberVariant::Percent => self.number_prop(PROP_VALUE).map_or(String::new(), |n| {
-                format!("{:.*}%", self.precision(0), n * 100.0)
-            }),
-            NumberVariant::Gauge => self.ratio().map_or(String::new(), |r| {
+            NumberFormatterVariant::Percent => {
+                self.number_prop(PROP_VALUE).map_or(String::new(), |n| {
+                    format!("{:.*}%", self.precision(0), n * 100.0)
+                })
+            }
+            NumberFormatterVariant::Gauge => self.ratio().map_or(String::new(), |r| {
                 format!("{:.*}%", self.precision(0), r * 100.0)
             }),
         }
@@ -137,7 +137,9 @@ impl ElementWidgetImpl for NumberFormatter {
         self.base.layout_width(|| {
             let text = width_of(&self.text());
             let content = match self.variant {
-                NumberVariant::Gauge => SizeConstraint::new(10 + 1 + text.max(4), u16::MAX, 1.0),
+                NumberFormatterVariant::Gauge => {
+                    SizeConstraint::new(10 + 1 + text.max(4), u16::MAX, 1.0)
+                }
                 _ => SizeConstraint::fixed(text),
             };
             outer_width(&self.base, content)
@@ -160,7 +162,7 @@ impl ElementWidgetImpl for NumberFormatter {
         let theme = &self.theme;
         let text = self.text();
         match self.variant {
-            NumberVariant::Gauge => {
+            NumberFormatterVariant::Gauge => {
                 let label_w = width_of(&text).max(4);
                 let bar_w = area.width.saturating_sub(label_w + 1);
                 let filled = self
@@ -189,12 +191,12 @@ impl ElementWidgetImpl for NumberFormatter {
 
 /// Register the number formatter styles: `integer`, `decimal`, `percent`, and
 /// `gauge`.
-pub fn register(host: &mut RatatuiUiHost, theme: &Arc<Theme>) {
+pub(crate) fn register(host: &mut RatatuiUiHost, theme: &Arc<Theme>) {
     for (style, variant) in [
-        ("integer", NumberVariant::Integer),
-        ("decimal", NumberVariant::Decimal),
-        ("percent", NumberVariant::Percent),
-        ("gauge", NumberVariant::Gauge),
+        ("integer", NumberFormatterVariant::Integer),
+        ("decimal", NumberFormatterVariant::Decimal),
+        ("percent", NumberFormatterVariant::Percent),
+        ("gauge", NumberFormatterVariant::Gauge),
     ] {
         let theme = theme.clone();
         host.register(

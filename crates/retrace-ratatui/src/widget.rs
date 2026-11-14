@@ -1,82 +1,7 @@
 //! Element widgets: the presenter's representation of the elements that an application
 //! creates through the element protocol.
 //!
-//! The element protocol implies a retained-mode UI, while ratatui is immediate mode.
-//! This crate fills the gap by keeping a tree of [`ElementWidget`]s that mirrors the
-//! application's elements: every protocol update is stored in the widget it targets,
-//! and every frame is drawn from the stored state.
-//!
-//! # Layout
-//!
-//! Every widget reports a [`SizeConstraint`] for each dimension (a minimum, a maximum,
-//! and a growth factor), which its parent uses to decide how much of the space it
-//! shares with its siblings to allocate to it.  Because an element's height often
-//! depends on its width (text wraps, for example), layout is done in two passes:
-//! [`layout_width`](ElementWidget::layout_width) is called first, with the
-//! [`TerminalMetrics`] for widgets whose width depends on the terminal, and then, once
-//! widths have been determined, [`layout_height`](ElementWidget::layout_height) is
-//! called with the width the element will be rendered at.  A container runs its
-//! children's passes within its own, and remembers what it needs to lay them out, so
-//! that rendering needs nothing more; an element is not rendered while its constraints
-//! are invalid.  The metrics are also broadcast down the tree whenever they change,
-//! through [`handle_resize`](ElementWidget::handle_resize).
-//!
-//! Whenever an element is changed in a way that could affect its layout, its
-//! constraints are *invalidated*: each update method returns `true` when it invalidates
-//! constraints that were determined, the host (which knows the tree) then tells the
-//! parent through [`child_layout_changed`](ElementWidget::child_layout_changed), and if
-//! that invalidates the parent's constraints the change propagates to its parent in
-//! turn.  Once invalidated, an element can expect both passes to be run again before it
-//! is rendered.  Widgets with non-trivial constraint calculations keep their
-//! constraints and recalculate them only once they are invalidated;
-//! [`ElementWidgetBase::layout_width`] and [`ElementWidgetBase::layout_height`] do that for widgets
-//! built on the base.
-//!
-//! # Input
-//!
-//! Terminal events are introduced only at the root element: the host hands each key
-//! press, mouse event, and focus change to the root widget, and container widgets pass
-//! them on to their children (the [`container`](crate::container) module has the
-//! routing that containers share).  A container sends a mouse event to each child under
-//! the pointer in order until one consumes it, remembers which of its children contains
-//! the keyboard focus, sends key presses to that child only, and sends focus changes
-//! ([`FocusEvent`]) to the focused child first and then to the following children in
-//! tab order (or in the direction of the change) until one consumes it.  A directional
-//! change carries the *focus center* of the focused element, which the host asks the
-//! root for ([`get_focus_center`](ElementWidget::get_focus_center)) and which containers
-//! use to pick the best-aligned child when the focus enters them from the side.  After
-//! each frame the host asks the root where the terminal cursor belongs
-//! ([`get_focus_cursor`](ElementWidget::get_focus_cursor)), which containers also pass
-//! down the focus path, and shows it there or hides it.  An
-//! input control's widget takes the focus when a focus change or a mouse press reaches
-//! it, and reports focus, blur, clicks, and values to the application through the
-//! [`WidgetEvent`] it is handling; display-only widgets ignore input.
-//! An element doesn't remember where it was rendered or whether it has the focus for
-//! its parent's benefit: a container remembers the area it rendered each child into and
-//! which child has the focus (the host does the same for the root).  Every event is sent
-//! with its [`focus`](WidgetEvent::focus) flag saying whether the element it is sent to
-//! has the focus, and the element takes or gives up the focus by changing the flag: a
-//! focusable leaf clears it on a blur and toggles it on any other focus change, and a
-//! container whose child gives the focus up tries its other children, in the
-//! appropriate order, until one takes it.  When a focus change other than a blur leaves
-//! the root without the focus, the host sends it once more, so that the root starts
-//! again from the beginning of its focus order.
-//!
-//! The parent makes every call, so a child's input handler reports a layout change
-//! directly to it through its return value; nothing goes through the host.
-//!
-//! # Delegation
-//!
-//! `ElementWidget` is implemented for a widget type through the `delegate_trait`
-//! technique: the type implements [`ElementWidgetImpl`], whose methods are those of
-//! `ElementWidget` with defaults built on [`ElementWidgetBase`], and declares
-//! `#[delegate_trait(ElementWidgetImplDelegate)]`, which makes it a
-//! [`DelegateProvider`] with the `dyn ElementWidgetImplDelegate` provider trait as its
-//! target.  `ElementWidget` is implemented for that target, and the blanket
-//! implementation of `ElementWidget` for every `DelegateProvider` whose target is an
-//! `ElementWidget` does the rest.  Other kinds of elements can add their own
-//! implementation traits, each declaring its own provider trait with
-//! `#[delegate_trait(..)]` and implementing `ElementWidget` for it.
+//! See the crate documentation for an overview.
 
 use std::error::Error;
 use std::fmt;
@@ -87,9 +12,7 @@ use parking_lot::Mutex;
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyEvent, MouseEvent};
 use ratatui::layout::{Position, Rect};
-use retrace::flex::ErrorReporter;
-use retrace::prop_value::PropValue;
-use retrace::protocol::ElementId;
+use retrace::{ElementId, ErrorReporter, PropValue};
 
 pub use crate::constraints::{Insets, Justify, SizeConstraint};
 use crate::constraints::{parse_cells, parse_insets, parse_justify, parse_size_constraint};
@@ -178,7 +101,7 @@ pub enum WidgetInput {
     /// name.  Names are never constructed dynamically, so they are static.
     Event(&'static str),
     /// A changed value; the name is normally
-    /// [`INPUT_VALUE`](retrace::protocol::INPUT_VALUE).
+    /// [`INPUT_VALUE`](retrace::INPUT_VALUE).
     Value(&'static str, PropValue<'static>),
 }
 
@@ -284,7 +207,7 @@ impl<E> WidgetEvent<E> {
 /// widget's state has interior mutability, and the whole UI is processed on one thread.
 ///
 /// Every method that can change the element's layout returns `true` when it invalidates
-/// the element's layout constraints (see the [module docs](self)).  For a protocol
+/// the element's layout constraints (see [layout passes](crate#layout-passes)).  For a protocol
 /// update the host then calls [`child_layout_changed`](Self::child_layout_changed) on
 /// the parent; for input, the parent made the call and sees the result itself.
 ///
@@ -303,12 +226,12 @@ pub trait ElementWidget: Send + Sync {
     // ---- Protocol updates ------------------------------------------------------
 
     /// Set a property.  See
-    /// [`ElementAppUpdateSink::set_element_prop`](retrace::protocol::ElementAppUpdateSink::set_element_prop).
+    /// [`ElementAppUpdateSink::set_element_prop`](retrace::ElementAppUpdateSink::set_element_prop).
     /// Returns `true` if this invalidated the element's layout constraints.
     fn set_prop(&self, name: &str, value: &PropValue<'_>) -> bool;
 
     /// Set the complete set of events the element listens for.  See
-    /// [`ElementAppUpdateSink::set_element_listeners`](retrace::protocol::ElementAppUpdateSink::set_element_listeners).
+    /// [`ElementAppUpdateSink::set_element_listeners`](retrace::ElementAppUpdateSink::set_element_listeners).
     /// Returns `true` if this invalidated the element's layout constraints.
     fn set_listeners(&self, events: &[&str]) -> bool;
 
@@ -840,7 +763,7 @@ impl ElementWidgetBase {
 /// use ratatui::buffer::Buffer;
 /// use ratatui::layout::Rect;
 /// use ratatui::widgets::{Paragraph, Widget};
-/// use retrace_ratatui::widget::{
+/// use retrace_ratatui::{
 ///     ElementWidgetBase, ElementWidgetImpl, ElementWidgetImplDelegate, SizeConstraint, TerminalMetrics,
 /// };
 ///

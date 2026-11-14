@@ -1,14 +1,12 @@
 //! The `icon` interface: every registered icon name.
 //!
 //! An icon's style is its name; the default widgets register a fixed set of names,
-//! listed in [`retrace_ratatui::default_widgets::icon::ICONS`].
+//! listed in [`retrace_ratatui::ICONS`].
 
 use std::sync::Arc;
 
-use retrace::components::EncapsulatedComponent;
-use retrace::core::ChildPosition;
-use retrace::standard_controls::{DisplayControlExt, StandardDS};
-use retrace_ratatui::default_widgets::icon::ICONS;
+use retrace::{ChildPosition, DisplayControlExt, EncapsulatedComponent, StandardDS};
+use retrace_ratatui::default_widgets::ICONS;
 
 use crate::common::GalleryDS;
 

@@ -8,11 +8,9 @@ use std::sync::Arc;
 use delegate_trait::delegate_trait;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use retrace::core::TextContentSink;
-use retrace::flex::ErrorReporter;
-use retrace::prop_value::PropValue;
-use retrace::protocol::{
-    ElementAppUpdateSink, ElementContentProvider, ElementContentSink, ElementId, TARGET_ID_ROOT,
+use retrace::{
+    ElementAppUpdateSink, ElementContentProvider, ElementContentSink, ElementId, ErrorReporter,
+    PropValue, TARGET_ID_ROOT, TextContentSink,
 };
 
 use crate::app_root::AppRoot;

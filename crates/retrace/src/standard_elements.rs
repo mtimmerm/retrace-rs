@@ -1,46 +1,6 @@
-//! Implementations of the standard controls ([`standard_controls`](crate::standard_controls))
-//! based on the element protocol.
+//! Implementations of the standard controls based on the element protocol.
 //!
-//! These work with any element presenter that supports the standard element interfaces
-//! described here.  Each component is a unit struct (for example
-//! [`ElementButtonComponent`]) implementing the corresponding standard component trait;
-//! its `at` method places an element node at the site, reusing the node already there
-//! when it has the same interface, style, and identity, and returns the node as the
-//! standard control.
-//!
-//! # The standard element interfaces
-//!
-//! The interface names, property names, and slot names that these components use are
-//! the contract with the presenter.  They are published as constants so that presenters
-//! can refer to them.  The input that the interactive elements listen for is the
-//! standard input of the protocol (the `INPUT_*` constants); presenters need no special
-//! event names.
-//!
-//! | Interface | Props | Slots | Input |
-//! |---|---|---|---|
-//! | [`icon`](IFACE_ICON) | | | |
-//! | [`display`](IFACE_DISPLAY) | | | |
-//! | [`stringFormatter`](IFACE_STRING_FORMATTER) | `value` | | |
-//! | [`numberFormatter`](IFACE_NUMBER_FORMATTER) | `value` | | |
-//! | [`container`](IFACE_CONTAINER) | | `title`, main | |
-//! | [`image`](IFACE_IMAGE) | `src` | `description`, `alt` | |
-//! | [`list`](IFACE_LIST) | | main | |
-//! | [`page`](IFACE_PAGE) | `id`, `pageCount`, `pageNumber`, `enabled` | `currentPage`, `prevPage`, `nextPage` | [`INPUT_VALUE`] (the new page number) |
-//! | [`expander`](IFACE_EXPANDER) | `id`, `expanded`, `enabled` | `label`, `description`, main | [`INPUT_EXPAND`], [`INPUT_COLLAPSE`] |
-//! | [`button`](IFACE_BUTTON) | `id`, `enabled` | `label`, `badge`, `icon`, `description` | [`INPUT_CLICK`] |
-//! | [`booleanInput`](IFACE_BOOLEAN_INPUT) | `id`, `required`, `value`, `enabled` | `label`, `description`, `help`, `error` | [`INPUT_VALUE`] |
-//! | [`numberInput`](IFACE_NUMBER_INPUT) | `id`, `required`, `value`, `minValue`, `maxValue`, `enabled` | `label`, `description`, `help`, `error` | [`INPUT_VALUE`] |
-//! | [`stringInput`](IFACE_STRING_INPUT) | `id`, `required`, `value`, `enabled` | `label`, `description`, `help`, `error`, `placeholder` | [`INPUT_VALUE`] |
-//! | [`selectionGroup`](IFACE_SELECTION_GROUP) | | `label`, `icon`, `description`, main (the options) | |
-//! | [`selectionOption`](IFACE_SELECTION_OPTION) | `id`, `required`, `value`, `enabled` | `label`, `icon`, `description`, `help`, `error` | [`INPUT_VALUE`] |
-//!
-//! The `style` of every element is the style passed to `at`; a selection group's options
-//! have the group's style.  A selection group works like a container whose main slot
-//! holds its options, each of which works like a Boolean input.  Unless the group
-//! allows multiple selections, when the user selects an option, the group turns the
-//! others off in the build that follows, and sends that to the presenter.  The
-//! presenter only has to show the options' values, and report the user's changes to
-//! them.  Values the application sets are left as they are.
+//! See the crate documentation for an overview.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
@@ -1509,7 +1469,7 @@ impl SelectionComponent for ElementSelectionComponent {
 
 /// The element-based implementation of the standard design system
 /// ([`StandardDS`](crate::standard_controls::StandardDS)): every standard component is
-/// the element component from this module.
+/// its element-based implementation (for example [`ElementButtonComponent`]).
 #[derive(Clone)]
 #[delegate_trait(StandardDSProviderDelegate)]
 pub struct StandardElementDS {

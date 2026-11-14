@@ -1,21 +1,9 @@
 //! Layout constraints, and the division of shared space according to them.
 //!
-//! Every element reports a [`SizeConstraint`] for each dimension: a minimum, a maximum,
-//! and a growth factor.  A container combines its children's constraints into its own
-//! with [`sum`] or [`covering`], and decides with [`allocate_space`] how much of the
-//! space it shares among its children each one gets.  The items of a slot are elements
-//! or runs of text; [`item_width`] and [`item_height`] give the constraints of either,
-//! with text wrapped by [`wrap_text`].  An application can also specify an element's
-//! constraints in its `width` and `height` properties, in the form parsed by
-//! [`parse_size_constraint`], and space around it or around its content in its
-//! `margins` and `padding` properties, in the form parsed by [`parse_insets`].  A
-//! property that is simply a number of cells, such as a container's `gap`, is parsed by
-//! [`parse_cells`].  Each of these accepts a number as well as a string specification.
-//! How a container places its children in a direction is a [`Justify`], parsed by
-//! [`parse_justify`] from its `justify` and `align` properties.
+//! See the crate documentation for an overview.
 
 use ratatui::layout::Rect;
-use retrace::prop_value::PropValue;
+use retrace::PropValue;
 
 use crate::widget::{SlotItem, TerminalMetrics};
 

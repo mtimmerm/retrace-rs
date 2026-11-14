@@ -8,9 +8,7 @@ use parking_lot::Mutex;
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyEvent, MouseEvent};
 use ratatui::layout::{Direction, Position, Rect};
-use retrace::flex::ErrorReporter;
-use retrace::protocol::ElementId;
-use retrace::standard_elements::{IFACE_IMAGE, SLOT_ALT};
+use retrace::{ElementId, ErrorReporter, IFACE_IMAGE, SLOT_ALT};
 
 use super::spacing::{inner_area, inner_width, outer_height, outer_width};
 use super::theme::Theme;
@@ -158,7 +156,7 @@ impl ElementWidgetImpl for Image {
 }
 
 /// Register the image style: `alt`.
-pub fn register(host: &mut RatatuiUiHost, theme: &Arc<Theme>) {
+pub(crate) fn register(host: &mut RatatuiUiHost, theme: &Arc<Theme>) {
     let theme = theme.clone();
     host.register(
         IFACE_IMAGE,

@@ -1,28 +1,6 @@
 //! The host: runs an application's app handler on a ratatui terminal.
 //!
-//! [`RatatuiUiHost`] is the [`ElementUiHost`] of this crate.  Its [`run`](RatatuiUiHost::run)
-//! sets the terminal up with crossterm, creates an [`AppSession`] for the application,
-//! and processes messages until the app is closed.  The session is also usable on its
-//! own, with any ratatui backend, which is how the crate is tested.
-//!
-//! # Windows
-//!
-//! The root of the element tree is an [`AppRoot`](crate::app_root::AppRoot), which the
-//! host provides: the application puts its windows in its main slot.  A terminal shows
-//! them stacked, the last on top, and only the top window receives input.
-//!
-//! # Input
-//!
-//! Every terminal event is handed to the root widget, which hands it to the top window,
-//! and the widgets route it down
-//! the tree (see the [widget module docs](crate::widget#input)).  A key press that no
-//! widget consumes is turned into a focus change where it is one: Tab and Shift+Tab
-//! move the focus forward and back in tab order, and the arrow keys move it in their
-//! direction, towards the element best aligned with the current focus center.  A move
-//! that runs off the end starts again from the beginning.  Ctrl+C (and any other key registered with
-//! [`RatatuiUiHost::close_on`]) closes the app.  What an element does with input is
-//! up to its widget; the input the widgets generate in response (such as
-//! [`INPUT_CLICK`](retrace::protocol::INPUT_CLICK)) is delivered to the application.
+//! See the crate documentation for an overview.
 
 use std::io;
 use std::sync::Arc;
@@ -38,9 +16,8 @@ use ratatui::crossterm::event::{
 use ratatui::crossterm::execute;
 use ratatui::layout::Rect;
 use ratatui::{DefaultTerminal, Terminal, Viewport};
-use retrace::flex::ErrorReporter;
-use retrace::protocol::{
-    ElementAppConnection, ElementAppHandler, ElementId, ElementUiHost, INPUT_PONG,
+use retrace::{
+    ElementAppConnection, ElementAppHandler, ElementId, ElementUiHost, ErrorReporter, INPUT_PONG,
 };
 
 use crate::standard_containers::{ColElement, RowElement, StackElement};
@@ -338,8 +315,8 @@ impl<B: Backend> AppSession<B> {
 /// Before running, register an [`ElementWidgetFactory`] for each exact `iface`/`style`
 /// combination that the application uses, beyond the standard containers
 /// (`container/row`, `container/col`, and `container/stack`; see
-/// [`standard_containers`](crate::standard_containers)), which are registered from
-/// the start.  [`register_default_widgets`](crate::default_widgets::register_default_widgets)
+/// [the standard containers](crate#the-standard-containers)), which are registered
+/// from the start.  [`register_default_widgets`](crate::default_widgets::register_default_widgets)
 /// registers the widgets that ship with this crate for the rest of the standard
 /// element interfaces.  An element without a factory is reported to the host's error
 /// reporter and takes no space in the UI.

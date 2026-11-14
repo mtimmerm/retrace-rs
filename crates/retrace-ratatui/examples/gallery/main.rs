@@ -40,15 +40,13 @@ use delegate_trait::delegate_trait;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::crossterm::event::{KeyCode, KeyModifiers};
-use retrace::components::{
-    BuildResult, ComponentBase, ComponentImpl, ComponentImplDelegate, EncapsulatedComponent,
+use retrace::{
+    BuildResult, ChildPosition, ComponentBase, ComponentImpl, ComponentImplDelegate,
+    DisplayControlExt, ElementUiHost, EncapsulatedComponent, ErrorReporter, RetraceAppHandler,
+    StandardDS,
 };
-use retrace::core::ChildPosition;
-use retrace::element::RetraceAppHandler;
-use retrace::flex::ErrorReporter;
-use retrace::protocol::ElementUiHost;
-use retrace::standard_controls::{DisplayControlExt, StandardDS};
-use retrace_ratatui::{RatatuiUiHost, register_default_widgets};
+use retrace_ratatui::RatatuiUiHost;
+use retrace_ratatui::default_widgets::register_default_widgets;
 
 use crate::common::GalleryDS;
 

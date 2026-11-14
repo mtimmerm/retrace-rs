@@ -8,10 +8,10 @@ use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyEvent, MouseEvent};
 use ratatui::layout::{Position, Rect};
 use ratatui::widgets::{Block, Widget};
-use retrace::flex::ErrorReporter;
-use retrace::prop_value::PropValue;
-use retrace::protocol::{ElementId, INPUT_VALUE};
-use retrace::standard_elements::{IFACE_STRING_INPUT, PROP_VALUE, SLOT_PLACEHOLDER};
+use retrace::{
+    ElementId, ErrorReporter, IFACE_STRING_INPUT, INPUT_VALUE, PROP_VALUE, PropValue,
+    SLOT_PLACEHOLDER,
+};
 
 use super::control::{Control, is_enabled, is_focusable};
 use super::field::{FieldParts, LabelPos};
@@ -28,7 +28,7 @@ use crate::widget::{
 
 /// The look of a [`StringInput`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum StringVariant {
+pub enum StringInputVariant {
     /// One line of text, underlined.
     Text,
     /// One line of text shown as dots.
@@ -37,7 +37,7 @@ pub enum StringVariant {
     Multiline,
 }
 
-impl StringVariant {
+impl StringInputVariant {
     /// The variant of the element's `style` parameter.
     pub fn from_style(style: &str) -> Option<Self> {
         Some(match style {
@@ -64,7 +64,7 @@ impl StringVariant {
 pub struct StringInput {
     base: ElementWidgetBase,
     theme: Arc<Theme>,
-    variant: StringVariant,
+    variant: StringInputVariant,
     control: Control,
     edit: Mutex<TextEdit>,
 }
@@ -77,14 +77,14 @@ impl StringInput {
         style: &str,
         error_reporter: Arc<dyn ErrorReporter>,
         theme: Arc<Theme>,
-        variant: StringVariant,
+        variant: StringInputVariant,
     ) -> Arc<Self> {
         Arc::new(Self {
             base: ElementWidgetBase::new(id, iface, style, error_reporter),
             theme,
             variant,
             control: Control::new(),
-            edit: Mutex::new(TextEdit::new(variant == StringVariant::Multiline)),
+            edit: Mutex::new(TextEdit::new(variant == StringInputVariant::Multiline)),
         })
     }
 
@@ -100,15 +100,17 @@ impl StringInput {
     /// The constraint of the control itself.
     fn control_width(&self) -> SizeConstraint {
         match self.variant {
-            StringVariant::Text | StringVariant::Password => SizeConstraint::new(8, u16::MAX, 1.0),
-            StringVariant::Multiline => SizeConstraint::new(12, u16::MAX, 1.0),
+            StringInputVariant::Text | StringInputVariant::Password => {
+                SizeConstraint::new(8, u16::MAX, 1.0)
+            }
+            StringInputVariant::Multiline => SizeConstraint::new(12, u16::MAX, 1.0),
         }
     }
 
     fn control_height(&self) -> SizeConstraint {
         match self.variant {
-            StringVariant::Text | StringVariant::Password => SizeConstraint::fixed(1),
-            StringVariant::Multiline => SizeConstraint::new(5, u16::MAX, 1.0),
+            StringInputVariant::Text | StringInputVariant::Password => SizeConstraint::fixed(1),
+            StringInputVariant::Multiline => SizeConstraint::new(5, u16::MAX, 1.0),
         }
     }
 
@@ -119,7 +121,7 @@ impl StringInput {
             .areas(inner_area(&self.base, area), u16::MAX)
             .control;
         match self.variant {
-            StringVariant::Multiline => Block::bordered().inner(control),
+            StringInputVariant::Multiline => Block::bordered().inner(control),
             _ => Rect::new(control.x, control.y, control.width, control.height.min(1)),
         }
     }
@@ -168,7 +170,7 @@ impl ElementWidgetImpl for StringInput {
         let inner = inner_area(&self.base, area);
         let control = self.parts().render(theme, inner, buf, enabled, u16::MAX);
         let text_area = match self.variant {
-            StringVariant::Multiline => {
+            StringInputVariant::Multiline => {
                 let border = if focused { theme.accent } else { theme.border };
                 let block = Block::bordered()
                     .border_set(theme.symbols.input_border)
@@ -193,7 +195,7 @@ impl ElementWidgetImpl for StringInput {
             let placeholder = slot_text(&self.base, SLOT_PLACEHOLDER);
             render_line(&placeholder, text_area, buf, theme.dim);
         } else {
-            let mask = (self.variant == StringVariant::Password).then_some('•');
+            let mask = (self.variant == StringInputVariant::Password).then_some('•');
             edit.render(text_area, buf, style, mask);
         }
     }
@@ -244,11 +246,11 @@ impl ElementWidgetImpl for StringInput {
 }
 
 /// Register the string input styles: `text`, `password`, and `multiline`.
-pub fn register(host: &mut RatatuiUiHost, theme: &Arc<Theme>) {
+pub(crate) fn register(host: &mut RatatuiUiHost, theme: &Arc<Theme>) {
     for (style, variant) in [
-        ("text", StringVariant::Text),
-        ("password", StringVariant::Password),
-        ("multiline", StringVariant::Multiline),
+        ("text", StringInputVariant::Text),
+        ("password", StringInputVariant::Password),
+        ("multiline", StringInputVariant::Multiline),
     ] {
         let theme = theme.clone();
         host.register(

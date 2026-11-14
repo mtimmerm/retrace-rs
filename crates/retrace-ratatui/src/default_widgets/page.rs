@@ -8,11 +8,9 @@ use parking_lot::Mutex;
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, MouseEvent};
 use ratatui::layout::{Direction, Position, Rect};
-use retrace::flex::ErrorReporter;
-use retrace::prop_value::PropValue;
-use retrace::protocol::{ElementId, INPUT_VALUE};
-use retrace::standard_elements::{
-    IFACE_PAGE, PROP_PAGE_COUNT, PROP_PAGE_NUMBER, SLOT_CURRENT_PAGE,
+use retrace::{
+    ElementId, ErrorReporter, IFACE_PAGE, INPUT_VALUE, PROP_PAGE_COUNT, PROP_PAGE_NUMBER,
+    PropValue, SLOT_CURRENT_PAGE,
 };
 
 use super::control::{Control, is_enabled, is_focusable};
@@ -430,7 +428,7 @@ impl ElementWidgetImpl for Page {
 }
 
 /// Register the page styles: `pager` and `dots`.
-pub fn register(host: &mut RatatuiUiHost, theme: &Arc<Theme>) {
+pub(crate) fn register(host: &mut RatatuiUiHost, theme: &Arc<Theme>) {
     for (style, variant) in [("pager", PageVariant::Pager), ("dots", PageVariant::Dots)] {
         let theme = theme.clone();
         host.register(

@@ -1,7 +1,6 @@
-//! How every default widget applies the standard size properties: the `width` and
-//! `height` properties override the calculated constraints and include the padding,
-//! the `margins` are added on top, and both margins and padding are kept clear when
-//! rendering.
+//! How every default widget applies the standard size properties.
+//!
+//! See the crate documentation for an overview.
 
 use ratatui::layout::Rect;
 

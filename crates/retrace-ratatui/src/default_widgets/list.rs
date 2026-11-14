@@ -7,9 +7,7 @@ use parking_lot::Mutex;
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyEvent, MouseEvent};
 use ratatui::layout::{Direction, Position, Rect};
-use retrace::flex::ErrorReporter;
-use retrace::protocol::{ElementId, SLOT_MAIN};
-use retrace::standard_elements::IFACE_LIST;
+use retrace::{ElementId, ErrorReporter, IFACE_LIST, SLOT_MAIN};
 
 use super::spacing::{inner_area, inner_width, outer_height, outer_width};
 use super::theme::Theme;
@@ -237,7 +235,7 @@ impl ElementWidgetImpl for List {
 }
 
 /// Register the list styles: `plain`, `bullets`, and `numbered`.
-pub fn register(host: &mut RatatuiUiHost, theme: &Arc<Theme>) {
+pub(crate) fn register(host: &mut RatatuiUiHost, theme: &Arc<Theme>) {
     for (style, variant) in [
         ("plain", ListVariant::Plain),
         ("bullets", ListVariant::Bullets),

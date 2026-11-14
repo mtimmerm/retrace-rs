@@ -6,10 +6,7 @@ use delegate_trait::delegate_trait;
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyEvent, MouseEvent};
 use ratatui::layout::{Position, Rect};
-use retrace::flex::ErrorReporter;
-use retrace::prop_value::PropValue;
-use retrace::protocol::{ElementId, INPUT_VALUE};
-use retrace::standard_elements::{IFACE_BOOLEAN_INPUT, PROP_VALUE};
+use retrace::{ElementId, ErrorReporter, IFACE_BOOLEAN_INPUT, INPUT_VALUE, PROP_VALUE, PropValue};
 
 use super::control::{Control, activates, is_enabled, is_focusable};
 use super::field::{FieldParts, LabelPos};
@@ -243,7 +240,7 @@ impl ElementWidgetImpl for BooleanInput {
 }
 
 /// Register the Boolean input styles: `checkbox`, `switch`, and `toggle`.
-pub fn register(host: &mut RatatuiUiHost, theme: &Arc<Theme>) {
+pub(crate) fn register(host: &mut RatatuiUiHost, theme: &Arc<Theme>) {
     for (style, variant) in [
         ("checkbox", BooleanVariant::Checkbox),
         ("switch", BooleanVariant::Switch),

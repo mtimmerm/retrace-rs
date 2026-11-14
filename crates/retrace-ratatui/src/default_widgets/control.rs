@@ -4,13 +4,12 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
-use retrace::protocol::{INPUT_BLUR, INPUT_FOCUS};
-use retrace::standard_elements::PROP_ENABLED;
+use retrace::{INPUT_BLUR, INPUT_FOCUS, PROP_ENABLED};
 
 use crate::widget::{ElementWidgetBase, FocusEvent, FocusEventKind, WidgetEvent, WidgetInput};
 
 /// The focus state of a leaf control, with the leaf's side of the focus protocol (see
-/// the [widget module docs](crate::widget#input)): it takes the focus when a focus
+/// the [crate docs](crate#input-routing)): it takes the focus when a focus
 /// change or a mouse press reaches it and it is focusable, gives it up on a blur, and
 /// reports both to the application when they are listened for.
 #[derive(Default)]

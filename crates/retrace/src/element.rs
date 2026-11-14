@@ -1,58 +1,6 @@
 //! Retrace support for element-based UIs.
 //!
-//! This module provides support for building Retrace UIs that can target any
-//! implementation of the element-based UI [`protocol`](crate::protocol).
-//!
-//! The pieces are:
-//!
-//! - [`RetraceAppHandler`]: an [`ElementAppHandler`] that presents an
-//!   [`EncapsulatedComponent`] as an app: the component's content is the app's
-//!   windows.  It owns the root [`NodeSite`] and the app context, and turns presenter
-//!   callbacks into node
-//!   lifecycle calls.
-//! - [`ElementAppContext`]: the interface that every build context in an
-//!   element-based UI provides (`InterfaceKey::<dyn ElementAppContext>::get(ctx)`),
-//!   through which element nodes allocate IDs, register for input, and request
-//!   refreshes.
-//! - [`ElementNodeBase`] and [`ElementNodeImpl`]: the [`Node`] implementation for
-//!   elements, in the same delegation shape as the [`components`](crate::components)
-//!   module.  An element node is a struct that owns an `ElementNodeBase`, implements
-//!   `ElementNodeImpl`, and declares `#[delegate_trait(ElementNodeImplDelegate)]`; blanket
-//!   implementations then make it a `Node`, the [`ElementControl`] returned when the
-//!   element is added to the UI, and the [`ElementInputHandler`] for the element.
-//!   [`DisplayOnlyElementNode`] is the ready-made node for display-only elements.
-//! - The interfaces that element nodes obtain from their contexts:
-//!   [`ElementAppUpdateSink`] from the [`CompletionContext`] passed to `complete`
-//!   (with `get_mut`), and [`ElementContentSink`] from the render target passed to
-//!   `render` (with `get_mut`).
-//!
-//! # How input and refreshes flow
-//!
-//! When an element node is first completed it allocates an element ID from the app
-//! context and registers itself (as an [`ElementInputHandler`]) for that ID.  The
-//! presenter delivers input to the app handler by element ID, and the handler passes
-//! it straight to the node, which runs the [`ElementNodeImpl`] hook, records the event
-//! for [`has_event`](ElementControl::has_event) if it is being listened for, and then
-//! fires the refresh listener of its build context so that the build that owns the
-//! element runs again.
-//!
-//! A build context inside an element slot refreshes by asking the app context to
-//! refresh that element's slot.  Refresh requests are collected and processed at the end
-//! of the current presenter callback, or, when the request comes from elsewhere, after
-//! the presenter answers a [ping](ElementAppConnection::ping) of the app root with
-//! an [`INPUT_PONG`](crate::protocol::INPUT_PONG) event.  Processing a request completes
-//! the targeted slot (or the root) and sends the new content to the presenter if it
-//! changed.
-//!
-//! # The presenter's sinks
-//!
-//! Nothing is buffered on the way to the presenter.  The [`ElementAppUpdateSink`]
-//! that the presenter passes to a handler call is handed to every node completed during
-//! that call, through the [`ElementCompletionContext`]: an element node obtains it with
-//! `InterfaceKey::<dyn ElementAppUpdateSink>::get_mut(cx)` and writes its updates
-//! straight to it.  When a slot's content has changed, the slot is given to the sink as a
-//! [`SiteContent`], and the [`ElementContentSink`] that the presenter supplies to read it
-//! becomes the [`ElementRenderTarget`] that the slot's nodes render into.
+//! See the crate documentation for an overview.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock, Weak};
@@ -210,11 +158,9 @@ impl ElementInputHandler for dyn ElementNodeImplDelegate {
 /// # use std::sync::{Arc, Weak};
 /// # use std::sync::atomic::{AtomicBool, Ordering};
 /// # use delegate_trait::delegate_trait;
-/// # use retrace::core::*;
-/// # use retrace::element::*;
-/// # use retrace::prop_value::PropValue;
-/// # use retrace::standard_controls::DisplayControlExt;
-/// # use retrace::protocol::*;
+/// # use retrace::*;
+/// # use retrace::PropValue;
+/// # use retrace::DisplayControlExt;
 /// /// A boolean input element that keeps the value the user chose.
 /// #[delegate_trait(ElementNodeImplDelegate)]
 /// struct Toggle {

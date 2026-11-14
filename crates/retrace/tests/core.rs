@@ -6,9 +6,7 @@ use std::error::Error;
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use retrace::core::*;
-use retrace::flex::*;
-use retrace::observables::Listener;
+use retrace::*;
 
 // ---------------------------------------------------------------------------
 // Test presenter

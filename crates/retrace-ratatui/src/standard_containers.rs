@@ -1,25 +1,6 @@
-//! The standard containers: elements that lay the children in their main slot out, and
-//! route input to them.
+//! The standard containers: rows, columns, and stacks.
 //!
-//! - [`RowElement`] arranges its children horizontally.  Each is rendered at the row's
-//!   full height, with its width determined by
-//!   [`allocate_space`].
-//! - [`ColElement`] does the same vertically: each child is rendered at the column's
-//!   full width, with its height determined by `allocate_space`.
-//!
-//!   Both put the number of cells specified in their `gap` property, if any, between
-//!   each pair of children.  Extra space in either direction goes first to the children
-//!   that grow, up to their maximums; when that doesn't fill the container, the
-//!   `justify` property says where the children go along its direction, and the
-//!   `align` property where each goes across it: packed at the start (the default), the
-//!   end, or the middle.
-//! - [`StackElement`] renders all of its children in the same place, in order, so that
-//!   the last child renders on top of the others.  Its `justify` property places each
-//!   child horizontally and its `align` property vertically, in the same way.
-//!
-//! All three are built on [`Children`] for input routing, and determine what they need
-//! to render during the two layout passes (see the
-//! [widget module docs](crate::widget#layout)).
+//! See the crate documentation for an overview.
 
 use std::marker::PhantomData;
 use std::sync::Arc;
@@ -31,8 +12,7 @@ use ratatui::crossterm::event::{KeyEvent, MouseEvent};
 use ratatui::layout::{Direction, Position, Rect};
 use ratatui::text::{Line, Text};
 use ratatui::widgets::{Paragraph, Widget};
-use retrace::flex::ErrorReporter;
-use retrace::protocol::{ElementId, SLOT_MAIN};
+use retrace::{ElementId, ErrorReporter, SLOT_MAIN};
 
 use crate::constraints::{
     Justify, SizeConstraint, allocate_space, covering, item_height, item_width, sum, wrap_text,

@@ -7,12 +7,10 @@ use std::sync::Arc;
 
 use delegate_trait::delegate_trait;
 use parking_lot::Mutex;
-use retrace::components::{
-    BuildResult, ComponentBase, ComponentImpl, ComponentImplDelegate, EncapsulatedComponent,
+use retrace::{
+    BuildResult, ChildPosition, ComponentBase, ComponentImpl, ComponentImplDelegate,
+    DisplayControlExt, EncapsulatedComponent, StandardDS, refresh_lock,
 };
-use retrace::core::ChildPosition;
-use retrace::mutex_refresh::refresh_lock;
-use retrace::standard_controls::{DisplayControlExt, StandardDS};
 
 use crate::common::GalleryDS;
 

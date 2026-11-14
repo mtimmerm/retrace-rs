@@ -7,8 +7,7 @@ use parking_lot::Mutex;
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyEvent, MouseEvent};
 use ratatui::layout::{Position, Rect};
-use retrace::flex::ErrorReporter;
-use retrace::protocol::{SLOT_MAIN, TARGET_ID_ROOT};
+use retrace::{ErrorReporter, SLOT_MAIN, TARGET_ID_ROOT};
 
 use crate::constraints::{Justify, SizeConstraint, item_height, item_width};
 use crate::container::Children;

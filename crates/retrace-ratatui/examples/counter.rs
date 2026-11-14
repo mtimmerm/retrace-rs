@@ -14,15 +14,13 @@ use std::sync::Arc;
 use delegate_trait::delegate_trait;
 use parking_lot::Mutex;
 use ratatui::crossterm::event::{KeyCode, KeyModifiers};
-use retrace::components::{BuildResult, ComponentBase, ComponentImpl, ComponentImplDelegate};
-use retrace::core::ChildPosition;
-use retrace::element::RetraceAppHandler;
-use retrace::flex::ErrorReporter;
-use retrace::mutex_refresh::refresh_lock;
-use retrace::protocol::ElementUiHost;
-use retrace::standard_controls::{DisplayControlExt, StandardDS};
-use retrace::standard_elements::StandardElementDS;
-use retrace_ratatui::{RatatuiUiHost, register_default_widgets};
+use retrace::{
+    BuildResult, ChildPosition, ComponentBase, ComponentImpl, ComponentImplDelegate,
+    DisplayControlExt, ElementUiHost, ErrorReporter, RetraceAppHandler, StandardDS,
+    StandardElementDS, refresh_lock,
+};
+use retrace_ratatui::RatatuiUiHost;
+use retrace_ratatui::default_widgets::register_default_widgets;
 
 /// The counter: its count, and the design system it draws itself with.
 #[delegate_trait(ComponentImplDelegate)]

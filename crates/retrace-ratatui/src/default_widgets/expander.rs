@@ -7,9 +7,10 @@ use parking_lot::Mutex;
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, MouseEvent};
 use ratatui::layout::{Direction, Position, Rect};
-use retrace::flex::ErrorReporter;
-use retrace::protocol::{ElementId, INPUT_COLLAPSE, INPUT_EXPAND, SLOT_MAIN};
-use retrace::standard_elements::{IFACE_EXPANDER, PROP_EXPANDED, SLOT_LABEL};
+use retrace::{
+    ElementId, ErrorReporter, IFACE_EXPANDER, INPUT_COLLAPSE, INPUT_EXPAND, PROP_EXPANDED,
+    SLOT_LABEL, SLOT_MAIN,
+};
 
 use super::control::{Control, activates, is_enabled, is_focusable};
 use super::spacing::{inner_area, inner_width, outer_height, outer_width};
@@ -376,7 +377,7 @@ impl ElementWidgetImpl for Expander {
 }
 
 /// Register the expander style: `section`.
-pub fn register(host: &mut RatatuiUiHost, theme: &Arc<Theme>) {
+pub(crate) fn register(host: &mut RatatuiUiHost, theme: &Arc<Theme>) {
     let theme = theme.clone();
     host.register(
         IFACE_EXPANDER,

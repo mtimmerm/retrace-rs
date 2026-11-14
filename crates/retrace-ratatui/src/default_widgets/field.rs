@@ -1,14 +1,10 @@
 //! The frame around an input control: its label, help text, and error message.
 //!
-//! Every input widget (Boolean, number, string, and selection option) has the same
-//! slots around its control: a [`label`](SLOT_LABEL), [`help`](SLOT_HELP) text, and an
-//! [`error`](SLOT_ERROR) message, shown as text.  [`FieldParts`] gathers them, with the
-//! element's [`required`](PROP_REQUIRED) flag, and lays them out around the control
-//! according to the element's `label_pos` property.
+//! See the crate documentation for an overview.
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use retrace::standard_elements::{PROP_REQUIRED, SLOT_ERROR, SLOT_HELP, SLOT_LABEL};
+use retrace::{PROP_REQUIRED, SLOT_ERROR, SLOT_HELP, SLOT_LABEL};
 
 use super::text::{longest_line, render_wrapped, slot_text, wrapped_height, wrapped_width};
 use super::theme::Theme;

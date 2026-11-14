@@ -1,15 +1,6 @@
 //! Input routing for container widgets.
 //!
-//! Terminal events are introduced only at the root element, and container widgets pass
-//! them on to their children (see the [widget module docs](crate::widget#input)).
-//! [`Children`] is what a container needs for that: it remembers the area each child
-//! was last rendered into and which child, if any, contains the keyboard focus, and
-//! routes mouse, key, focus, and resize events accordingly.
-//!
-//! Every event is sent to a child with its [`focus`](WidgetEvent::focus) flag telling
-//! the child whether it has the focus, and the child answers by changing the flag if it
-//! takes or gives up the focus.  Each routing method leaves the flag telling the
-//! container's own parent whether the container contains the focus.
+//! See the crate documentation for an overview.
 
 use std::sync::Arc;
 
@@ -287,7 +278,7 @@ impl Children {
     fn focus_on(
         &self,
         child: &Arc<dyn ElementWidget>,
-        inputs: &mut Vec<(retrace::protocol::ElementId, crate::widget::WidgetInput)>,
+        inputs: &mut Vec<(retrace::ElementId, crate::widget::WidgetInput)>,
     ) -> bool {
         let previous = self.focused.lock().replace(child.clone());
         match previous {

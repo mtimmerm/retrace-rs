@@ -8,9 +8,9 @@ use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyEvent, MouseEvent};
 use ratatui::layout::Rect;
 use ratatui::style::Modifier;
-use retrace::flex::ErrorReporter;
-use retrace::protocol::{ElementId, INPUT_CLICK};
-use retrace::standard_elements::{IFACE_BUTTON, SLOT_BADGE, SLOT_ICON, SLOT_LABEL};
+use retrace::{
+    ElementId, ErrorReporter, IFACE_BUTTON, INPUT_CLICK, SLOT_BADGE, SLOT_ICON, SLOT_LABEL,
+};
 
 use super::control::{Control, activates, is_enabled, is_focusable};
 use super::spacing::{inner_width, outer_height, outer_width};
@@ -260,7 +260,7 @@ impl ElementWidgetImpl for Button {
 }
 
 /// Register the button styles: `primary`, `secondary`, `bare`, and `link`.
-pub fn register(host: &mut RatatuiUiHost, theme: &Arc<Theme>) {
+pub(crate) fn register(host: &mut RatatuiUiHost, theme: &Arc<Theme>) {
     for (style, variant) in [
         ("primary", ButtonVariant::Primary),
         ("secondary", ButtonVariant::Secondary),

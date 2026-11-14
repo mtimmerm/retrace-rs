@@ -1,36 +1,6 @@
 //! Run-time interface discovery.
 //!
-//! The Retrace core is independent of any particular UI presentation system, but
-//! nodes that target a specific presenter need presenter-specific services: a place
-//! to write text, a channel to create elements on, a way to request a refresh, and
-//! so on.  These services are exposed through a small "query interface" protocol
-//! rather than through the static type of the context objects, so that presenters
-//! and node libraries can be developed independently.
-//!
-//! The protocol has three parts:
-//!
-//! - An interface is identified purely by its type, normally a trait object type such
-//!   as `dyn TextContentSink`.  [`InterfaceKey<T>`] is the type-level name through
-//!   which consumers ask for an interface: `InterfaceKey::<dyn Trait>::get(&obj)`.
-//! - [`FlexObject`] is implemented by objects that can expose interfaces.  Instead of
-//!   returning an erased value, a provider is handed an [`InterfaceRequest`] describing
-//!   the interface being asked for, and fills it in if it can.  This is the same
-//!   "provide/request" shape as the standard library's `core::error::Request`, and it
-//!   is what allows a borrowed `&T`/`&mut T` to be returned through a type-erased,
-//!   object-safe method without allocation.
-//! - [`ErrorReporter`] is the injected dependency used to report errors that the
-//!   framework catches and consumes rather than propagating.
-//!
-//! # Shared and exclusive access
-//!
-//! Some interfaces are long-lived, shared services (for example the interfaces of a
-//! build context, which is shared by every node in a subtree); these are provided by
-//! shared reference through [`FlexObject::provide`] and obtained with
-//! [`InterfaceKey::get`].  Others are transient *sinks* that a node writes into during
-//! `complete` or `render`; these are provided by exclusive reference through
-//! [`FlexObject::provide_mut`] and obtained with [`InterfaceKey::get_mut`].  An object
-//! decides which kind of access each of its interfaces needs; a consumer must ask the
-//! matching way.
+//! See the crate documentation for an overview.
 
 use std::any::TypeId;
 use std::error::Error;
@@ -46,7 +16,7 @@ use std::sync::Arc;
 /// can be named at the point of a query:
 ///
 /// ```
-/// use retrace::flex::{FlexObject, InterfaceKey};
+/// use retrace::{FlexObject, InterfaceKey};
 ///
 /// pub trait Greeter { fn greet(&self) -> String; }
 ///
@@ -104,7 +74,7 @@ impl<T: ?Sized + 'static> fmt::Debug for InterfaceKey<T> {
 /// everything it has:
 ///
 /// ```
-/// use retrace::flex::{FlexObject, InterfaceKey, InterfaceRequest};
+/// use retrace::{FlexObject, InterfaceKey, InterfaceRequest};
 ///
 /// pub trait TextSink { fn write(&mut self, text: &str); }
 ///

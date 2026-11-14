@@ -1,39 +1,6 @@
-//! Retrace UI element protocol.
+//! The element protocol.
 //!
-//! This module defines a generic native-language protocol (as opposed to a wire
-//! protocol) that can be used to define and respond to an "element-based" user
-//! interface.
-//!
-//! "Element-based" means that it can conceptually be thought of as HTML-DOM-like, but it
-//! does not need to be implemented with HTML and it does not rely on HTML elements.
-//!
-//! In an element-based UI as defined by this protocol:
-//!
-//! - An *app*'s UI is a tree of elements, each with a unique integer ID.  The root,
-//!   with ID 0 ([`TARGET_ID_ROOT`]), is provided by the presenter;
-//! - The items in the root's main slot are the app's *windows*.  A presenter that can
-//!   show several windows shows each in a window of its own; one that can't (in a
-//!   terminal, say) shows them stacked, and only the topmost one receives input.  Either
-//!   way, the application controls its windows and dialogs through the content of the
-//!   root;
-//! - An automatic layout algorithm is applied to position elements in the UI;
-//! - Elements have properties that can be set to control their appearance and
-//!   behaviour;
-//! - Elements can capture and report user input.
-//!
-//! The protocol defined in this module is completely independent of the Retrace
-//! UI-building framework.  The [`element`](crate::element) module links the two together
-//! and provides support for building Retrace UIs that can target any *presenter* that
-//! implements this protocol.
-//!
-//! The roles in the protocol are:
-//!
-//! - The **presenter** implements [`ElementUiHost`], [`ElementAppConnection`],
-//!   [`ElementAppUpdateSink`], and [`ElementContentSink`].  It owns the windows and
-//!   the element trees, and delivers input.
-//! - The **application** implements [`ElementAppHandler`] (and, when it has content to
-//!   send, [`ElementContentProvider`]).  It decides what elements exist and how they
-//!   respond to input.
+//! See the crate documentation for an overview.
 
 use std::sync::Arc;
 

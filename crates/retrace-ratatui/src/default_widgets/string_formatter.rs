@@ -6,10 +6,7 @@ use std::sync::Arc;
 use delegate_trait::delegate_trait;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use retrace::flex::ErrorReporter;
-use retrace::prop_value::PropValue;
-use retrace::protocol::ElementId;
-use retrace::standard_elements::{IFACE_STRING_FORMATTER, PROP_VALUE};
+use retrace::{ElementId, ErrorReporter, IFACE_STRING_FORMATTER, PROP_VALUE, PropValue};
 
 use super::spacing::{inner_area, inner_width, outer_height, outer_width};
 use super::text::{render_wrapped, wrapped_height, wrapped_width};
@@ -22,7 +19,7 @@ use crate::widget::{
 
 /// The look of a [`StringFormatter`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum StringVariant {
+pub enum StringFormatterVariant {
     /// Ordinary text.
     Text,
     /// A heading.
@@ -33,7 +30,7 @@ pub enum StringVariant {
     Code,
 }
 
-impl StringVariant {
+impl StringFormatterVariant {
     /// The variant of the element's `style` parameter.
     pub fn from_style(style: &str) -> Option<Self> {
         Some(match style {
@@ -47,12 +44,12 @@ impl StringVariant {
 }
 
 /// A string formatter: its [`value`](PROP_VALUE) property as wrapped text, in the
-/// style the [`StringVariant`] says.  A number or Boolean value is shown as text too.
+/// style the [`StringFormatterVariant`] says.  A number or Boolean value is shown as text too.
 #[delegate_trait(ElementWidgetImplDelegate)]
 pub struct StringFormatter {
     base: ElementWidgetBase,
     theme: Arc<Theme>,
-    variant: StringVariant,
+    variant: StringFormatterVariant,
 }
 
 impl StringFormatter {
@@ -63,7 +60,7 @@ impl StringFormatter {
         style: &str,
         error_reporter: Arc<dyn ErrorReporter>,
         theme: Arc<Theme>,
-        variant: StringVariant,
+        variant: StringFormatterVariant,
     ) -> Arc<Self> {
         Arc::new(Self {
             base: ElementWidgetBase::new(id, iface, style, error_reporter),
@@ -105,22 +102,22 @@ impl ElementWidgetImpl for StringFormatter {
             return;
         }
         let style = match self.variant {
-            StringVariant::Text => self.theme.text,
-            StringVariant::Heading => self.theme.heading,
-            StringVariant::Dim => self.theme.dim,
-            StringVariant::Code => self.theme.code,
+            StringFormatterVariant::Text => self.theme.text,
+            StringFormatterVariant::Heading => self.theme.heading,
+            StringFormatterVariant::Dim => self.theme.dim,
+            StringFormatterVariant::Code => self.theme.code,
         };
         render_wrapped(&self.text(), inner_area(&self.base, area), buf, style);
     }
 }
 
 /// Register the string formatter styles: `text`, `heading`, `dim`, and `code`.
-pub fn register(host: &mut RatatuiUiHost, theme: &Arc<Theme>) {
+pub(crate) fn register(host: &mut RatatuiUiHost, theme: &Arc<Theme>) {
     for (style, variant) in [
-        ("text", StringVariant::Text),
-        ("heading", StringVariant::Heading),
-        ("dim", StringVariant::Dim),
-        ("code", StringVariant::Code),
+        ("text", StringFormatterVariant::Text),
+        ("heading", StringFormatterVariant::Heading),
+        ("dim", StringFormatterVariant::Dim),
+        ("code", StringFormatterVariant::Code),
     ] {
         let theme = theme.clone();
         host.register(

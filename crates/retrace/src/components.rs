@@ -1,46 +1,6 @@
-//! Components.
+//! The standard way to define components.
 //!
-//! Components are application-defined units of reusable UI.
-//!
-//! There is no generic "component" type in Retrace, but the common pattern is that a
-//! component is an *object* with an `at` method that installs an instance of the
-//! component in a given [`ChildPosition`].
-//!
-//! They are objects, rather than functions, so that you can use their constructors to
-//! provide their dependencies in the most idiomatic way possible.
-//!
-//! You will therefore define components using structs, but it's important to remember
-//! that they are node *factory* types, not node types, and they must not carry per-node
-//! state.
-//!
-//! Even though there is no generic "component" type, there are traits for specific
-//! types of components that follow this pattern (see [`EncapsulatedComponent`]).
-//!
-//! As part of its implementation, a component will have:
-//! - A [`Node`] implementation that represents instances of the component in
-//!   [`ChildPosition`]s.
-//! - A control interface that is returned when the component is used in a UI. The
-//!   control interface is returned by the component's `at` method, and is usually a
-//!   an `Arc<dyn ...>` reference to the node itself.
-//!   Components that really offer no control interface should return nothing.
-//!   The control interface is used by the build procedure that uses the component,
-//!   to set properties and children.
-//! - Often, some per-instance state.  This should also be stored in the node.
-//! - A component struct that implements the component itself.  This is like a factory
-//!   that populates [`ChildPosition`]s with instances of the component node.
-//!
-//! This module provides some common traits and types to facilitate component
-//! development.  To implement a component using these facilities, define the component's
-//! instance struct and implement [`ComponentImpl`] for it.  The struct must have a
-//! [`ComponentBase`] that the `base` method returns.  Every `ComponentImpl` is a
-//! [`Node`] whose lifecycle methods are the trait's `*_impl` methods; their defaults
-//! delegate to the [`ComponentBase`], which calls [`ComponentImpl::build`] and
-//! [`ComponentImpl::archive`] as necessary.  An instance may override any `*_impl`
-//! method to customize its handling.
-//!
-//! If the component's at method returns a control interface, it should be an `Arc` that
-//! contains either the instance struct itself or a trait object that the instance struct
-//! implements.
+//! See the crate documentation for an overview.
 
 use std::error::Error;
 use std::ops::Deref;
@@ -214,8 +174,7 @@ impl EncapsulatedComponent for ComponentChildSite {
 /// ```
 /// # use std::sync::Arc;
 /// # use parking_lot::Mutex;
-/// # use retrace::core::*;
-/// # use retrace::components::*;
+/// # use retrace::*;
 /// # use delegate_trait::delegate_trait;
 /// #[delegate_trait(ComponentImplDelegate)]
 /// struct Greeting {
