@@ -253,10 +253,15 @@ pub trait ElementNodeImpl: Send + Sync {
         self.base().set_prop(name, value)
     }
 
-    /// [`DisplayControl::init_prop`] for the element: set a default property value on
-    /// the element, if it is being newly added to the UI.
-    fn init_prop_impl(&self, name: &'static str, value: PropValue<'_>) {
-        self.base().init_prop(name, value)
+    /// [`DisplayControl::is_new`] for the element: whether the element is not yet in
+    /// the UI.
+    fn is_new_impl(&self) -> bool {
+        self.base().is_new()
+    }
+
+    /// [`DisplayControl::send_message`] for the element: send a message to the element.
+    fn send_message_impl(&self, name: &'static str, value: PropValue<'_>) {
+        self.base().send_message(name, value)
     }
 
     /// [`ElementControl::slot`] for the element: get the position corresponding to a
@@ -297,8 +302,13 @@ impl DisplayControl for dyn ElementNodeImplDelegate {
     }
 
     #[inline]
-    fn init_prop(&self, name: &'static str, value: PropValue<'_>) {
-        ElementNodeImpl::init_prop_impl(self, name, value)
+    fn is_new(&self) -> bool {
+        ElementNodeImpl::is_new_impl(self)
+    }
+
+    #[inline]
+    fn send_message(&self, name: &'static str, value: PropValue<'_>) {
+        ElementNodeImpl::send_message_impl(self, name, value)
     }
 }
 
@@ -443,6 +453,9 @@ struct ElementState {
     id: Option<ElementId>,
     /// Properties set since the last `complete`, in order, without duplicate names.
     props: Vec<(&'static str, PropValue<'static>)>,
+    /// Messages sent since the last `complete`, in order, including every one with a
+    /// repeated name.
+    messages: Vec<(&'static str, PropValue<'static>)>,
     /// Listener flags per event name; see the `LF_*` constants.
     listener_flags: Vec<(&'static str, u8)>,
 }
@@ -464,7 +477,8 @@ impl ElementState {
 /// [`ElementNodeImpl::base`].  The base's methods are the default behaviour of the
 /// instance's `Node` lifecycle ([`complete`](Self::complete), [`render`](Self::render),
 /// [`archive`](Self::archive)) and of its [`DisplayControl`] and [`ElementControl`]
-/// interfaces ([`set_prop`](Self::set_prop), [`init_prop`](Self::init_prop),
+/// interfaces ([`set_prop`](Self::set_prop), [`is_new`](Self::is_new),
+/// [`send_message`](Self::send_message),
 /// [`slot`](Self::slot), [`has_event`](Self::has_event)); an instance that overrides one of the `*_impl`
 /// methods calls the base's version for the default, like a subclass calling `super`.
 /// Slots are reached through [`ElementControl::slot`], which hands out the slot's own
@@ -510,6 +524,7 @@ impl ElementNodeBase {
             state: Mutex::new(ElementState {
                 id: None,
                 props: Vec::new(),
+                messages: Vec::new(),
                 listener_flags: Vec::new(),
             }),
             slots: ElementSlots::new(),
@@ -614,20 +629,39 @@ impl ElementNodeBase {
     /// Set the value of a property on the element: the default behaviour of
     /// [`ElementNodeImpl::set_prop_impl`].
     pub fn set_prop(&self, name: &'static str, value: PropValue<'_>) {
-        let mut state = self.state.lock();
+        Self::set_state_prop(&mut self.state.lock(), name, value);
+    }
+
+    /// Record a property to send, replacing any pending value with the same name.
+    fn set_state_prop(state: &mut ElementState, name: &'static str, value: PropValue<'_>) {
         if let Some((_, v)) = state.props.iter_mut().find(|(n, _)| *n == name) {
-            *v = value.to_static();
+            v.set_value(&value);
         } else {
             state.props.push((name, value.to_static()));
         }
     }
 
-    /// Set the value of a property on the element if it is being newly added to the UI:
-    /// the default behaviour of [`ElementNodeImpl::init_prop_impl`].
+    /// Whether the element is new: not yet created in the presenter, because the node
+    /// was just created or it's being reused after being archived.  The default
+    /// behaviour of [`ElementNodeImpl::is_new_impl`].
+    pub fn is_new(&self) -> bool {
+        self.state.lock().id.is_none()
+    }
+
+    /// Set the value of a property on the element if it [`is_new`](Self::is_new): the
+    /// same as [`DisplayControl::init_prop`], but directly on the base.
     pub fn init_prop(&self, name: &'static str, value: PropValue<'_>) {
-        if self.state.lock().id.is_none() {
-            self.set_prop(name, value);
+        let mut state = self.state.lock();
+        if state.id.is_none() {
+            Self::set_state_prop(&mut state, name, value);
         }
+    }
+
+    /// Send a message to the element when it is next completed: the default behaviour
+    /// of [`ElementNodeImpl::send_message_impl`].  Unlike a property, a message never
+    /// replaces an earlier one with the same name.
+    pub fn send_message(&self, name: &'static str, value: PropValue<'_>) {
+        self.state.lock().messages.push((name, value.to_static()));
     }
 
     /// Get the position of a slot of the element, creating the slot if it doesn't exist
@@ -681,9 +715,10 @@ impl ElementNodeBase {
         };
 
         // Gather everything to send while holding the lock, then send it without.
-        let (props, listeners) = {
+        let (props, messages, listeners) = {
             let mut state = self.state.lock();
-            let props: Vec<(&'static str, PropValue<'static>)> = state.props.drain(..).collect();
+            let props = std::mem::take(&mut state.props);
+            let messages = std::mem::take(&mut state.messages);
             let mut changes = false;
             for (_, flags) in &mut state.listener_flags {
                 if ((*flags ^ (*flags >> 6)) & LF_SET) != 0 {
@@ -700,7 +735,7 @@ impl ElementNodeBase {
                     .map(|(name, _)| *name)
                     .collect()
             });
-            (props, listeners)
+            (props, messages, listeners)
         };
 
         let Some(sink) = InterfaceKey::<dyn ElementAppUpdateSink>::get_mut(cx) else {
@@ -714,6 +749,9 @@ impl ElementNodeBase {
         }
         for (name, value) in &props {
             sink.set_element_prop(id, name, value);
+        }
+        for (name, value) in &messages {
+            sink.send_element_message(id, name, value);
         }
         if let Some(listeners) = &listeners {
             sink.set_element_listeners(id, listeners);
@@ -740,6 +778,7 @@ impl ElementNodeBase {
         {
             let mut state = self.state.lock();
             state.props.clear();
+            state.messages.clear();
             state.listener_flags.clear();
         }
         self.free_id();

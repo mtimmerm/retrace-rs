@@ -19,8 +19,8 @@ use retrace::{
     BuildResult, ChildPosition, ComponentBase, ComponentImpl, ComponentImplDelegate,
     DisplayControlExt, DisplayOnlyElementNode, ElementControl, ElementId, ElementNodeImpl,
     EncapsulatedComponent, ErrorReporter, INPUT_BLUR, INPUT_CLICK, INPUT_FOCUS, InterfaceKey,
-    Listener, RetraceElementAppHandler, SLOT_LABEL, SLOT_MAIN, SizedLayoutContext, StandardDS,
-    StandardElementDS,
+    Listener, PropValue, RetraceElementAppHandler, SLOT_LABEL, SLOT_MAIN, SizedLayoutContext,
+    StandardDS, StandardElementDS,
 };
 use retrace_ratatui::default_widgets::register_default_widgets;
 use retrace_ratatui::{
@@ -961,5 +961,63 @@ fn the_terminal_size_is_the_apps_layout_area() {
     session.handle(Message::Event(Event::Resize(16, 4)));
     session.draw().unwrap();
     assert_eq!(screen(&session)[0], "16x4");
+    assert!(errors.0.lock().unwrap().is_empty());
+}
+
+#[test]
+fn messages_reach_the_widget() {
+    /// Shows the messages it was sent.
+    #[delegate_trait(ElementWidgetImplDelegate)]
+    struct Echo {
+        base: ElementWidgetBase,
+        heard: parking_lot::Mutex<String>,
+    }
+    impl ElementWidgetImpl for Echo {
+        fn base(&self) -> &ElementWidgetBase {
+            &self.base
+        }
+        fn layout_width(&self, _metrics: &TerminalMetrics) -> SizeConstraint {
+            SizeConstraint::fixed(20)
+        }
+        fn layout_height(&self, _width: u16) -> SizeConstraint {
+            SizeConstraint::fixed(1)
+        }
+        fn render(&self, area: Rect, buf: &mut Buffer) {
+            Paragraph::new(self.heard.lock().as_str()).render(area, buf);
+        }
+        fn handle_control_message(&self, name: &str, value: &PropValue<'_>) -> bool {
+            let number = value.as_number().unwrap_or_default();
+            self.heard.lock().push_str(&format!("{name}{number} "));
+            false
+        }
+    }
+
+    let ds = StandardElementDS::new();
+    let errors = Arc::new(Errors::default());
+    let handler = RetraceElementAppHandler::new(
+        Arc::new(procedure_root(move |site| {
+            let col = ds.container(site, "col");
+            let echo = ds.icon(col.content(), "echo");
+            echo.send_message("go", 1.into());
+            echo.send_message("go", 2.into());
+        })),
+        errors.clone(),
+    );
+    let mut host = host(&errors);
+    host.register(
+        "icon",
+        "echo",
+        |id: ElementId, iface: &str, style: &str, errors: Arc<dyn ErrorReporter>| {
+            Arc::new(Echo {
+                base: ElementWidgetBase::new(id, iface, style, errors),
+                heard: Default::default(),
+            }) as Arc<dyn ElementWidget>
+        },
+    );
+    let terminal = Terminal::new(TestBackend::new(20, 5)).unwrap();
+    let (mut session, _) = host.session(terminal, Box::new(handler));
+    session.draw().unwrap();
+    // Both messages arrive, in order.
+    assert_eq!(screen(&session)[0], "go1 go2");
     assert!(errors.0.lock().unwrap().is_empty());
 }

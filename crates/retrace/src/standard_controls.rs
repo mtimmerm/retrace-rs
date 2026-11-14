@@ -40,12 +40,27 @@ pub trait DisplayControl {
     /// completed.
     fn set_prop(&self, name: &'static str, value: PropValue<'_>);
 
+    /// Whether the control is new: not yet in the UI, because it was just created or
+    /// it's being reused after being archived.
+    fn is_new(&self) -> bool;
+
     /// Set a default property value on the control.
     ///
-    /// This is equivalent to [`set_prop`](Self::set_prop), but it only takes effect if
-    /// the control is being newly added to the UI: if it was just created or it's being
-    /// reused after being archived.
-    fn init_prop(&self, name: &'static str, value: PropValue<'_>);
+    /// This is equivalent to [`set_prop`](Self::set_prop) when the control
+    /// [`is_new`](Self::is_new), and does nothing otherwise.
+    #[inline]
+    fn init_prop(&self, name: &'static str, value: PropValue<'_>) {
+        if self.is_new() {
+            self.set_prop(name, value);
+        }
+    }
+
+    /// Send an ad-hoc message to the control's presentation.
+    ///
+    /// Messages travel to the presenter the same way as properties, when the control's
+    /// node is completed, but they don't set any state: every message is sent, in
+    /// order, even if another with the same name follows it.
+    fn send_message(&self, name: &'static str, value: PropValue<'_>);
 }
 
 /// Every [`DelegateProvider`] whose delegate target is a `DisplayControl` is a
@@ -64,8 +79,13 @@ where
     }
 
     #[inline]
-    fn init_prop(&self, name: &'static str, value: PropValue<'_>) {
-        self.delegate_ref().init_prop(name, value);
+    fn is_new(&self) -> bool {
+        self.delegate_ref().is_new()
+    }
+
+    #[inline]
+    fn send_message(&self, name: &'static str, value: PropValue<'_>) {
+        self.delegate_ref().send_message(name, value);
     }
 }
 
@@ -73,7 +93,11 @@ impl DisplayControl for StandardNullControl {
     fn set_prop(&self, name: &'static str, value: PropValue<'_>) {
         let _ = (name, value);
     }
-    fn init_prop(&self, name: &'static str, value: PropValue<'_>) {
+    /// Never in the UI, but never new either, so that `init_prop` does nothing.
+    fn is_new(&self) -> bool {
+        false
+    }
+    fn send_message(&self, name: &'static str, value: PropValue<'_>) {
         let _ = (name, value);
     }
 }

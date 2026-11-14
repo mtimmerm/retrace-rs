@@ -239,6 +239,11 @@ pub trait ElementWidget: Send + Sync {
     /// Returns `true` if this invalidated the element's layout constraints.
     fn set_prop(&self, name: &str, value: &PropValue<'_>) -> bool;
 
+    /// Handle an ad-hoc message.  See
+    /// [`ElementAppUpdateSink::send_element_message`](retrace::ElementAppUpdateSink::send_element_message).
+    /// Returns `true` if this invalidated the element's layout constraints.
+    fn handle_control_message(&self, name: &str, value: &PropValue<'_>) -> bool;
+
     /// Set the complete set of events the element listens for.  See
     /// [`ElementAppUpdateSink::set_element_listeners`](retrace::ElementAppUpdateSink::set_element_listeners).
     /// Returns `true` if this invalidated the element's layout constraints.
@@ -352,6 +357,9 @@ where
     }
     fn set_prop(&self, name: &str, value: &PropValue<'_>) -> bool {
         self.delegate_ref().set_prop(name, value)
+    }
+    fn handle_control_message(&self, name: &str, value: &PropValue<'_>) -> bool {
+        self.delegate_ref().handle_control_message(name, value)
     }
     fn set_listeners(&self, events: &[&str]) -> bool {
         self.delegate_ref().set_listeners(events)
@@ -813,6 +821,12 @@ pub trait ElementWidgetImpl: Send + Sync {
         self.base().set_prop(name, value)
     }
 
+    /// See [`ElementWidget::handle_control_message`].  The default ignores the message.
+    fn handle_control_message(&self, name: &str, value: &PropValue<'_>) -> bool {
+        let _ = (name, value);
+        false
+    }
+
     /// See [`ElementWidget::set_listeners`].  The default is
     /// [`ElementWidgetBase::set_listeners`].
     fn set_listeners(&self, events: &[&str]) -> bool {
@@ -898,6 +912,10 @@ impl ElementWidget for dyn ElementWidgetImplDelegate {
     #[inline]
     fn set_prop(&self, name: &str, value: &PropValue<'_>) -> bool {
         ElementWidgetImpl::set_prop(self, name, value)
+    }
+    #[inline]
+    fn handle_control_message(&self, name: &str, value: &PropValue<'_>) -> bool {
+        ElementWidgetImpl::handle_control_message(self, name, value)
     }
     #[inline]
     fn set_listeners(&self, events: &[&str]) -> bool {

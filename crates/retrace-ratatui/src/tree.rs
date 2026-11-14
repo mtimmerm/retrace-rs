@@ -241,6 +241,14 @@ impl ElementAppUpdateSink for TreeUpdater<'_> {
         }
     }
 
+    fn send_element_message(&mut self, target_id: ElementId, name: &str, value: &PropValue<'_>) {
+        if let Some(element) = self.tree.get(target_id)
+            && element.handle_control_message(name, value)
+        {
+            self.tree.layout_changed(target_id);
+        }
+    }
+
     fn set_element_slot(
         &mut self,
         target_id: ElementId,

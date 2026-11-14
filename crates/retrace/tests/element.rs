@@ -829,3 +829,30 @@ fn messages_reach_the_node_and_count_as_events() {
     );
     assert!(h.errors().is_empty());
 }
+
+#[test]
+fn messages_follow_the_properties_and_are_never_replaced() {
+    let mut h = Harness::new(|site: &dyn ChildPosition| {
+        let node = site.reuse_or_set(
+            |old: &DisplayOnlyElementNode| {
+                old.base().reset();
+                true
+            },
+            |ctx| DisplayOnlyElementNode::new(ctx.clone(), "chart", "plain"),
+        );
+        node.send_message("scroll", 1.into());
+        node.set_prop("title", "a".into());
+        node.send_message("scroll", 2.into());
+        node.set_prop("title", "b".into());
+    });
+    assert_eq!(
+        h.create(),
+        [
+            "create #1 chart/plain",
+            "prop #1 title=String(\"b\")",
+            "message #1 scroll=Number(1.0)",
+            "message #1 scroll=Number(2.0)",
+            "slot #0 \"\" = [#1]",
+        ]
+    );
+}

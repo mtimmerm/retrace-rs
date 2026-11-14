@@ -233,6 +233,11 @@ pub trait ElementAppUpdateSink {
     /// Set a property of the element at `target_id`.
     fn set_element_prop(&mut self, target_id: ElementId, name: &str, value: &PropValue<'_>);
 
+    /// Send an ad-hoc message to the element at `target_id`.  Unlike a property, a
+    /// message sets no state, and a later message with the same name doesn't replace
+    /// it: each one is delivered.
+    fn send_element_message(&mut self, target_id: ElementId, name: &str, value: &PropValue<'_>);
+
     /// Update the content of the element at `target_id`.  Use [`TARGET_ID_ROOT`] and
     /// [`SLOT_MAIN`] to set the app's windows.
     ///

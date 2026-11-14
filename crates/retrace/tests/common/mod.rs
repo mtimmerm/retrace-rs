@@ -63,6 +63,10 @@ impl ElementAppUpdateSink for RecordingSink {
     fn set_element_prop(&mut self, target_id: ElementId, name: &str, value: &PropValue<'_>) {
         self.log.push(format!("prop #{target_id} {name}={value:?}"));
     }
+    fn send_element_message(&mut self, target_id: ElementId, name: &str, value: &PropValue<'_>) {
+        self.log
+            .push(format!("message #{target_id} {name}={value:?}"));
+    }
     fn set_element_slot(
         &mut self,
         target_id: ElementId,
