@@ -482,7 +482,7 @@ impl ElementUiHost for RatatuiUiHost {
         // what the layout assumes in that case (see `TerminalMetrics::clamped`).
         let terminal = match ratatui::crossterm::terminal::size() {
             Ok((cols, rows)) if cols < 2 || rows < 2 => {
-                let metrics = TerminalMetrics::default();
+                let metrics = TerminalMetrics::clamped(cols, rows);
                 let viewport = Viewport::Fixed(Rect::new(0, 0, metrics.width, metrics.height));
                 ratatui::init_with_options(ratatui::TerminalOptions { viewport })
             }
