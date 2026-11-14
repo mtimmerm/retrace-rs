@@ -1,6 +1,10 @@
 //! Utilities for dispatching and waiting for events
-use parking_lot::Mutex;
-use std::sync::Arc;
+use bytemuck::{TransparentWrapper, TransparentWrapperAlloc};
+use parking_lot::{Mutex, RwLock, lock_api::RawRwLock};
+use std::{
+    ops::{Deref, DerefMut},
+    sync::Arc,
+};
 
 /// A target for event dispatch.
 /// An `Arc<dyn Listener>` can be registered with an observable
@@ -41,13 +45,14 @@ pub trait Waitable {
     /// event.  This method waits ONLY FOR ONE OCCURRENCE. Once the listener
     /// is fired, it will be forgotten.  Listeners will eventually be dropped
     /// after they become disconnected, so they do not need to be removed.
-    fn add_wait(&self, listener: Arc<dyn Listener>);
+    fn add_wait(&self, listener: &Arc<dyn Listener>);
 }
 
 struct WaitListState {
     listeners: Vec<Arc<dyn Listener>>,
     gc_wpos: usize,
     gc_rpos: usize,
+    is_shutdown: bool,
 }
 
 /// A standard implementation of [`Waitable`].
@@ -62,6 +67,11 @@ impl Default for WaitList {
         Self::new()
     }
 }
+impl Drop for WaitList {
+    fn drop(&mut self) {
+        self.shutdown(false);
+    }
+}
 impl WaitList {
     /// Create a new WaitList
     pub fn new() -> Self {
@@ -70,6 +80,7 @@ impl WaitList {
                 listeners: Vec::new(),
                 gc_rpos: 0,
                 gc_wpos: 0,
+                is_shutdown: false,
             }),
         }
     }
@@ -93,24 +104,36 @@ impl WaitList {
             .fire();
         }
     }
+    /// Shut down this wait list, forgetting all the registered listners.
+    /// Subsequent calls to `fire` will have no effect.
+    pub fn shutdown(&self, fire_listeners: bool) {
+        if fire_listeners {
+            self.fire();
+        }
+        let mut st = self.state.lock();
+        st.is_shutdown = true;
+        st.gc_rpos = 0;
+        st.gc_wpos = 0;
+        st.listeners = Vec::new()
+    }
 }
 
 impl Waitable for WaitList {
-    fn add_wait(&self, listener: Arc<dyn Listener>) {
+    fn add_wait(&self, listener: &Arc<dyn Listener>) {
         if !listener.is_connected() {
             return;
         }
         let mut st = self.state.lock();
-        if st.listeners.iter().any(|l| Arc::ptr_eq(l, &listener)) {
+        if st.is_shutdown || st.listeners.iter().any(|l| Arc::ptr_eq(l, listener)) {
             return;
         }
         if st.gc_wpos < st.gc_rpos {
             let pos = st.gc_wpos;
             st.gc_wpos = pos + 1;
-            st.listeners[pos] = listener;
+            st.listeners[pos] = listener.clone();
             return;
         }
-        st.listeners.push(listener);
+        st.listeners.push(listener.clone());
         for _ in 0..2 {
             let sz = st.listeners.len();
             if sz < 4 {
@@ -132,6 +155,175 @@ impl Waitable for WaitList {
                 st.gc_rpos = r + 1;
                 st.gc_wpos = w + 1;
             }
+        }
+    }
+}
+
+/// A read access guard with a dynamic drop listener
+/// It provides access via its DeRef implementation to a given reference
+/// When dropped it calls the provided listener.  It is guaranteed that
+/// None of the references it provides will have lifetimes longer than
+/// the object, so even though it requires a static reference, you
+/// can use unsafe to provide any reference that is guaranteed to live
+/// until the drop listener is fired.
+pub struct ReadGuard<T: ?Sized + 'static> {
+    target: &'static T,
+    drop_listener: Arc<dyn Listener>,
+}
+
+impl<T: ?Sized + 'static> ReadGuard<T> {
+    /// Create a new ReadGuard
+    /// Note that even thugh `target` is `'static`, it is safe to
+    /// unsafely provide any reference that is guaranteed to live until
+    /// the given listener is fired.
+    pub fn new(target: &'static T, drop_listener: Arc<dyn Listener>) -> Self {
+        ReadGuard {
+            target,
+            drop_listener,
+        }
+    }
+}
+
+impl<T: ?Sized> Drop for ReadGuard<T> {
+    fn drop(&mut self) {
+        self.drop_listener.fire();
+    }
+}
+
+impl<T: ?Sized + 'static> Deref for ReadGuard<T> {
+    type Target = T;
+
+    fn deref(&self) -> &Self::Target {
+        self.target
+    }
+}
+
+/// Dyn-compatible observable data.
+/// Data is accessed with the lock_ref method, that can
+/// automatically regsiter a [`Listener`] to be fired when
+/// the data is changed.
+pub trait Observable<T: ?Sized + 'static>: Waitable {
+    /// Get access to the observable data.  If a listener is provided, then
+    /// it will be registered to be fired when the observed data changes.
+    fn lock_read(self: Arc<Self>, listener: Option<&Arc<dyn Listener>>) -> ReadGuard<T>;
+}
+
+/// A protected [`Observable`] that allows multiple simultaneous
+/// readers or a single writer.  Must be owned by an [`Arc`]
+///
+/// It is `Sync` exactly when `T: Send + Sync`, like [`RwLock`], since
+/// read guards share `&T` among threads and the write guard hands out `&mut T`.
+pub struct RwObservable<T: ?Sized + 'static> {
+    wait_list: WaitList,
+    inner: RwLock<T>,
+}
+
+/// Write guard returned by [`RwObservable`]
+pub struct RwObservableWriteGuard<T: 'static> {
+    observable: Arc<RwObservable<T>>,
+}
+
+impl<T> Drop for RwObservableWriteGuard<T> {
+    fn drop(&mut self) {
+        // SAFETY: a write guard is only created by `lock_change`, after it takes
+        // the exclusive lock, and this releases that lock exactly once. Unlocking
+        // from another thread is allowed by parking_lot's raw lock.
+        unsafe {
+            self.observable.inner.raw().unlock_exclusive();
+        }
+    }
+}
+
+impl<T: 'static> Deref for RwObservableWriteGuard<T> {
+    type Target = T;
+
+    fn deref(&self) -> &Self::Target {
+        // SAFETY: this guard holds the exclusive lock until it is dropped, and the
+        // returned borrow can't outlive the guard.
+        unsafe {
+            let ptr = self.observable.inner.data_ptr();
+            &*ptr
+        }
+    }
+}
+
+impl<T: 'static> DerefMut for RwObservableWriteGuard<T> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        // SAFETY: this guard holds the exclusive lock until it is dropped, and the
+        // `&mut self` borrow makes the returned reference unique.
+        unsafe {
+            let ptr = self.observable.inner.data_ptr();
+            &mut *ptr
+        }
+    }
+}
+
+impl<T: Send + Sync + 'static> RwObservable<T> {
+    /// Create a new RwObservable
+    pub fn new(val: T) -> Arc<Self> {
+        Arc::new(RwObservable {
+            wait_list: WaitList::new(),
+            inner: RwLock::new(val),
+        })
+    }
+    /// Get mutable access to the observable data.
+    /// All listeners waiting for a change will be fired when the returned
+    /// guard is dropped.
+    pub fn lock_change(self: &Arc<Self>) -> RwObservableWriteGuard<T> {
+        // SAFETY: the exclusive lock taken here is owned by the returned guard,
+        // which releases it in `drop`.
+        unsafe {
+            let r = self.inner.raw();
+            r.lock_exclusive();
+        }
+        RwObservableWriteGuard {
+            observable: self.clone(),
+        }
+    }
+}
+
+#[repr(transparent)]
+#[derive(TransparentWrapper)]
+struct ReadGuardWrapper<T>(T);
+/// The drop listener of a [`ReadGuard`] from [`RwObservable::lock_read`].
+/// Firing it releases the shared lock that `lock_read` took.
+impl<T: Send + Sync + 'static> Listener for ReadGuardWrapper<RwObservable<T>> {
+    fn fire(&self) {
+        // SAFETY: this wrapper is only created by `lock_read`, after it takes a
+        // shared lock, and it is only reachable through the `ReadGuard`, which
+        // fires it exactly once, when it is dropped.
+        unsafe {
+            self.0.inner.raw().unlock_shared();
+        }
+    }
+
+    fn is_connected(&self) -> bool {
+        true
+    }
+}
+
+impl<T: 'static> Waitable for RwObservable<T> {
+    fn add_wait(&self, listener: &Arc<dyn Listener>) {
+        self.wait_list.add_wait(listener);
+    }
+}
+
+impl<T: Send + Sync + 'static> Observable<T> for RwObservable<T> {
+    fn lock_read(self: Arc<Self>, listener: Option<&Arc<dyn Listener>>) -> ReadGuard<T> {
+        if let Some(l) = listener {
+            self.wait_list.add_wait(l);
+        }
+        // SAFETY: the shared lock taken here is held until the guard's drop
+        // listener fires, so the data is valid and unaliased by writers for as
+        // long as the `ReadGuard` lives, as `ReadGuard::new` requires. The drop
+        // listener also keeps this `Arc`, and thus the data, alive.
+        unsafe {
+            self.inner.raw().lock_shared();
+            let data_ptr = self.inner.data_ptr();
+            // The guard's drop listener is this observable, wrapped so that firing it
+            // releases the shared lock taken above.
+            let drop_listener: Arc<dyn Listener> = ReadGuardWrapper::wrap_arc(self);
+            ReadGuard::new(&*data_ptr, drop_listener)
         }
     }
 }

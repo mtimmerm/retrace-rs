@@ -8,6 +8,7 @@ keywords = ["ui", "gui", "immediate-mode", "retained-mode", "framework"]
 categories = ["gui"]
 
 [dependencies]
+bytemuck = { version = "1.25", features = ["extern_crate_alloc", "derive"] }
 delegate-trait.workspace = true
 parking_lot.workspace = true
 
