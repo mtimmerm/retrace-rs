@@ -131,6 +131,7 @@ pub mod core;
 pub mod element;
 pub mod flex;
 pub mod mutex_refresh;
+pub mod observables;
 pub mod prop_value;
 pub mod protocol;
 pub mod standard_controls;
