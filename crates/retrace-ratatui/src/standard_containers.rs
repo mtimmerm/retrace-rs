@@ -407,13 +407,6 @@ impl<A: Axis> ElementWidgetImpl for LinearElement<A> {
                 .route_focus(&child_elements(&self.items()), Some(A::DIRECTION), event);
         self.after_routing(changed)
     }
-
-    fn handle_resize(&self, event: &mut WidgetEvent<TerminalMetrics>) -> bool {
-        let changed = self
-            .children
-            .route_resize(&child_elements(&self.items()), event);
-        self.after_routing(changed)
-    }
 }
 
 //=============================================================================
@@ -585,13 +578,6 @@ impl ElementWidgetImpl for StackElement {
         let changed = self
             .children
             .route_focus(&child_elements(&self.items()), None, event);
-        self.after_routing(changed)
-    }
-
-    fn handle_resize(&self, event: &mut WidgetEvent<TerminalMetrics>) -> bool {
-        let changed = self
-            .children
-            .route_resize(&child_elements(&self.items()), event);
         self.after_routing(changed)
     }
 }

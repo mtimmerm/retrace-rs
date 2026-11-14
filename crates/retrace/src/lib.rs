@@ -169,6 +169,14 @@
 //! it (through [`RefreshLock::as_changed`]), it asks for another build when it is
 //! unlocked.
 //!
+//! # The layout area
+//!
+//! A build context may expose a [`SizedLayoutContext`] through its [`FlexObject`], whose
+//! [`layout_area`](SizedLayoutContext::layout_area) is the observable size of the
+//! user-determined layout area that the context is a part of, such as a window or a
+//! pane that the user sizes.  It is not the area available to the control
+//! being built.  Build procedures use it to choose responsive breakpoints.
+//!
 //! # The element protocol
 //!
 //! Retrace defines a generic native-language protocol (as opposed to a wire
@@ -212,7 +220,7 @@
 //!
 //! The pieces are:
 //!
-//! - [`RetraceAppHandler`]: an [`ElementAppHandler`] that presents an
+//! - [`RetraceElementAppHandler`]: an [`ElementAppHandler`] that presents an
 //!   [`EncapsulatedComponent`] as an app: the component's content is the app's
 //!   windows.  It owns the root [`NodeSite`] and the app context, and turns presenter
 //!   callbacks into node
@@ -466,6 +474,7 @@ mod components;
 mod core;
 mod element;
 mod flex;
+mod layout_context;
 mod mutex_refresh;
 mod observables;
 mod prop_value;
@@ -477,6 +486,7 @@ pub use components::*;
 pub use core::*;
 pub use element::*;
 pub use flex::*;
+pub use layout_context::*;
 pub use mutex_refresh::*;
 pub use observables::*;
 pub use prop_value::*;

@@ -309,11 +309,6 @@ impl ElementWidgetImpl for SelectionGroup {
                 .route_focus(&self.options(), Some(self.variant.direction()), event);
         self.after_routing(changed)
     }
-
-    fn handle_resize(&self, event: &mut WidgetEvent<TerminalMetrics>) -> bool {
-        let changed = self.children.route_resize(&self.options(), event);
-        self.after_routing(changed)
-    }
 }
 
 /// Whether an option (or any element) reports a true value: an option that is

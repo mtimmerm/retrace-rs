@@ -146,13 +146,6 @@ impl ElementWidgetImpl for Image {
         );
         self.after_routing(changed)
     }
-
-    fn handle_resize(&self, event: &mut WidgetEvent<TerminalMetrics>) -> bool {
-        let changed = self
-            .children
-            .route_resize(&child_elements(&self.items()), event);
-        self.after_routing(changed)
-    }
 }
 
 /// Register the image style: `alt`.

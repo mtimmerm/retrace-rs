@@ -18,6 +18,7 @@ use ratatui::layout::Rect;
 use ratatui::{DefaultTerminal, Terminal, Viewport};
 use retrace::{
     ElementAppConnection, ElementAppHandler, ElementId, ElementUiHost, ErrorReporter, INPUT_PONG,
+    TARGET_ID_ROOT,
 };
 
 use crate::standard_containers::{ColElement, RowElement, StackElement};
@@ -115,6 +116,7 @@ impl<B: Backend> AppSession<B> {
                 factories: &factories,
                 error_reporter: &error_reporter,
             },
+            &metrics.layout_area(),
         );
         let session = Self {
             terminal,
@@ -231,16 +233,6 @@ impl<B: Backend> AppSession<B> {
         self.deliver(inputs);
     }
 
-    /// The terminal was resized: tell every element, and deliver whatever they report.
-    fn handle_resize(&mut self, width: u16, height: u16) {
-        self.metrics = TerminalMetrics::clamped(width, height);
-        let mut event = WidgetEvent::new(self.metrics);
-        event.focus = self.root_has_focus;
-        self.tree.root().handle_resize(&mut event);
-        self.root_has_focus = event.focus;
-        self.deliver(event.inputs);
-    }
-
     fn handle_mouse(&mut self, mouse: MouseEvent) {
         if !self.root_area.contains((mouse.column, mouse.row).into()) {
             return;
@@ -292,6 +284,19 @@ impl<B: Backend> AppSession<B> {
                 }
             }
         }
+    }
+
+    /// The terminal was resized: lay out with the new metrics, and tell the
+    /// application that the root's size, its layout area, changed.
+    fn handle_resize(&mut self, width: u16, height: u16) {
+        self.metrics = TerminalMetrics::clamped(width, height);
+        let mut updater = TreeUpdater {
+            tree: &mut self.tree,
+            factories: &self.factories,
+            error_reporter: &self.error_reporter,
+        };
+        self.handler
+            .handle_resize(TARGET_ID_ROOT, &mut updater, &self.metrics.layout_area());
     }
 
     fn send_event(&mut self, target_id: ElementId, name: &str) {

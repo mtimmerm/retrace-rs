@@ -16,7 +16,7 @@ use parking_lot::Mutex;
 use ratatui::crossterm::event::{KeyCode, KeyModifiers};
 use retrace::{
     BuildResult, ChildPosition, ComponentBase, ComponentImpl, ComponentImplDelegate,
-    DisplayControlExt, ElementUiHost, ErrorReporter, RetraceAppHandler, StandardDS,
+    DisplayControlExt, ElementUiHost, ErrorReporter, RetraceElementAppHandler, StandardDS,
     StandardElementDS, refresh_lock,
 };
 use retrace_ratatui::RatatuiUiHost;
@@ -88,7 +88,7 @@ fn main() {
         });
     };
     // The counter's content goes in the main slot of the app's root: its windows.
-    let handler = RetraceAppHandler::new(Arc::new(root), errors.clone());
+    let handler = RetraceElementAppHandler::new(Arc::new(root), errors.clone());
     let mut host = RatatuiUiHost::new(errors);
     register_default_widgets(&mut host);
     host.close_on(KeyCode::Esc, KeyModifiers::NONE);

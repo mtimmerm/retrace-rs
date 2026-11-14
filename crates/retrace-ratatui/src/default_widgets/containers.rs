@@ -225,13 +225,6 @@ impl ElementWidgetImpl for BoxContainer {
         );
         self.after_routing(changed)
     }
-
-    fn handle_resize(&self, event: &mut WidgetEvent<TerminalMetrics>) -> bool {
-        let changed = self
-            .children
-            .route_resize(&child_elements(&self.items()), event);
-        self.after_routing(changed)
-    }
 }
 
 /// Register the bordered container styles: `box` and `panel`.

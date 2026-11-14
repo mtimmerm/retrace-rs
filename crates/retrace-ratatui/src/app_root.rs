@@ -178,16 +178,4 @@ impl ElementWidgetImpl for AppRoot {
         let changed = self.top.route_focus(&self.routable(), None, event);
         self.after_routing(changed)
     }
-
-    fn handle_resize(&self, event: &mut WidgetEvent<TerminalMetrics>) -> bool {
-        // Every window's layout can depend on the terminal, covered or not.
-        let mut changed = false;
-        for window in self.windows() {
-            if let SlotItem::Element(window) = window {
-                changed |= window.handle_resize(event);
-            }
-        }
-        event.focus = self.top.has_focus();
-        self.after_routing(changed)
-    }
 }

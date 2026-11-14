@@ -17,9 +17,7 @@ use super::spacing::{inner_width, outer_height, outer_width};
 use super::theme::Theme;
 use crate::constraints::{Justify, SizeConstraint, covering, item_height, item_width, sum};
 use crate::host::RatatuiUiHost;
-use crate::standard_containers::{
-    ItemConstraints, LinearLayoutOptions, child_elements, render_linear,
-};
+use crate::standard_containers::{ItemConstraints, LinearLayoutOptions, render_linear};
 use crate::widget::{
     ElementWidget, ElementWidgetBase, ElementWidgetImpl, ElementWidgetImplDelegate, FocusEvent,
     SlotItem, TerminalMetrics, WidgetEvent, WidgetInput,
@@ -248,14 +246,6 @@ impl ElementWidgetImpl for Button {
         self.control
             .handle_focus(&self.base, is_focusable(&self.base), event);
         false
-    }
-
-    fn handle_resize(&self, event: &mut WidgetEvent<TerminalMetrics>) -> bool {
-        let mut changed = false;
-        for child in child_elements(&self.content()) {
-            changed |= child.handle_resize(event);
-        }
-        changed && ElementWidgetImpl::child_layout_changed(self)
     }
 }
 

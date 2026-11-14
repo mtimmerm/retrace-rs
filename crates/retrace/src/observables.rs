@@ -3,7 +3,7 @@ use bytemuck::{TransparentWrapper, TransparentWrapperAlloc};
 use parking_lot::{Mutex, RwLock, lock_api::RawRwLock};
 use std::{
     ops::{Deref, DerefMut},
-    sync::Arc,
+    sync::{Arc, Weak},
 };
 
 /// A target for event dispatch.
@@ -199,13 +199,14 @@ impl<T: ?Sized + 'static> Deref for ReadGuard<T> {
 }
 
 /// Dyn-compatible observable data.
-/// Data is accessed with the lock_ref method, that can
-/// automatically regsiter a [`Listener`] to be fired when
+/// Data is accessed with the [`lock_read`](Self::lock_read) method, that can
+/// automatically register a [`Listener`] to be fired when
 /// the data is changed.
-pub trait Observable<T: ?Sized + 'static>: Waitable {
+/// An observable is always shared in an [`Arc`], so it is `Send + Sync`.
+pub trait Observable<T: ?Sized + 'static>: Waitable + Send + Sync {
     /// Get access to the observable data.  If a listener is provided, then
     /// it will be registered to be fired when the observed data changes.
-    fn lock_read(self: Arc<Self>, listener: Option<&Arc<dyn Listener>>) -> ReadGuard<T>;
+    fn lock_read(&self, listener: Option<&Arc<dyn Listener>>) -> ReadGuard<T>;
 }
 
 /// A protected [`Observable`] that allows multiple simultaneous
@@ -215,6 +216,8 @@ pub trait Observable<T: ?Sized + 'static>: Waitable {
 /// read guards share `&T` among threads and the write guard hands out `&mut T`.
 pub struct RwObservable<T: ?Sized + 'static> {
     wait_list: WaitList,
+    /// The `Arc` that owns this observable, for the drop listeners of its read guards.
+    this: Weak<Self>,
     inner: RwLock<T>,
 }
 
@@ -231,6 +234,8 @@ impl<T> Drop for RwObservableWriteGuard<T> {
         unsafe {
             self.observable.inner.raw().unlock_exclusive();
         }
+        // After unlocking, so that the listeners can read the new value.
+        self.observable.wait_list.fire();
     }
 }
 
@@ -261,24 +266,32 @@ impl<T: 'static> DerefMut for RwObservableWriteGuard<T> {
 impl<T: Send + Sync + 'static> RwObservable<T> {
     /// Create a new RwObservable
     pub fn new(val: T) -> Arc<Self> {
-        Arc::new(RwObservable {
+        Arc::new_cyclic(|this| RwObservable {
             wait_list: WaitList::new(),
+            this: this.clone(),
             inner: RwLock::new(val),
         })
     }
     /// Get mutable access to the observable data.
     /// All listeners waiting for a change will be fired when the returned
     /// guard is dropped.
-    pub fn lock_change(self: &Arc<Self>) -> RwObservableWriteGuard<T> {
+    pub fn lock_change(&self) -> RwObservableWriteGuard<T> {
+        let observable = self.arc();
         // SAFETY: the exclusive lock taken here is owned by the returned guard,
         // which releases it in `drop`.
         unsafe {
-            let r = self.inner.raw();
-            r.lock_exclusive();
+            self.inner.raw().lock_exclusive();
         }
-        RwObservableWriteGuard {
-            observable: self.clone(),
-        }
+        RwObservableWriteGuard { observable }
+    }
+
+    /// The `Arc` that owns this observable.
+    fn arc(&self) -> Arc<Self> {
+        // An `RwObservable` only exists in the `Arc` that `new` made, which is alive
+        // while it is borrowed.
+        self.this
+            .upgrade()
+            .expect("an RwObservable is alive while it is borrowed")
     }
 }
 
@@ -309,10 +322,11 @@ impl<T: 'static> Waitable for RwObservable<T> {
 }
 
 impl<T: Send + Sync + 'static> Observable<T> for RwObservable<T> {
-    fn lock_read(self: Arc<Self>, listener: Option<&Arc<dyn Listener>>) -> ReadGuard<T> {
+    fn lock_read(&self, listener: Option<&Arc<dyn Listener>>) -> ReadGuard<T> {
         if let Some(l) = listener {
             self.wait_list.add_wait(l);
         }
+        let this = self.arc();
         // SAFETY: the shared lock taken here is held until the guard's drop
         // listener fires, so the data is valid and unaliased by writers for as
         // long as the `ReadGuard` lives, as `ReadGuard::new` requires. The drop
@@ -322,8 +336,44 @@ impl<T: Send + Sync + 'static> Observable<T> for RwObservable<T> {
             let data_ptr = self.inner.data_ptr();
             // The guard's drop listener is this observable, wrapped so that firing it
             // releases the shared lock taken above.
-            let drop_listener: Arc<dyn Listener> = ReadGuardWrapper::wrap_arc(self);
+            let drop_listener: Arc<dyn Listener> = ReadGuardWrapper::wrap_arc(this);
             ReadGuard::new(&*data_ptr, drop_listener)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    /// Counts the times it is fired.
+    #[derive(Default)]
+    struct Counter(AtomicUsize);
+    impl Listener for Counter {
+        fn fire(&self) {
+            self.0.fetch_add(1, Ordering::Relaxed);
+        }
+        fn is_connected(&self) -> bool {
+            true
+        }
+    }
+
+    #[test]
+    fn a_change_fires_the_readers_listeners_once() {
+        let observable = RwObservable::new(1);
+        let counter = Arc::new(Counter::default());
+        let listener: Arc<dyn Listener> = counter.clone();
+
+        assert_eq!(*observable.lock_read(Some(&listener)), 1);
+        assert_eq!(counter.0.load(Ordering::Relaxed), 0);
+
+        *observable.lock_change() = 2;
+        assert_eq!(counter.0.load(Ordering::Relaxed), 1);
+        assert_eq!(*observable.lock_read(None), 2);
+
+        // Each wait is for one change only.
+        *observable.lock_change() = 3;
+        assert_eq!(counter.0.load(Ordering::Relaxed), 1);
     }
 }

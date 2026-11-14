@@ -13,7 +13,8 @@ use crate::core::{
     BuildContext, ChildPosition, CompletionContext, Node, NodeSite, RootSite, TextContentSink,
 };
 use crate::flex::{ErrorReporter, FlexObject, InterfaceKey, InterfaceRequest};
-use crate::observables::Listener;
+use crate::layout_context::{LayoutArea, SizedLayoutContext};
+use crate::observables::{Listener, Observable, RwObservable};
 use crate::prop_value::PropValue;
 use crate::protocol::{
     ElementAppConnection, ElementAppHandler, ElementAppUpdateSink, ElementContentProvider,
@@ -52,12 +53,6 @@ pub trait ElementInputHandler: Send + Sync {
         let _ = (name, value);
     }
 
-    /// Called when the size of the element changes, if the element reports size changes
-    /// (most don't).
-    fn handle_resize(&self, name: &str, width: f64, height: f64) {
-        let _ = (name, width, height);
-    }
-
     /// Called to update content.  This should cause `complete` to be called on the
     /// children of the element in the named slots, and then the contents of those slots
     /// to be sent to `update_sink` if necessary.
@@ -83,10 +78,6 @@ where
         self.delegate_ref().handle_input_value(name, value)
     }
 
-    fn handle_resize(&self, name: &str, width: f64, height: f64) {
-        self.delegate_ref().handle_resize(name, width, height)
-    }
-
     fn handle_content_refresh(
         &self,
         update_sink: &mut dyn ElementAppUpdateSink,
@@ -106,11 +97,6 @@ impl ElementInputHandler for dyn ElementNodeImplDelegate {
     #[inline]
     fn handle_input_value(&self, name: &str, value: &PropValue<'_>) {
         ElementNodeImpl::handle_input_value(self, name, value);
-    }
-
-    #[inline]
-    fn handle_resize(&self, name: &str, width: f64, height: f64) {
-        ElementNodeImpl::handle_resize(self, name, width, height);
     }
 
     /// [`ElementInputHandler::handle_content_refresh`] for the element: complete the
@@ -225,13 +211,6 @@ pub trait ElementNodeImpl: Send + Sync {
         let _ = value;
     }
 
-    /// Called when the size of the element changes, if the element reports size changes
-    /// (most don't).
-    fn handle_resize(&self, name: &str, width: f64, height: f64) {
-        self.base().input_received(name);
-        let _ = (width, height);
-    }
-
     /// [`ElementInputHandler::handle_content_refresh`] for the element: complete the
     /// named slots and send their content where it changed.
     fn handle_content_refresh(
@@ -331,7 +310,7 @@ pub trait ElementControl: DisplayControl {
     fn slot(&self, name: &'static str) -> &dyn ChildPosition;
 
     /// Check to see if this element has received the named event (includes input
-    /// events, input values, and resizes) in the previous UI iteration.
+    /// events and input values) in the previous UI iteration.
     ///
     /// A UI iteration starts when a node is used or reused.
     ///
@@ -1022,7 +1001,7 @@ impl BuildContext for ElementSlotBuildContext {
 /// The component's content goes in the main slot of the app's root element
 /// ([`TARGET_ID_ROOT`]), which the presenter provides: each item there is a window, so
 /// the component controls the app's windows and dialogs.
-pub struct RetraceAppHandler {
+pub struct RetraceElementAppHandler {
     root_component: Arc<dyn EncapsulatedComponent>,
     error_reporter: Arc<dyn ErrorReporter>,
     /// Created by `handle_create`.
@@ -1033,9 +1012,12 @@ pub struct RetraceAppHandler {
 struct App {
     ctx: Arc<AppContext>,
     root_site: RootSite,
+    /// The size of the app's root element, which every build context in the app
+    /// observes through its [`SizedLayoutContext`].
+    layout_area: Arc<RwObservable<LayoutArea>>,
 }
 
-impl RetraceAppHandler {
+impl RetraceElementAppHandler {
     /// Create a handler that presents `root_component` in the main slot of the app's
     /// root element, reporting errors to `error_reporter`.
     pub fn new(
@@ -1074,13 +1056,18 @@ impl RetraceAppHandler {
     }
 }
 
-impl ElementAppHandler for RetraceAppHandler {
+impl ElementAppHandler for RetraceElementAppHandler {
     fn handle_create(
         &mut self,
         connection: Arc<dyn ElementAppConnection>,
         update_sink: &mut dyn ElementAppUpdateSink,
+        layout_area: &LayoutArea,
     ) {
-        let ctx = AppContext::new(connection, self.error_reporter.clone());
+        let layout_area = RwObservable::new(*layout_area);
+        let layout = SizedLayoutContext {
+            layout_area: layout_area.clone(),
+        };
+        let ctx = AppContext::new(connection, self.error_reporter.clone(), layout);
         let root_site = RootSite::new(ctx.clone());
         ctx.set_refresh_pending();
         // The root element is the presenter's; the component fills its main slot.
@@ -1098,7 +1085,11 @@ impl ElementAppHandler for RetraceAppHandler {
             &mut SiteContent(&mut root_site.lock()),
         );
         ctx.process_refresh_requests(&root_site, update_sink);
-        self.app = Some(App { ctx, root_site });
+        self.app = Some(App {
+            ctx,
+            root_site,
+            layout_area,
+        });
     }
 
     fn handle_drop(&mut self) {
@@ -1130,17 +1121,30 @@ impl ElementAppHandler for RetraceAppHandler {
         });
     }
 
+    /// The root's size is the app's layout area: changing it rebuilds whatever observed
+    /// it.  No other element reports its size.
     fn handle_resize(
         &mut self,
         target_id: ElementId,
         update_sink: &mut dyn ElementAppUpdateSink,
-        name: &str,
-        width: f64,
-        height: f64,
+        layout_area: &LayoutArea,
     ) {
-        self.dispatch_input(target_id, update_sink, name, |handler| {
-            handler.handle_resize(name, width, height)
-        });
+        let Some(app) = &self.app else {
+            self.error_reporter.report(
+                "Resize received before the app was created",
+                &AppError(format!("element {target_id}")),
+            );
+            return;
+        };
+        if target_id != TARGET_ID_ROOT || *app.layout_area.lock_read(None) == *layout_area {
+            return;
+        }
+        app.ctx.set_refresh_pending();
+        // Dropping the guard fires the listeners of the build procedures that read the
+        // area, which request their refreshes.
+        *app.layout_area.lock_change() = *layout_area;
+        app.ctx
+            .process_refresh_requests(&app.root_site, update_sink);
     }
 }
 
@@ -1256,7 +1260,7 @@ impl Listener for RefreshListener {
     }
 }
 
-/// The build context of the root site of a [`RetraceAppHandler`], and the
+/// The build context of the root site of a [`RetraceElementAppHandler`], and the
 /// [`ElementAppContext`] of every node in the app.
 struct AppContext {
     connection: Arc<dyn ElementAppConnection>,
@@ -1270,6 +1274,8 @@ struct AppContext {
     /// The refresh listeners for the root's slots; the root build context's is for
     /// the main slot.  They are never disconnected while the app lives.
     root_listeners: SlotListeners,
+    /// The layout context of the whole app, whose area is the size of its root element.
+    layout: SizedLayoutContext,
     /// This context, for the refresh listeners it makes.
     this: Weak<AppContext>,
 }
@@ -1278,6 +1284,7 @@ impl AppContext {
     fn new(
         connection: Arc<dyn ElementAppConnection>,
         error_reporter: Arc<dyn ErrorReporter>,
+        layout: SizedLayoutContext,
     ) -> Arc<Self> {
         Arc::new_cyclic(|weak: &Weak<AppContext>| AppContext {
             connection,
@@ -1289,6 +1296,7 @@ impl AppContext {
             refresh_requests: Mutex::new(Vec::new()),
             refresh_pending: AtomicBool::new(false),
             root_listeners: SlotListeners::default(),
+            layout,
             this: weak.clone(),
         })
     }
@@ -1404,9 +1412,12 @@ impl AppContext {
     }
 }
 
+/// Every build context in the app shares the app's [`SizedLayoutContext`], since the
+/// slot contexts pass requests on to this one.
 impl FlexObject for AppContext {
     fn provide<'a>(&'a self, request: &mut InterfaceRequest<'a, '_>) {
         request.provide::<dyn ElementAppContext>(self);
+        request.provide::<SizedLayoutContext>(&self.layout);
     }
 }
 

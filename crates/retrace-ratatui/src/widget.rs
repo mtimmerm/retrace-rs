@@ -12,7 +12,7 @@ use parking_lot::Mutex;
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyEvent, MouseEvent};
 use ratatui::layout::{Position, Rect};
-use retrace::{ElementId, ErrorReporter, PropValue};
+use retrace::{ElementId, ErrorReporter, LayoutArea, PropValue};
 
 pub use crate::constraints::{Insets, Justify, SizeConstraint};
 use crate::constraints::{parse_cells, parse_insets, parse_justify, parse_size_constraint};
@@ -45,8 +45,7 @@ pub const PROP_ALIGN: &str = "align";
 
 /// What a widget may need to know about the terminal to calculate its constraints:
 /// its size, for now.  Every element is given the current metrics whenever its
-/// constraints are asked for, and told through
-/// [`handle_resize`](ElementWidget::handle_resize) whenever they change.
+/// constraints are asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct TerminalMetrics {
@@ -60,6 +59,14 @@ impl TerminalMetrics {
     /// Metrics for a terminal of the given size.
     pub fn new(width: u16, height: u16) -> Self {
         Self { width, height }
+    }
+    /// The terminal's size as a layout area, in cells: the size of the app's root
+    /// element.
+    pub fn layout_area(&self) -> LayoutArea {
+        LayoutArea {
+            width: self.width.into(),
+            height: self.height.into(),
+        }
     }
     /// Metrics for a terminal that reports the given size, or the
     /// [default](Self::default) metrics if the size is degenerate (less than two cells
@@ -149,8 +156,7 @@ impl FocusEvent {
 /// An event being handled by the element tree: the event itself, whether a handler
 /// has consumed it, and the input the handlers generated for the application.
 ///
-/// `E` is [`KeyEvent`], [`MouseEvent`], [`FocusEvent`], or [`TerminalMetrics`] (for a
-/// resize).
+/// `E` is [`KeyEvent`], [`MouseEvent`], or [`FocusEvent`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct WidgetEvent<E> {
     /// The event.
@@ -292,13 +298,6 @@ pub trait ElementWidget: Send + Sync {
     /// children until one of them has the focus.  Returns `true` if this invalidated
     /// the element's layout constraints.
     fn handle_focus(&self, event: &mut WidgetEvent<FocusEvent>) -> bool;
-
-    /// Handle a change of the terminal's metrics.  This is a broadcast: it is sent to
-    /// the root whenever the terminal size changes (and to each element when it is
-    /// created), containers pass it on to all of their children, and its `consumed`
-    /// flag is ignored.  Returns `true` if this invalidated the element's layout
-    /// constraints.
-    fn handle_resize(&self, event: &mut WidgetEvent<TerminalMetrics>) -> bool;
 }
 
 /// Creates the widget for an element.  The host keeps one of these for each supported
@@ -383,9 +382,6 @@ where
     }
     fn handle_focus(&self, event: &mut WidgetEvent<FocusEvent>) -> bool {
         self.delegate_ref().handle_focus(event)
-    }
-    fn handle_resize(&self, event: &mut WidgetEvent<TerminalMetrics>) -> bool {
-        self.delegate_ref().handle_resize(event)
     }
 }
 
@@ -878,14 +874,6 @@ pub trait ElementWidgetImpl: Send + Sync {
         let _ = event;
         false
     }
-
-    /// See [`ElementWidget::handle_resize`].  The default ignores the change; a widget
-    /// whose constraints depend on the terminal invalidates them, and a container passes
-    /// the event on to its children.
-    fn handle_resize(&self, event: &mut WidgetEvent<TerminalMetrics>) -> bool {
-        let _ = event;
-        false
-    }
 }
 
 /// The center of an area: the natural focus center of a leaf element.
@@ -951,9 +939,5 @@ impl ElementWidget for dyn ElementWidgetImplDelegate {
     #[inline]
     fn handle_focus(&self, event: &mut WidgetEvent<FocusEvent>) -> bool {
         ElementWidgetImpl::handle_focus(self, event)
-    }
-    #[inline]
-    fn handle_resize(&self, event: &mut WidgetEvent<TerminalMetrics>) -> bool {
-        ElementWidgetImpl::handle_resize(self, event)
     }
 }

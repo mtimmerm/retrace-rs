@@ -18,8 +18,9 @@ use ratatui::widgets::{Paragraph, Widget};
 use retrace::{
     BuildResult, ChildPosition, ComponentBase, ComponentImpl, ComponentImplDelegate,
     DisplayControlExt, DisplayOnlyElementNode, ElementControl, ElementId, ElementNodeImpl,
-    EncapsulatedComponent, ErrorReporter, INPUT_BLUR, INPUT_CLICK, INPUT_FOCUS, Listener,
-    RetraceAppHandler, SLOT_LABEL, SLOT_MAIN, StandardDS, StandardElementDS,
+    EncapsulatedComponent, ErrorReporter, INPUT_BLUR, INPUT_CLICK, INPUT_FOCUS, InterfaceKey,
+    Listener, RetraceElementAppHandler, SLOT_LABEL, SLOT_MAIN, SizedLayoutContext, StandardDS,
+    StandardElementDS,
 };
 use retrace_ratatui::default_widgets::register_default_widgets;
 use retrace_ratatui::{
@@ -217,7 +218,7 @@ fn session(
     build: impl Fn(&dyn ChildPosition) + Send + Sync + 'static,
 ) -> (AppSession<TestBackend>, Receiver<Message>, Arc<Errors>) {
     let errors = Arc::new(Errors::default());
-    let handler = RetraceAppHandler::new(Arc::new(procedure_root(build)), errors.clone());
+    let handler = RetraceElementAppHandler::new(Arc::new(procedure_root(build)), errors.clone());
     let terminal = Terminal::new(TestBackend::new(20, 5)).unwrap();
     let (session, receiver) = host(&errors).session(terminal, Box::new(handler));
     (session, receiver, errors)
@@ -481,7 +482,7 @@ fn arrow_keys_move_the_focus_by_alignment() {
 }
 
 #[test]
-fn terminal_metrics_reach_every_element_and_resizes_are_broadcast() {
+fn terminal_metrics_reach_every_element() {
     /// Takes half the terminal's width, and shows the width it was given.
     #[delegate_trait(ElementWidgetImplDelegate)]
     struct Ruler {
@@ -502,14 +503,11 @@ fn terminal_metrics_reach_every_element_and_resizes_are_broadcast() {
         fn render(&self, area: Rect, buf: &mut Buffer) {
             Paragraph::new(format!("{}", area.width)).render(area, buf);
         }
-        fn handle_resize(&self, _event: &mut WidgetEvent<TerminalMetrics>) -> bool {
-            self.base.invalidate_constraints()
-        }
     }
 
     let ds = StandardElementDS::new();
     let errors = Arc::new(Errors::default());
-    let handler = RetraceAppHandler::new(
+    let handler = RetraceElementAppHandler::new(
         Arc::new(procedure_root(move |site| {
             let row = ds.container(site, "row");
             ds.icon(row.content(), "ruler");
@@ -532,12 +530,6 @@ fn terminal_metrics_reach_every_element_and_resizes_are_broadcast() {
     // Created on a 20-column terminal: allocated half of it.
     session.draw().unwrap();
     assert_eq!(screen(&session)[0], "10");
-
-    // The terminal reports a new size (the test backend's buffer stays the same): the
-    // ruler hears of it, and its constraints and its ancestors' are recalculated.
-    session.handle(Message::Event(Event::Resize(16, 5)));
-    session.draw().unwrap();
-    assert_eq!(screen(&session)[0], "8");
     assert!(errors.0.lock().unwrap().is_empty());
 }
 
@@ -829,7 +821,7 @@ fn stack_places_children_in_both_directions() {
 fn padding_is_inside_the_border_and_included_in_a_specified_size() {
     let ds = StandardElementDS::new();
     let errors = Arc::new(Errors::default());
-    let handler = RetraceAppHandler::new(
+    let handler = RetraceElementAppHandler::new(
         Arc::new(procedure_root(move |site| {
             let list = site.fragment();
             // A padded button beside some text, so that it isn't stretched: the padding
@@ -901,7 +893,8 @@ fn windows_stack_and_only_the_top_one_takes_input() {
             }
         }
     };
-    let handler = RetraceAppHandler::new(Arc::new(procedure_at_root(build, false)), errors.clone());
+    let handler =
+        RetraceElementAppHandler::new(Arc::new(procedure_at_root(build, false)), errors.clone());
     let terminal = Terminal::new(TestBackend::new(20, 5)).unwrap();
     let (mut session, _) = host(&errors).session(terminal, Box::new(handler));
     session.draw().unwrap();
@@ -933,6 +926,7 @@ fn the_root_element_is_the_presenters() {
             &mut self,
             _connection: Arc<dyn retrace::ElementAppConnection>,
             update_sink: &mut dyn retrace::ElementAppUpdateSink,
+            _layout_area: &retrace::LayoutArea,
         ) {
             update_sink.create_element(retrace::TARGET_ID_ROOT, "container", "col");
         }
@@ -946,4 +940,26 @@ fn the_root_element_is_the_presenters() {
             "Creating an element: the root element is the presenter's, so it can't be created (with iface \"container\" and style \"col\")"
         ]
     );
+}
+
+#[test]
+fn the_terminal_size_is_the_apps_layout_area() {
+    let ds = StandardElementDS::new();
+    let (mut session, _, errors) = session(move |site| {
+        let ctx = site.context();
+        let layout = InterfaceKey::<SizedLayoutContext>::get(ctx).unwrap();
+        let area = *layout.layout_area.lock_read(Some(&ctx.refresh_listener()));
+        let col = ds.container(site, "col");
+        col.content()
+            .text(&format!("{}x{}", area.width, area.height));
+    });
+    session.draw().unwrap();
+    assert_eq!(screen(&session)[0], "20x5");
+
+    // The application hears of a resize, and rebuilds what depends on the size (the
+    // test backend's buffer stays the same).
+    session.handle(Message::Event(Event::Resize(16, 4)));
+    session.draw().unwrap();
+    assert_eq!(screen(&session)[0], "16x4");
+    assert!(errors.0.lock().unwrap().is_empty());
 }

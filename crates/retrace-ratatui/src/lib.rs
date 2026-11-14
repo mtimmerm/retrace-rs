@@ -7,7 +7,7 @@
 //! It is a *presenter* in Retrace terms, the other side of the
 //! [element protocol](retrace#the-element-protocol).  The element protocol implies a
 //! retained-mode UI while ratatui is immediate mode, so the crate keeps the tree of
-//! elements that a [`RetraceAppHandler`](retrace::RetraceAppHandler) creates through the
+//! elements that a [`RetraceElementAppHandler`](retrace::RetraceElementAppHandler) creates through the
 //! protocol, as [`ElementWidget`]s, and draws it with ratatui every frame.
 //!
 //! The sections below cover:
@@ -78,8 +78,7 @@
 //! called with the width the element will be rendered at.  A container runs its
 //! children's passes within its own, and remembers what it needs to lay them out, so
 //! that rendering needs nothing more; an element is not rendered while its constraints
-//! are invalid.  The metrics are also broadcast down the tree whenever they change,
-//! through [`handle_resize`](ElementWidget::handle_resize).
+//! are invalid.
 //!
 //! Whenever an element is changed in a way that could affect its layout, its
 //! constraints are *invalidated*: each update method returns `true` when it invalidates
@@ -160,7 +159,7 @@
 //! them on to their children (see [input routing](#input-routing)).
 //! [`Children`] is what a container needs for that: it remembers the area each child
 //! was last rendered into and which child, if any, contains the keyboard focus, and
-//! routes mouse, key, focus, and resize events accordingly.
+//! routes mouse, key, and focus events accordingly.
 //!
 //! Every event is sent to a child with its [`focus`](WidgetEvent::focus) flag telling
 //! the child whether it has the focus, and the child answers by changing the flag if it

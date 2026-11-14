@@ -91,7 +91,7 @@ impl ErrorReporter for Errors {
 }
 
 pub struct Harness {
-    pub handler: RetraceAppHandler,
+    pub handler: RetraceElementAppHandler,
     pub connection: Arc<FakeConnection>,
     pub errors: Arc<Errors>,
     pub sink: RecordingSink,
@@ -101,7 +101,7 @@ impl Harness {
     pub fn new(root: impl EncapsulatedComponent + 'static) -> Self {
         let errors = Arc::new(Errors::default());
         Self {
-            handler: RetraceAppHandler::new(Arc::new(root), errors.clone()),
+            handler: RetraceElementAppHandler::new(Arc::new(root), errors.clone()),
             connection: Arc::new(FakeConnection::default()),
             errors,
             sink: RecordingSink::default(),
@@ -110,7 +110,22 @@ impl Harness {
 
     pub fn create(&mut self) -> Vec<String> {
         self.handler
-            .handle_create(self.connection.clone(), &mut self.sink);
+            .handle_create(self.connection.clone(), &mut self.sink, &Self::INITIAL_AREA);
+        self.take_log()
+    }
+
+    /// The size of the root when the app is created.
+    pub const INITIAL_AREA: LayoutArea = LayoutArea {
+        width: 80.0,
+        height: 25.0,
+    };
+
+    pub fn resize(&mut self, width: f64, height: f64) -> Vec<String> {
+        self.handler.handle_resize(
+            TARGET_ID_ROOT,
+            &mut self.sink,
+            &LayoutArea { width, height },
+        );
         self.take_log()
     }
 

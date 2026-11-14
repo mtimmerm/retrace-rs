@@ -15,7 +15,7 @@ use ratatui::style::Modifier;
 use retrace::{
     BuildResult, ChildPosition, ComponentBase, ComponentImpl, ComponentImplDelegate,
     DisplayControlExt, DisplayOnlyElementNode, ElementControl, ElementNodeImpl,
-    EncapsulatedComponent, ErrorReporter, RetraceAppHandler, SLOT_MAIN, SelectionControlExt,
+    EncapsulatedComponent, ErrorReporter, RetraceElementAppHandler, SLOT_MAIN, SelectionControlExt,
     StandardDS, StandardElementDS, refresh_lock,
 };
 use retrace_ratatui::default_widgets::register_default_widgets;
@@ -90,7 +90,7 @@ fn session(
     build: impl Fn(&dyn ChildPosition) + Send + Sync + 'static,
 ) -> (AppSession<TestBackend>, Arc<Errors>) {
     let errors = Arc::new(Errors::default());
-    let handler = RetraceAppHandler::new(Arc::new(procedure_root(build)), errors.clone());
+    let handler = RetraceElementAppHandler::new(Arc::new(procedure_root(build)), errors.clone());
     let mut host = RatatuiUiHost::new(errors.clone());
     register_default_widgets(&mut host);
     let terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
@@ -554,7 +554,7 @@ fn state_changed_through_a_refresh_lock_is_shown() {
             count: parking_lot::Mutex::new(0),
         });
     };
-    let handler = RetraceAppHandler::new(Arc::new(root), errors.clone());
+    let handler = RetraceElementAppHandler::new(Arc::new(root), errors.clone());
     let mut host = RatatuiUiHost::new(errors.clone());
     register_default_widgets(&mut host);
     let terminal = Terminal::new(TestBackend::new(20, 2)).unwrap();

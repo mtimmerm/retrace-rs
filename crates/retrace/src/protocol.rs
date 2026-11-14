@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use crate::core::TextContentSink;
+use crate::layout_context::LayoutArea;
 use crate::prop_value::PropValue;
 
 //=============================================================================
@@ -91,10 +92,14 @@ pub trait ElementAppHandler: Send {
     ///   used asynchronously.
     /// * `update_sink` should be used to render the app's UI.  It is only valid for the
     ///   duration of this call.
+    /// * `layout_area` is the initial size of the app's root element: the area that the
+    ///   app's windows are laid out in.  Changes are reported to
+    ///   [`handle_resize`](Self::handle_resize) for [`TARGET_ID_ROOT`].
     fn handle_create(
         &mut self,
         connection: Arc<dyn ElementAppConnection>,
         update_sink: &mut dyn ElementAppUpdateSink,
+        layout_area: &LayoutArea,
     );
 
     /// Called when the app is closed.
@@ -133,19 +138,19 @@ pub trait ElementAppHandler: Send {
     }
 
     /// Called when the size of the element changes, if the element reports size changes
-    /// (most don't).
+    /// (most don't).  The root element ([`TARGET_ID_ROOT`]) always does: its size is the
+    /// area that the app's windows are laid out in.
     ///
     /// * `update_sink` should be used to make changes to the UI in response to the
     ///   event.  It is only valid for the duration of this call.
+    /// * `layout_area` is the element's new size.
     fn handle_resize(
         &mut self,
         target_id: ElementId,
         update_sink: &mut dyn ElementAppUpdateSink,
-        name: &str,
-        width: f64,
-        height: f64,
+        layout_area: &LayoutArea,
     ) {
-        let _ = (target_id, update_sink, name, width, height);
+        let _ = (target_id, update_sink, layout_area);
     }
 }
 

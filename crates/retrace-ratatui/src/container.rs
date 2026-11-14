@@ -8,9 +8,7 @@ use parking_lot::Mutex;
 use ratatui::crossterm::event::{KeyEvent, MouseEvent};
 use ratatui::layout::{Direction, Position, Rect};
 
-use crate::widget::{
-    ElementWidget, FocusEvent, FocusEventKind, TerminalMetrics, WidgetEvent, rect_center,
-};
+use crate::widget::{ElementWidget, FocusEvent, FocusEventKind, WidgetEvent, rect_center};
 
 /// A container's record of its children: where each was last rendered, and which one
 /// contains the keyboard focus.
@@ -18,8 +16,7 @@ use crate::widget::{
 /// A container widget owns one of these.  After laying its children out it calls
 /// [`rendered`](Self::rendered), and it implements its input hooks with
 /// [`route_key`](Self::route_key), [`route_mouse`](Self::route_mouse),
-/// [`route_focus`](Self::route_focus), and [`route_resize`](Self::route_resize), each
-/// of which returns whether a child reported a layout change (which the container
+/// and [`route_focus`](Self::route_focus), each of which returns whether a child reported a layout change (which the container
 /// answers with its own `child_layout_changed` hook), and its focus-center and
 /// focus-cursor hooks with [`focus_center`](Self::focus_center) and
 /// [`focus_cursor`](Self::focus_cursor).  When the container's children change, it
@@ -212,22 +209,6 @@ impl Children {
                 *self.focused.lock() = Some(child);
                 break;
             }
-        }
-        event.focus = self.has_focus();
-        changed
-    }
-
-    /// Pass a change of terminal metrics on to every child (it is a broadcast; the
-    /// event's `consumed` flag is ignored).
-    pub fn route_resize(
-        &self,
-        children: &[Arc<dyn ElementWidget>],
-        event: &mut WidgetEvent<TerminalMetrics>,
-    ) -> bool {
-        let mut changed = false;
-        for child in children {
-            event.focus = self.is_focused_child(child);
-            changed |= child.handle_resize(event);
         }
         event.focus = self.has_focus();
         changed

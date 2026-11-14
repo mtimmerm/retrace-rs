@@ -42,8 +42,8 @@ use ratatui::backend::TestBackend;
 use ratatui::crossterm::event::{KeyCode, KeyModifiers};
 use retrace::{
     BuildResult, ChildPosition, ComponentBase, ComponentImpl, ComponentImplDelegate,
-    DisplayControlExt, ElementUiHost, EncapsulatedComponent, ErrorReporter, RetraceAppHandler,
-    StandardDS,
+    DisplayControlExt, ElementUiHost, EncapsulatedComponent, ErrorReporter,
+    RetraceElementAppHandler, StandardDS,
 };
 use retrace_ratatui::RatatuiUiHost;
 use retrace_ratatui::default_widgets::register_default_widgets;
@@ -210,7 +210,7 @@ fn main() {
         return;
     }
     // The gallery's content goes in the main slot of the app's root: its windows.
-    let handler = RetraceAppHandler::new(Arc::new(gallery(0)), errors);
+    let handler = RetraceElementAppHandler::new(Arc::new(gallery(0)), errors);
     host.run(Box::new(handler));
 }
 
@@ -221,7 +221,7 @@ fn screenshots(host: &RatatuiUiHost, errors: &Arc<dyn ErrorReporter>) {
         .map(|(name, _)| *name)
         .collect();
     for (i, name) in names.iter().enumerate() {
-        let handler = RetraceAppHandler::new(Arc::new(gallery(i)), errors.clone());
+        let handler = RetraceElementAppHandler::new(Arc::new(gallery(i)), errors.clone());
         let terminal = Terminal::new(TestBackend::new(100, 36)).expect("a test terminal");
         let (mut session, _receiver) = host.session(terminal, Box::new(handler));
         session.draw().expect("drawing on a test terminal");

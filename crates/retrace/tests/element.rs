@@ -621,7 +621,7 @@ fn app_context_is_reachable_from_build_contexts() {
 fn handler_and_nodes_are_thread_safe() {
     fn assert_send<T: Send>() {}
     fn assert_send_sync<T: Send + Sync>() {}
-    assert_send::<RetraceAppHandler>();
+    assert_send::<RetraceElementAppHandler>();
     assert_send_sync::<ToggleNode>();
     assert_send_sync::<DisplayOnlyElementNode>();
     assert_send_sync::<Inner>();
@@ -700,5 +700,75 @@ fn refresh_listeners_disconnect_when_their_element_id_is_freed() {
     listener.fire();
     assert_eq!(h.pings().len(), pings);
     assert!(h.pong().is_empty());
+    assert!(h.errors().is_empty());
+}
+
+#[test]
+fn every_build_context_in_the_app_shares_the_apps_layout_context() {
+    /// The layout area of each context that the card was built in: the root's, and its
+    /// body slot's.
+    type Areas = Arc<Mutex<Vec<(Arc<dyn Observable<LayoutArea>>, LayoutArea)>>>;
+    let areas: Areas = Arc::default();
+    let record = |areas: &Areas, site: &dyn ChildPosition| {
+        let layout = InterfaceKey::<SizedLayoutContext>::get(site.context())
+            .expect("an app's build contexts have a layout context");
+        let area = *layout.layout_area.lock_read(None);
+        areas
+            .lock()
+            .unwrap()
+            .push((layout.layout_area.clone(), area));
+    };
+    let a = areas.clone();
+    let mut h = Harness::new(move |site: &dyn ChildPosition| {
+        record(&a, site);
+        let card = site.reuse_or_set(
+            |old: &DisplayOnlyElementNode| {
+                old.base().reset();
+                true
+            },
+            |ctx| DisplayOnlyElementNode::new(ctx.clone(), "card", "plain"),
+        );
+        record(&a, card.slot("body"));
+    });
+    h.create();
+
+    let areas = areas.lock().unwrap();
+    assert_eq!(areas.len(), 2);
+    assert!(Arc::ptr_eq(&areas[0].0, &areas[1].0));
+    assert_eq!(areas[0].1, Harness::INITIAL_AREA);
+}
+
+#[test]
+fn resizing_the_root_rebuilds_what_observed_the_layout_area() {
+    let built = Arc::new(AtomicUsize::new(0));
+    let b = built.clone();
+    let mut h = Harness::with_procedure(move |site: &dyn ChildPosition| {
+        b.fetch_add(1, Ordering::Relaxed);
+        let ctx = site.context();
+        let layout = InterfaceKey::<SizedLayoutContext>::get(ctx).unwrap();
+        let area = *layout.layout_area.lock_read(Some(&ctx.refresh_listener()));
+        // A responsive breakpoint.
+        site.text(if area.width < 60.0 { "narrow" } else { "wide" });
+    });
+    assert_eq!(h.create(), ["slot #0 \"\" = [\"wide\"]"]);
+    assert_eq!(built.load(Ordering::Relaxed), 1);
+
+    // A new size rebuilds the procedure that read the area.
+    assert_eq!(h.resize(40.0, 25.0), ["slot #0 \"\" = [\"narrow\"]"]);
+    assert_eq!(built.load(Ordering::Relaxed), 2);
+
+    // The same size again changes nothing, and so does the size of another element.
+    assert!(h.resize(40.0, 25.0).is_empty());
+    h.handler.handle_resize(
+        1,
+        &mut h.sink,
+        &LayoutArea {
+            width: 100.0,
+            height: 25.0,
+        },
+    );
+    assert!(h.take_log().is_empty());
+    assert_eq!(built.load(Ordering::Relaxed), 2);
+    assert!(h.pings().is_empty());
     assert!(h.errors().is_empty());
 }
