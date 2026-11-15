@@ -1243,7 +1243,15 @@ impl std::error::Error for AppError {}
 /// The element ID registry.  Index 0 is the root and is never allocated.
 struct Registry {
     handlers: Vec<Option<Registration>>,
+    /// The freed IDs: those before `free_ids_avail` were freed before the current
+    /// handler call and may be reused, and those after it were freed during the call.
     free_ids: Vec<ElementId>,
+    /// The number of IDs at the start of `free_ids` that are available for reuse.  It
+    /// is set to `free_ids.len()` at the end of each handler call, so an ID is never
+    /// reused in the call that freed it: nothing in the call can mistake the new element
+    /// for the old one, and the presenter has been sent every slot that held the old
+    /// one before it sees the new one created.
+    free_ids_avail: usize,
 }
 
 /// An allocated element ID: the element's input handler, and the refresh listeners
@@ -1368,6 +1376,7 @@ impl AppContext {
             registry: Mutex::new(Registry {
                 handlers: vec![None],
                 free_ids: Vec::new(),
+                free_ids_avail: 0,
             }),
             refresh_requests: Mutex::new(Vec::new()),
             refresh_pending: AtomicBool::new(false),
@@ -1485,6 +1494,8 @@ impl AppContext {
         {
             self.connection.ping(TARGET_ID_ROOT);
         }
+        let mut registry = self.registry.lock();
+        registry.free_ids_avail = registry.free_ids.len();
     }
 }
 
@@ -1522,7 +1533,14 @@ impl ElementAppContext for AppContext {
             handler: input_handler,
             listeners: SlotListeners::default(),
         });
-        if let Some(id) = registry.free_ids.pop() {
+        // Take the last available ID.  An ID freed during this call may take its place,
+        // but stays after the available ones.
+        let got_id = (registry.free_ids_avail > 0).then(|| {
+            registry.free_ids_avail -= 1;
+            let index = registry.free_ids_avail;
+            registry.free_ids.swap_remove(index)
+        });
+        if let Some(id) = got_id {
             registry.handlers[id as usize] = registration;
             id
         } else {

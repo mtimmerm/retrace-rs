@@ -46,9 +46,15 @@ impl SlotItem {
     /// The Dioxus key of the item, at `index` among its siblings: an element's is its
     /// own, wherever it is, and a run of text's is its position.  A handler that wraps
     /// each item of a slot in a node of its own keys the node with this.
+    ///
+    /// An element's key is its address, not its ID: the application may reuse an ID in
+    /// a later handler call, and Dioxus may not render in between, so the key must tell
+    /// the new element from the old one, or the new one would take over the old one's
+    /// component and hook state.  An address can't be shared with another element that
+    /// is still rendered, since the rendered components hold the elements they render.
     pub fn key(&self, index: usize) -> String {
         match self {
-            SlotItem::Element(element) => format!("e{}", element.serial),
+            SlotItem::Element(element) => format!("e{:p}", Rc::as_ptr(&element.0)),
             SlotItem::Text(_) => format!("t{index}"),
         }
     }
@@ -124,9 +130,6 @@ struct ElementState {
 /// input is no longer reported.
 pub struct DioxusElement {
     id: ElementId,
-    /// Distinguishes this element from any other that has had, or will have, the same
-    /// ID: the key of its component.
-    serial: u64,
     iface: Rc<str>,
     style: Rc<str>,
     handler: Rc<dyn DioxusElementHandler>,
@@ -284,7 +287,6 @@ impl ElementRef {
     /// and `style` are interned.
     pub(crate) fn new(
         id: ElementId,
-        serial: u64,
         iface: Rc<str>,
         style: Rc<str>,
         handler: Rc<dyn DioxusElementHandler>,
@@ -293,7 +295,6 @@ impl ElementRef {
     ) -> Self {
         Self(Rc::new(DioxusElement {
             id,
-            serial,
             iface,
             style,
             handler,

@@ -54,17 +54,18 @@ fn display_only_components_reuse_or_replace_nodes() {
     knobs.refresh();
     assert!(h.pong().is_empty());
 
-    // A different icon name is a different style, so the icon node is replaced (and the
-    // freed ID is reused); the formatter is reused with its new value.
+    // A different icon name is a different style, so the icon node is replaced (with a
+    // new ID: the freed one can't be reused in the same call); the formatter is reused
+    // with its new value.
     *knobs.name.lock().unwrap() = "heart";
     *knobs.text.lock().unwrap() = "b".into();
     knobs.refresh();
     assert_eq!(
         h.pong(),
         [
-            "create #1 icon/heart",
+            "create #3 icon/heart",
             "prop #2 value=String(\"b\")",
-            "slot #0 \"\" = [#1 #2]",
+            "slot #0 \"\" = [#3 #2]",
         ]
     );
     assert!(h.errors().is_empty());

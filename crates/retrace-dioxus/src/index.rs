@@ -35,8 +35,6 @@ pub(crate) struct ElementIndex {
     root: ElementRef,
     /// The element that each ID currently identifies.
     elements: HashMap<ElementId, ElementRef>,
-    /// The serial number of the next element created.
-    next_serial: u64,
     factories: Arc<FactoryMap>,
     error_reporter: Arc<dyn ErrorReporter>,
     /// Where the elements report input.
@@ -57,7 +55,6 @@ impl ElementIndex {
         let mut names = HashSet::new();
         let root = ElementRef::new(
             TARGET_ID_ROOT,
-            0,
             intern(&mut names, "app"),
             intern(&mut names, "root"),
             Rc::new(AppRoot),
@@ -67,7 +64,6 @@ impl ElementIndex {
         Self {
             root,
             elements: HashMap::new(),
-            next_serial: 1,
             factories,
             error_reporter,
             router,
@@ -125,14 +121,12 @@ impl ElementIndex {
             };
         let element = ElementRef::new(
             id,
-            self.next_serial,
             self.intern(iface),
             self.intern(style),
             handler,
             self.error_reporter.clone(),
             self.router.clone(),
         );
-        self.next_serial += 1;
         if let Some(old) = self.elements.insert(id, element) {
             old.detach();
         }

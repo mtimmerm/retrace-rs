@@ -373,7 +373,7 @@ fn root_refresh_recompletes_the_tree_without_rerunning_the_root_component() {
 }
 
 #[test]
-fn archived_elements_free_their_ids_and_new_ones_reuse_them() {
+fn archived_elements_free_their_ids_for_reuse_after_the_call_that_freed_them() {
     /// Shows one of two elements depending on a flag; the other is archived.
     #[delegate_trait(ComponentImplDelegate)]
     struct Switcher(ComponentBase, Arc<Mutex<bool>>);
@@ -402,12 +402,14 @@ fn archived_elements_free_their_ids_and_new_ones_reuse_them() {
     let mut h = Harness::new(root);
     assert_eq!(h.create(), ["create #1 display/a", "slot #0 \"\" = [#1]"]);
 
-    // Switch: element 1 is archived (its ID freed) and the new element reuses ID 1.
+    // Switch: element 1 is archived (its ID freed), but the new element can't have its
+    // ID in the same call, so it gets ID 2.
     *flag.lock().unwrap() = false;
     refresh_root(&refresh);
-    assert_eq!(h.pong(), ["create #1 display/b", "slot #0 \"\" = [#1]"]);
+    assert_eq!(h.pong(), ["create #2 display/b", "slot #0 \"\" = [#2]"]);
 
-    // Switch back: the archived node is reused, but it needs a fresh element.
+    // Switch back: the archived node is reused, but it needs a fresh element, which
+    // gets ID 1, freed in the previous call.
     *flag.lock().unwrap() = true;
     refresh_root(&refresh);
     assert_eq!(h.pong(), ["create #1 display/a", "slot #0 \"\" = [#1]"]);
@@ -449,9 +451,9 @@ fn dropped_element_nodes_release_their_ids() {
     assert_eq!(h.create(), ["create #1 display/a", "slot #0 \"\" = [#1]"]);
     *flag.lock().unwrap() = false;
     refresh_root(&refresh);
-    assert_eq!(h.pong(), ["create #1 display/b", "slot #0 \"\" = [#1]"]);
+    assert_eq!(h.pong(), ["create #2 display/b", "slot #0 \"\" = [#2]"]);
     // "a" was dropped, not archived, and its ID was released by `Drop`, so switching
-    // again still gets ID 1 for the new element.
+    // again gets ID 1 for the new element.
     *flag.lock().unwrap() = true;
     refresh_root(&refresh);
     assert_eq!(h.pong(), ["create #1 display/a", "slot #0 \"\" = [#1]"]);
@@ -676,24 +678,34 @@ fn refresh_listeners_disconnect_when_their_element_id_is_freed() {
         &ctx.refresh_listener()
     ));
 
-    // Replacing the column frees its ID, which the row is given: the column's listener
-    // stays disconnected, and the row's own is connected.
+    // Replacing the column frees its ID, which disconnects its listener.  The row can't
+    // have the ID in the same call, so it gets another.
+    let placed_id = || {
+        placed
+            .lock()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .base()
+            .id()
+            .unwrap()
+    };
     *style.lock().unwrap() = "row";
     ctx.refresh_listener().fire();
     h.pong();
-    let row_id = placed
-        .lock()
-        .unwrap()
-        .as_ref()
-        .unwrap()
-        .base()
-        .id()
-        .unwrap();
-    assert_eq!(row_id, id);
+    assert_ne!(placed_id(), id);
     assert!(!listener.is_connected());
-    let row_listener = app.get_refresh_listener(row_id, SLOT_MAIN);
-    assert!(row_listener.is_connected());
-    assert!(!Arc::ptr_eq(&listener, &row_listener));
+
+    // Replacing the row with a new column in a later call gives the column the freed
+    // ID: the old column's listener stays disconnected, and the new one's is connected.
+    *style.lock().unwrap() = "col";
+    ctx.refresh_listener().fire();
+    h.pong();
+    assert_eq!(placed_id(), id);
+    assert!(!listener.is_connected());
+    let new_listener = app.get_refresh_listener(id, SLOT_MAIN);
+    assert!(new_listener.is_connected());
+    assert!(!Arc::ptr_eq(&listener, &new_listener));
 
     // Firing the stale listener asks for nothing.
     let pings = h.pings().len();

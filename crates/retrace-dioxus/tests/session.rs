@@ -466,3 +466,55 @@ fn windows_keep_their_components_when_a_window_below_is_removed() {
     assert_eq!(mounts.load(Ordering::Relaxed), 2);
     assert!(f.errors().is_empty(), "{:?}", f.errors());
 }
+
+#[test]
+fn a_reused_id_gets_a_new_component_even_without_a_render_in_between() {
+    /// Counts the components mounted for it.
+    struct Counted(Arc<AtomicUsize>);
+    impl DioxusElementHandler for Counted {
+        fn render(&self, element: &ElementRef) -> Element {
+            use_hook(|| self.0.fetch_add(1, Ordering::Relaxed));
+            let style = element.style().to_owned();
+            rsx! {
+                section { "{style}" }
+            }
+        }
+    }
+
+    let ds = StandardElementDS::new();
+    let style = Arc::new(Mutex::new("x"));
+    let listener = Arc::new(Mutex::new(None::<Arc<dyn Listener>>));
+    let mounts = Arc::new(AtomicUsize::new(0));
+    let (s, l, m) = (style.clone(), listener.clone(), mounts.clone());
+    let mut f = Fixture::with_host(
+        Arc::new(move |site: &dyn ChildPosition| {
+            *l.lock().unwrap() = Some(site.context().refresh_listener());
+            ds.icon(site, *s.lock().unwrap());
+        }),
+        true,
+        move |host| {
+            for name in ["x", "y"] {
+                let m = m.clone();
+                host.register("icon", name, move |_: &str, _: &str| {
+                    Rc::new(Counted(m.clone())) as Rc<dyn DioxusElementHandler>
+                });
+            }
+        },
+    );
+    assert!(f.html().contains("<section>x</section>"));
+    let first_id = f.session.element(2).unwrap().id();
+
+    // Replace the icon twice, so that the second replacement reuses the first icon's
+    // ID, without rendering in between.
+    let refresh = listener.lock().unwrap().clone().unwrap();
+    for next in ["y", "x"] {
+        *style.lock().unwrap() = next;
+        refresh.fire();
+        f.session.handle(Message::Ping(TARGET_ID_ROOT));
+    }
+    assert_eq!(f.session.element(first_id).unwrap().style(), "x");
+    assert!(f.html().contains("<section>x</section>"));
+    // The new icon got a component of its own, rather than the old one's.
+    assert_eq!(mounts.load(Ordering::Relaxed), 2);
+    assert!(f.errors().is_empty(), "{:?}", f.errors());
+}
