@@ -1,0 +1,468 @@
+//! Tests of sessions and element rendering, rendered to HTML with
+//! `dioxus-ssr` and driven through the session.
+
+use std::error::Error;
+use std::rc::Rc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
+use delegate_trait::delegate_trait;
+use dioxus::core::NoOpMutations;
+use dioxus::prelude::*;
+use retrace::{
+    BuildResult, ChildPosition, ComponentBase, ComponentImpl, ComponentImplDelegate,
+    EncapsulatedComponent, ErrorReporter, INPUT_CLICK, LayoutArea, Listener, PropValue,
+    RetraceElementAppHandler, SLOT_LABEL, StandardDS, StandardElementDS, TARGET_ID_ROOT,
+};
+use retrace_dioxus::{
+    AppSession, DioxusAppUiHost, DioxusElementHandler, ElementRef, Message, RetraceElement,
+    SlotItem,
+};
+
+// ---------------------------------------------------------------------------
+// A Retrace application made of a closure
+// ---------------------------------------------------------------------------
+
+/// A shareable build procedure.
+type BuildProc = Arc<dyn Fn(&dyn ChildPosition) + Send + Sync>;
+
+/// A component that runs a closure as its build procedure in the app's only window, a
+/// column, so that refreshes re-run it.
+#[delegate_trait(ComponentImplDelegate)]
+struct Procedure {
+    base: ComponentBase,
+    build: BuildProc,
+    /// Whether to build in a single window, or at the root, where each item is a
+    /// window.
+    in_window: bool,
+}
+
+impl ComponentImpl for Procedure {
+    fn base(&self) -> &ComponentBase {
+        &self.base
+    }
+    fn build(&self, target: &dyn ChildPosition) -> BuildResult {
+        if self.in_window {
+            let window = StandardElementDS::new().container(target, "col");
+            (self.build)(window.content());
+        } else {
+            (self.build)(target);
+        }
+        Ok(())
+    }
+}
+
+/// A root component that places a [`Procedure`] at the root, building in a single
+/// window if `in_window`.
+fn procedure_root(build: BuildProc, in_window: bool) -> impl EncapsulatedComponent + 'static {
+    move |site: &dyn ChildPosition| {
+        site.set(Procedure {
+            base: ComponentBase::new(site.context().clone()),
+            build: build.clone(),
+            in_window,
+        });
+    }
+}
+
+#[derive(Default)]
+struct Errors(Mutex<Vec<String>>);
+
+impl ErrorReporter for Errors {
+    fn report(&self, context_message: &str, error: &dyn Error) {
+        self.0
+            .lock()
+            .unwrap()
+            .push(format!("{context_message}: {error}"));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Element handlers
+// ---------------------------------------------------------------------------
+
+/// A button: its label in an HTML button, which reports clicks when they are listened
+/// for.
+struct Button;
+
+impl DioxusElementHandler for Button {
+    fn render(&self, element: &ElementRef) -> Element {
+        let clicked = element.clone();
+        rsx! {
+            button {
+                disabled: !element.listens_for(INPUT_CLICK),
+                onclick: move |_| clicked.send_event(INPUT_CLICK),
+                {element.slot(SLOT_LABEL).render()}
+            }
+        }
+    }
+}
+
+/// Shows the control messages it was sent.
+#[derive(Default)]
+struct Echo {
+    heard: std::cell::RefCell<Vec<String>>,
+}
+
+impl DioxusElementHandler for Echo {
+    fn render(&self, _element: &ElementRef) -> Element {
+        let heard = self.heard.borrow().join(" ");
+        rsx! {
+            output { "{heard}" }
+        }
+    }
+    fn handle_control_message(
+        &self,
+        _element: &ElementRef,
+        name: &str,
+        value: &PropValue<'_>,
+    ) -> bool {
+        let n = value.as_number().unwrap_or_default();
+        self.heard.borrow_mut().push(format!("{name}{n}"));
+        true
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The fixture
+// ---------------------------------------------------------------------------
+
+/// A session for `build`, created at 800 by 600 pixels, and a virtual DOM that renders
+/// its root.
+struct Fixture {
+    session: AppSession,
+    dom: VirtualDom,
+    errors: Arc<Errors>,
+}
+
+#[component]
+fn TestRoot(session: AppSession) -> Element {
+    rsx! {
+        RetraceElement { element: session.root() }
+    }
+}
+
+impl Fixture {
+    /// A fixture that builds in the app's only window.
+    fn new(build: impl Fn(&dyn ChildPosition) + Send + Sync + 'static) -> Self {
+        Self::with_host(Arc::new(build), true, |_| {})
+    }
+
+    fn with_host(
+        build: BuildProc,
+        in_window: bool,
+        configure: impl FnOnce(&mut DioxusAppUiHost),
+    ) -> Self {
+        let errors = Arc::new(Errors::default());
+        let mut host = DioxusAppUiHost::new(errors.clone());
+        host.register("button", "plain", |_: &str, _: &str| {
+            Rc::new(Button) as Rc<dyn DioxusElementHandler>
+        });
+        host.register("icon", "echo", |_: &str, _: &str| {
+            Rc::new(Echo::default()) as Rc<dyn DioxusElementHandler>
+        });
+        configure(&mut host);
+        let handler = RetraceElementAppHandler::new(
+            Arc::new(procedure_root(build, in_window)),
+            errors.clone(),
+        );
+        let session = host.session(Box::new(handler));
+        session.create(LayoutArea {
+            width: 800.0,
+            height: 600.0,
+        });
+        let mut dom = VirtualDom::new_with_props(
+            TestRoot,
+            TestRootProps {
+                session: session.clone(),
+            },
+        );
+        dom.rebuild_in_place();
+        Self {
+            session,
+            dom,
+            errors,
+        }
+    }
+
+    /// The HTML, once every element that changed is rendered again.
+    fn html(&mut self) -> String {
+        self.dom.process_events();
+        self.dom.render_immediate(&mut NoOpMutations);
+        dioxus_ssr::render(&self.dom)
+    }
+
+    fn errors(&self) -> Vec<String> {
+        self.errors.0.lock().unwrap().clone()
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+#[test]
+fn windows_are_layers_and_slots_render_in_place() {
+    let ds = StandardElementDS::new();
+    let mut f = Fixture::new(move |site| {
+        let list = site.fragment();
+        list.next().text("Hello");
+        ds.button(list.next(), "plain", "ok").label().text("OK");
+    });
+    let html = f.html();
+    assert!(html.contains("class=\"retrace-window\""), "{html}");
+    assert!(
+        html.contains("<div class=\"retrace-container retrace-col\" style=\"display: flex; flex-direction: column; \">Hello<button disabled=true>OK</button></div>"),
+        "{html}"
+    );
+    assert!(f.errors().is_empty());
+}
+
+#[test]
+fn input_reaches_the_application_and_changes_render_again() {
+    let ds = StandardElementDS::new();
+    let clicks = Arc::new(AtomicUsize::new(0));
+    let c = clicks.clone();
+    let mut f = Fixture::new(move |site| {
+        let button = ds.button(site, "plain", "ok");
+        let n = c.load(Ordering::Relaxed);
+        if button.is_clicked() {
+            c.store(n + 1, Ordering::Relaxed);
+        }
+        button
+            .label()
+            .text(&format!("clicked {}", c.load(Ordering::Relaxed)));
+    });
+    assert!(f.html().contains("<button>clicked 0</button>"));
+
+    // The column is element 1, and the button 2.
+    let button = f.session.element(2).unwrap();
+    assert_eq!(button.iface(), "button");
+    button.send_event(INPUT_CLICK);
+    assert_eq!(clicks.load(Ordering::Relaxed), 1);
+    assert!(
+        f.html().contains("<button>clicked 1</button>"),
+        "{}",
+        f.html()
+    );
+    assert!(f.errors().is_empty());
+}
+
+#[test]
+fn container_properties_are_css() {
+    let ds = StandardElementDS::new();
+    let mut f = Fixture::new(move |site| {
+        let row = ds.container(site, "row");
+        row.set_prop("gap", 4.into());
+        row.set_prop("justify", "space-between".into());
+        row.set_prop("align", "".into());
+        row.content().text("x");
+    });
+    let html = f.html();
+    assert!(
+        html.contains("style=\"display: flex; flex-direction: row; gap: 4px; justify-content: space-between; \""),
+        "{html}"
+    );
+}
+
+#[test]
+fn control_messages_reach_the_handler() {
+    let ds = StandardElementDS::new();
+    let mut f = Fixture::new(move |site| {
+        let echo = ds.icon(site, "echo");
+        echo.send_message("go", 1.into());
+        echo.send_message("go", 2.into());
+    });
+    assert!(
+        f.html().contains("<output>go1 go2</output>"),
+        "{}",
+        f.html()
+    );
+}
+
+#[test]
+fn unsupported_elements_are_reported_and_render_nothing() {
+    let ds = StandardElementDS::new();
+    let mut f = Fixture::new(move |site| {
+        ds.button(site, "fancy", "ok").label().text("OK");
+    });
+    assert!(!f.html().contains("OK"));
+    assert_eq!(
+        f.errors(),
+        [
+            "Creating an element: no handler is registered for elements with iface \"button\" and style \"fancy\""
+        ]
+    );
+}
+
+#[test]
+fn closing_drops_the_handler_and_clears_the_ui() {
+    let closed = Arc::new(AtomicUsize::new(0));
+    let c = closed.clone();
+    let mut f = Fixture::with_host(
+        Arc::new(|site: &dyn ChildPosition| site.text("still here")),
+        true,
+        move |host| {
+            host.on_close(move || {
+                c.fetch_add(1, Ordering::Relaxed);
+            })
+        },
+    );
+    assert!(f.html().contains("still here"));
+    f.session.handle(Message::Close);
+    assert!(f.session.is_closed());
+    assert!(!f.html().contains("still here"));
+    assert_eq!(closed.load(Ordering::Relaxed), 1);
+    // Closing again does nothing.
+    f.session.close();
+    assert_eq!(closed.load(Ordering::Relaxed), 1);
+}
+
+#[test]
+fn pings_are_answered_with_pongs_that_process_refreshes() {
+    let ds = StandardElementDS::new();
+    let builds = Arc::new(AtomicUsize::new(0));
+    let listener = Arc::new(Mutex::new(None::<Arc<dyn Listener>>));
+    let (b, l) = (builds.clone(), listener.clone());
+    let mut f = Fixture::new(move |site| {
+        let n = b.fetch_add(1, Ordering::Relaxed);
+        *l.lock().unwrap() = Some(site.context().refresh_listener());
+        ds.button(site, "plain", "ok")
+            .label()
+            .text(&format!("build {n}"));
+    });
+    assert!(f.html().contains("build 0"));
+
+    // A refresh requested from another thread: the application pings the root, and
+    // processes the request when the pong arrives.
+    let refresh = listener.lock().unwrap().clone().unwrap();
+    std::thread::spawn(move || refresh.fire()).join().unwrap();
+    assert_eq!(builds.load(Ordering::Relaxed), 1);
+    f.session.handle(Message::Ping(TARGET_ID_ROOT));
+    assert_eq!(builds.load(Ordering::Relaxed), 2);
+    assert!(f.html().contains("build 1"));
+    assert!(f.errors().is_empty(), "{:?}", f.errors());
+}
+
+#[test]
+fn an_element_whose_id_is_reused_stays_in_place_and_its_input_is_dropped() {
+    /// Creates button 1 in the root, then a new button 1 that it doesn't place, and
+    /// counts the clicks it receives.
+    struct Reuser(Arc<AtomicUsize>);
+    impl retrace::ElementAppHandler for Reuser {
+        fn handle_create(
+            &mut self,
+            _connection: Arc<dyn retrace::ElementAppConnection>,
+            sink: &mut dyn retrace::ElementAppUpdateSink,
+            _layout_area: &LayoutArea,
+        ) {
+            struct One;
+            impl retrace::ElementContentProvider for One {
+                fn get_element_content(&mut self, sink: &mut dyn retrace::ElementContentSink) {
+                    sink.add_element(1);
+                }
+            }
+            struct Text(&'static str);
+            impl retrace::ElementContentProvider for Text {
+                fn get_element_content(&mut self, sink: &mut dyn retrace::ElementContentSink) {
+                    sink.add_text(self.0);
+                }
+            }
+            sink.create_element(1, "button", "plain");
+            sink.set_element_listeners(1, &[INPUT_CLICK]);
+            sink.set_element_slot(1, SLOT_LABEL, &mut Text("old"));
+            sink.set_element_slot(TARGET_ID_ROOT, retrace::SLOT_MAIN, &mut One);
+            sink.create_element(1, "button", "plain");
+            sink.set_element_slot(1, SLOT_LABEL, &mut Text("new"));
+        }
+        fn handle_input_event(
+            &mut self,
+            _target_id: retrace::ElementId,
+            _sink: &mut dyn retrace::ElementAppUpdateSink,
+            _name: &str,
+        ) {
+            self.0.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    let clicks = Arc::new(AtomicUsize::new(0));
+    let errors = Arc::new(Errors::default());
+    let mut host = DioxusAppUiHost::new(errors.clone());
+    host.register("button", "plain", |_: &str, _: &str| {
+        Rc::new(Button) as Rc<dyn DioxusElementHandler>
+    });
+    let session = host.session(Box::new(Reuser(clicks.clone())));
+    session.create(LayoutArea::default());
+
+    let mut dom = VirtualDom::new_with_props(
+        TestRoot,
+        TestRootProps {
+            session: session.clone(),
+        },
+    );
+    dom.rebuild_in_place();
+    let html = dioxus_ssr::render(&dom);
+    assert!(html.contains("<button>old</button>"), "{html}");
+
+    // The old button is still in the root, but no longer element 1.
+    let [SlotItem::Element(old)] = &*session.root().slot(retrace::SLOT_MAIN) else {
+        panic!("the root holds one element");
+    };
+    assert_ne!(*old, session.element(1).unwrap());
+    assert!(old.is_detached());
+    old.send_event(INPUT_CLICK);
+    assert_eq!(clicks.load(Ordering::Relaxed), 0);
+    session.element(1).unwrap().send_event(INPUT_CLICK);
+    assert_eq!(clicks.load(Ordering::Relaxed), 1);
+    assert!(errors.0.lock().unwrap().is_empty());
+}
+
+#[test]
+fn windows_keep_their_components_when_a_window_below_is_removed() {
+    /// Counts the components mounted for it.
+    struct Counted(Arc<AtomicUsize>);
+    impl DioxusElementHandler for Counted {
+        fn render(&self, element: &ElementRef) -> Element {
+            use_hook(|| self.0.fetch_add(1, Ordering::Relaxed));
+            let label = element.slot(SLOT_LABEL).render();
+            rsx! {
+                section { {label} }
+            }
+        }
+    }
+
+    let ds = StandardElementDS::new();
+    let windows = Arc::new(Mutex::new(vec!["a", "b"]));
+    let listener = Arc::new(Mutex::new(None::<Arc<dyn Listener>>));
+    let mounts = Arc::new(AtomicUsize::new(0));
+    let (w, l, m) = (windows.clone(), listener.clone(), mounts.clone());
+    let mut f = Fixture::with_host(
+        Arc::new(move |site: &dyn ChildPosition| {
+            *l.lock().unwrap() = Some(site.context().refresh_listener());
+            let by_name = site.mapped();
+            for name in w.lock().unwrap().iter() {
+                ds.button(by_name.next(name), "counted", name)
+                    .label()
+                    .text(name);
+            }
+        }),
+        false,
+        move |host| {
+            host.register("button", "counted", move |_: &str, _: &str| {
+                Rc::new(Counted(m.clone())) as Rc<dyn DioxusElementHandler>
+            })
+        },
+    );
+    let html = f.html();
+    assert!(html.contains("<section>a</section>") && html.contains("<section>b</section>"));
+    assert_eq!(mounts.load(Ordering::Relaxed), 2);
+
+    // Remove the bottom window: the top one keeps its component.
+    windows.lock().unwrap().remove(0);
+    let refresh = listener.lock().unwrap().clone().unwrap();
+    refresh.fire();
+    f.session.handle(Message::Ping(TARGET_ID_ROOT));
+    let html = f.html();
+    assert!(!html.contains("<section>a</section>") && html.contains("<section>b</section>"));
+    assert_eq!(mounts.load(Ordering::Relaxed), 2);
+    assert!(f.errors().is_empty(), "{:?}", f.errors());
+}

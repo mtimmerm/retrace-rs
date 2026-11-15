@@ -1,0 +1,22 @@
+[package]
+name = "retrace-dioxus"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Retrace-based development of Dioxus UIs: a Dioxus presenter for the Retrace UI framework"
+keywords = ["ui", "gui", "dioxus", "immediate-mode", "framework"]
+categories = ["gui"]
+
+[dependencies]
+retrace.workspace = true
+dioxus.workspace = true
+futures-channel.workspace = true
+futures-util.workspace = true
+parking_lot.workspace = true
+
+[dev-dependencies]
+delegate-trait.workspace = true
+dioxus-ssr.workspace = true
+
+[lints]
+workspace = true

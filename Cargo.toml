@@ -18,6 +18,14 @@ delegate-trait = "1.0.0"
 parking_lot = "0.12"
 # The terminal UI library that `retrace-ratatui` presents to.
 ratatui = "0.30"
+# The UI library that `retrace-dioxus` presents to.  Applications pick the platform
+# (desktop, web, ...) by enabling its feature.
+dioxus = { version = "0.7", default-features = false, features = ["lib", "launch"] }
+# The channel that carries an app's pings and closes to the thread that runs Dioxus.
+futures-channel = "0.3"
+futures-util = { version = "0.3", default-features = false }
+# Renders a Dioxus virtual DOM to HTML, for testing `retrace-dioxus`.
+dioxus-ssr = "0.7"
 
 # Lints shared by every crate (`[lints] workspace = true`).
 [workspace.lints.rust]
