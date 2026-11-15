@@ -9,6 +9,7 @@ use std::ops::Deref;
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
+use dioxus::core::{DynamicNode, Template, TemplateNode, VComponent, VText};
 use dioxus::prelude::*;
 use retrace::{ElementAppHandler, ElementAppUpdateSink, ElementId, ErrorReporter, PropValue};
 
@@ -33,75 +34,95 @@ pub(crate) trait InputRouter {
 // Slots
 //=============================================================================
 
-/// An item in an element's slot: an element, or a run of text.
-#[derive(Clone, PartialEq)]
-pub enum SlotItem {
-    /// A child element.
-    Element(ElementRef),
-    /// Text.
-    Text(Rc<str>),
-}
-
-impl SlotItem {
-    /// The Dioxus key of the item, at `index` among its siblings: an element's is its
-    /// own, wherever it is, and a run of text's is its position.  A handler that wraps
-    /// each item of a slot in a node of its own keys the node with this.
+/// Something that can be rendered as an item in a slot: an element, or a run of text.
+pub(crate) trait Renderable {
+    /// Render the item: a new node each time.
     ///
-    /// An element's key is its address, not its ID: the application may reuse an ID in
-    /// a later handler call, and Dioxus may not render in between, so the key must tell
-    /// the new element from the old one, or the new one would take over the old one's
-    /// component and hook state.  An address can't be shared with another element that
-    /// is still rendered, since the rendered components hold the elements they render.
-    pub fn key(&self, index: usize) -> String {
-        match self {
-            SlotItem::Element(element) => format!("e{:p}", Rc::as_ptr(&element.0)),
-            SlotItem::Text(_) => format!("t{index}"),
-        }
-    }
+    /// With no `key_index`, the node is unkeyed: for an item rendered as the only child
+    /// of a node of its own, say.  Otherwise `key_index` is the item's index in its
+    /// slot, and the node is keyed, uniquely among its siblings, since Dioxus requires
+    /// siblings to be all keyed or all unkeyed.  Whether the key incorporates the index
+    /// is up to the item: a run of text's does, and an element's doesn't.
+    fn render(&self, key_index: Option<usize>) -> Element;
+}
 
-    /// Render the item, at `index` among its siblings: an element by its own component,
-    /// and text as text, each with its [`key`](Self::key).
-    pub fn render(&self, index: usize) -> Element {
-        let key = self.key(index);
-        match self {
-            SlotItem::Element(element) => rsx! {
-                RetraceElement { key: "{key}", element: element.clone() }
-            },
-            SlotItem::Text(text) => rsx! {
-                Fragment { key: "{key}", "{text}" }
-            },
-        }
+/// The template of every slot item's node: a single dynamic node, an element's
+/// component or a run of text.  Dioxus compares templates by address, so there is one
+/// copy.
+static ITEM_TEMPLATE: Template = Template {
+    roots: &[TemplateNode::Dynamic { id: 0 }],
+    node_paths: &[&[0]],
+    attr_paths: &[],
+};
+
+/// A slot item's node: `node` alone in [`ITEM_TEMPLATE`], with `key`, if any.
+fn item_node(key: Option<String>, node: DynamicNode) -> Element {
+    Ok(VNode::new(
+        key,
+        ITEM_TEMPLATE,
+        Box::new([node]),
+        Box::new([]),
+    ))
+}
+
+/// A run of text in a slot.  The text that appears in the UI is canonicalized by the
+/// [`ElementIndex`](crate::index::ElementIndex), so each distinct run of text is one
+/// item, wherever it appears.
+pub(crate) struct TextItem(pub(crate) Rc<str>);
+
+/// A run of text renders as text, keyed by its index in its slot: the same text may
+/// appear more than once in a slot.
+impl Renderable for TextItem {
+    fn render(&self, key_index: Option<usize>) -> Element {
+        item_node(
+            key_index.map(|index| format!("t{index}")),
+            DynamicNode::Text(VText::new(&*self.0)),
+        )
     }
 }
 
-/// The content of one of an element's slots: a shared list of [`SlotItem`]s, which
-/// derefs to a slice of them.
-#[derive(Clone, Default, PartialEq)]
-pub struct Slot(Rc<[SlotItem]>);
+/// The content of one of an element's slots: a shared list of items, elements and runs
+/// of text, which a handler renders.
+///
+/// [`render`](Self::render) renders them all in place.  A handler that arranges them
+/// itself renders each with [`iter_keyed`](Self::iter_keyed) as siblings, which Dioxus
+/// requires to be all keyed or all unkeyed, or with
+/// [`iter_unkeyed`](Self::iter_unkeyed) where each is the only child of a node of its
+/// own.  A handler that wraps each item in a node of its own renders them keyed, and
+/// keys each wrapper with its item's key
+/// ([`VNodeInner::key`](dioxus::core::VNodeInner::key)).
+///
+/// An element renders as its [`RetraceElement`] component, so a handler renders each of
+/// its slots, or each item in it, at most once: an element is rendered in one place.
+#[derive(Clone, Default)]
+pub struct Slot(Rc<[Rc<dyn Renderable>]>);
 
 impl Slot {
-    /// Render every item in place: each element by its own component, and each run of
-    /// text as text.
+    /// Render every item in place, keyed.
     pub fn render(&self) -> Element {
         rsx! {
-            for (index , item) in self.iter().enumerate() {
-                {item.render(index)}
-            }
+            {self.iter_keyed()}
         }
     }
-}
 
-impl Deref for Slot {
-    type Target = [SlotItem];
+    /// Render each item, keyed uniquely among the others: for rendering them as
+    /// siblings.
+    pub fn iter_keyed(&self) -> impl Iterator<Item = Element> + '_ {
+        self.0
+            .iter()
+            .enumerate()
+            .map(|(index, item)| item.render(Some(index)))
+    }
 
-    #[inline]
-    fn deref(&self) -> &[SlotItem] {
-        &self.0
+    /// Render each item, unkeyed: for rendering each as the only child of a node of its
+    /// own.
+    pub fn iter_unkeyed(&self) -> impl Iterator<Item = Element> + '_ {
+        self.0.iter().map(|item| item.render(None))
     }
 }
 
-impl From<Vec<SlotItem>> for Slot {
-    fn from(items: Vec<SlotItem>) -> Self {
+impl From<Vec<Rc<dyn Renderable>>> for Slot {
+    fn from(items: Vec<Rc<dyn Renderable>>) -> Self {
         Self(items.into())
     }
 }
@@ -139,6 +160,8 @@ pub struct DioxusElement {
     detached: Cell<bool>,
     /// Marks the element's component for rendering, while it is mounted.
     invalidate: RefCell<Option<Arc<dyn Fn() + Send + Sync>>>,
+    /// The element itself, for the component that renders it.
+    this: Weak<DioxusElement>,
 }
 
 impl DioxusElement {
@@ -293,7 +316,7 @@ impl ElementRef {
         error_reporter: Arc<dyn ErrorReporter>,
         router: Weak<dyn InputRouter>,
     ) -> Self {
-        Self(Rc::new(DioxusElement {
+        Self(Rc::new_cyclic(|this| DioxusElement {
             id,
             iface,
             style,
@@ -303,7 +326,13 @@ impl ElementRef {
             state: RefCell::default(),
             detached: Cell::new(false),
             invalidate: RefCell::default(),
+            this: this.clone(),
         }))
+    }
+
+    /// The element as a slot item.
+    pub(crate) fn renderable(&self) -> Rc<dyn Renderable> {
+        self.0.clone()
     }
 
     /// Give a message from the application's control to the element's handler.
@@ -311,6 +340,27 @@ impl ElementRef {
         if self.handler.handle_control_message(self, name, value) {
             self.invalidate();
         }
+    }
+}
+
+/// An element renders as its [`RetraceElement`] component.  Its key doesn't depend on
+/// its index, so it keeps its component when it moves among its siblings: it is the
+/// element's address, not its ID: the application may reuse an ID in a later handler call, and
+/// Dioxus may not render in between, so the key must tell the new element from the old
+/// one, or the new one would take over the old one's component and hook state.  An
+/// address can't be shared with another element that is still rendered, since the
+/// rendered components hold the elements they render.
+impl Renderable for DioxusElement {
+    fn render(&self, key_index: Option<usize>) -> Element {
+        let element = ElementRef(
+            self.this
+                .upgrade()
+                .expect("an element is alive while borrowed"),
+        );
+        let key = key_index.map(|_| format!("e{:p}", self));
+        let props = RetraceElementProps { element };
+        let component = VComponent::new(RetraceElement, props, "RetraceElement");
+        item_node(key, DynamicNode::Component(component))
     }
 }
 

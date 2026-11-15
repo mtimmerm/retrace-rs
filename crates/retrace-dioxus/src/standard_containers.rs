@@ -83,12 +83,17 @@ impl DioxusElementHandler for StackElement {
             css("justify-items", &element.prop(PROP_JUSTIFY)),
             css("align-items", &element.prop(PROP_ALIGN)),
         );
-        let items = element.slot(SLOT_MAIN);
+        let items = element
+            .slot(SLOT_MAIN)
+            .iter_keyed()
+            .collect::<Result<Vec<_>, _>>()?;
         rsx! {
             div { class: "retrace-container retrace-stack", style,
-                for (index , item) in items.iter().enumerate() {
-                    div { key: "{item.key(index)}", style: "grid-area: stack;",
-                        {item.render(index)}
+                for item in items {
+                    div {
+                        key: "{item.key.as_deref().unwrap_or_default()}",
+                        style: "grid-area: stack;",
+                        {item}
                     }
                 }
             }

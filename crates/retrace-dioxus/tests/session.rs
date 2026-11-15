@@ -16,7 +16,6 @@ use retrace::{
 };
 use retrace_dioxus::{
     AppSession, DioxusAppUiHost, DioxusElementHandler, ElementRef, Message, RetraceElement,
-    SlotItem,
 };
 
 // ---------------------------------------------------------------------------
@@ -384,11 +383,26 @@ fn an_element_whose_id_is_reused_stays_in_place_and_its_input_is_dropped() {
         }
     }
 
+    thread_local! {
+        /// The elements that [`Recording`] buttons rendered.
+        static RENDERED: std::cell::RefCell<Vec<ElementRef>> = const {
+            std::cell::RefCell::new(Vec::new())
+        };
+    }
+    /// A button that records the elements it renders.
+    struct Recording;
+    impl DioxusElementHandler for Recording {
+        fn render(&self, element: &ElementRef) -> Element {
+            RENDERED.with_borrow_mut(|rendered| rendered.push(element.clone()));
+            Button.render(element)
+        }
+    }
+
     let clicks = Arc::new(AtomicUsize::new(0));
     let errors = Arc::new(Errors::default());
     let mut host = DioxusAppUiHost::new(errors.clone());
     host.register("button", "plain", |_: &str, _: &str| {
-        Rc::new(Button) as Rc<dyn DioxusElementHandler>
+        Rc::new(Recording) as Rc<dyn DioxusElementHandler>
     });
     let session = host.session(Box::new(Reuser(clicks.clone())));
     session.create(LayoutArea::default());
@@ -404,8 +418,9 @@ fn an_element_whose_id_is_reused_stays_in_place_and_its_input_is_dropped() {
     assert!(html.contains("<button>old</button>"), "{html}");
 
     // The old button is still in the root, but no longer element 1.
-    let [SlotItem::Element(old)] = &*session.root().slot(retrace::SLOT_MAIN) else {
-        panic!("the root holds one element");
+    let rendered = RENDERED.take();
+    let [old] = &rendered[..] else {
+        panic!("one button was rendered");
     };
     assert_ne!(*old, session.element(1).unwrap());
     assert!(old.is_detached());
@@ -516,5 +531,97 @@ fn a_reused_id_gets_a_new_component_even_without_a_render_in_between() {
     assert!(f.html().contains("<section>x</section>"));
     // The new icon got a component of its own, rather than the old one's.
     assert_eq!(mounts.load(Ordering::Relaxed), 2);
+    assert!(f.errors().is_empty(), "{:?}", f.errors());
+}
+
+#[test]
+fn repeated_text_in_a_slot_renders_and_updates() {
+    let label = Arc::new(Mutex::new("x"));
+    let listener = Arc::new(Mutex::new(None::<Arc<dyn Listener>>));
+    let (b, l) = (label.clone(), listener.clone());
+    let mut f = Fixture::new(move |site| {
+        *l.lock().unwrap() = Some(site.context().refresh_listener());
+        let list = site.fragment();
+        list.next().text("a");
+        list.next().text(*b.lock().unwrap());
+        list.next().text("a");
+    });
+    assert!(f.html().contains(">axa<"), "{}", f.html());
+
+    // Rendering again diffs the siblings, whose keys must be distinct.
+    *label.lock().unwrap() = "y";
+    listener.lock().unwrap().clone().unwrap().fire();
+    f.session.handle(Message::Ping(TARGET_ID_ROOT));
+    assert!(f.html().contains(">aya<"), "{}", f.html());
+    assert!(f.errors().is_empty(), "{:?}", f.errors());
+}
+
+#[test]
+fn a_slot_of_text_and_elements_renders_again() {
+    let ds = StandardElementDS::new();
+    let label = Arc::new(Mutex::new("x"));
+    let listener = Arc::new(Mutex::new(None::<Arc<dyn Listener>>));
+    let (b, l) = (label.clone(), listener.clone());
+    let mut f = Fixture::new(move |site| {
+        *l.lock().unwrap() = Some(site.context().refresh_listener());
+        let list = site.fragment();
+        list.next().text(*b.lock().unwrap());
+        ds.button(list.next(), "plain", "ok").label().text("OK");
+    });
+    assert!(f.html().contains(">x<button"), "{}", f.html());
+
+    // Siblings must be all keyed or all unkeyed: the text is keyed like the button.
+    *label.lock().unwrap() = "y";
+    listener.lock().unwrap().clone().unwrap().fire();
+    f.session.handle(Message::Ping(TARGET_ID_ROOT));
+    assert!(f.html().contains(">y<button"), "{}", f.html());
+    assert!(f.errors().is_empty(), "{:?}", f.errors());
+}
+
+#[test]
+fn unkeyed_items_render_each_in_a_node_of_its_own() {
+    /// A list: each item, unkeyed, in an `li` of its own.
+    struct List;
+    impl DioxusElementHandler for List {
+        fn render(&self, element: &ElementRef) -> Element {
+            let items = element.slot(retrace::SLOT_MAIN);
+            rsx! {
+                ul {
+                    for (index , item) in items.iter_unkeyed().enumerate() {
+                        li { key: "{index}", {item} }
+                    }
+                }
+            }
+        }
+    }
+
+    let ds = StandardElementDS::new();
+    let label = Arc::new(Mutex::new("x"));
+    let listener = Arc::new(Mutex::new(None::<Arc<dyn Listener>>));
+    let (b, l) = (label.clone(), listener.clone());
+    let mut f = Fixture::with_host(
+        Arc::new(move |site: &dyn ChildPosition| {
+            *l.lock().unwrap() = Some(site.context().refresh_listener());
+            let items = ds.list(site, "plain");
+            items.next().text(*b.lock().unwrap());
+            ds.button(items.next(), "plain", "ok").label().text("OK");
+        }),
+        true,
+        |host| {
+            host.register("list", "plain", |_: &str, _: &str| {
+                Rc::new(List) as Rc<dyn DioxusElementHandler>
+            })
+        },
+    );
+    assert!(
+        f.html()
+            .contains("<ul><li>x</li><li><button disabled=true>OK</button></li></ul>"),
+        "{}",
+        f.html()
+    );
+    *label.lock().unwrap() = "y";
+    listener.lock().unwrap().clone().unwrap().fire();
+    f.session.handle(Message::Ping(TARGET_ID_ROOT));
+    assert!(f.html().contains("<li>y</li>"), "{}", f.html());
     assert!(f.errors().is_empty(), "{:?}", f.errors());
 }

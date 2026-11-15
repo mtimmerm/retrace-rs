@@ -24,6 +24,8 @@ dioxus = { version = "0.7", default-features = false, features = ["lib", "launch
 # The channel that carries an app's pings and closes to the thread that runs Dioxus.
 futures-channel = "0.3"
 futures-util = { version = "0.3", default-features = false }
+# Weak-valued maps, for canonicalizing the text that `retrace-dioxus` presents.
+weak-table = "0.4"
 # Renders a Dioxus virtual DOM to HTML, for testing `retrace-dioxus`.
 dioxus-ssr = "0.7"
 

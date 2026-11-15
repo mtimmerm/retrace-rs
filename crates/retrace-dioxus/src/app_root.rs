@@ -21,16 +21,19 @@ pub struct AppRoot;
 
 impl DioxusElementHandler for AppRoot {
     fn render(&self, element: &ElementRef) -> Element {
-        let windows = element.slot(SLOT_MAIN);
+        let windows = element
+            .slot(SLOT_MAIN)
+            .iter_keyed()
+            .collect::<Result<Vec<_>, _>>()?;
         let top = windows.len().saturating_sub(1);
         rsx! {
-            for (index , window) in windows.iter().enumerate() {
+            for (index , window) in windows.into_iter().enumerate() {
                 div {
-                    key: "{window.key(index)}",
+                    key: "{window.key.as_deref().unwrap_or_default()}",
                     class: "retrace-window",
                     style: LAYER_STYLE,
                     inert: index != top,
-                    {window.render(index)}
+                    {window}
                 }
             }
         }

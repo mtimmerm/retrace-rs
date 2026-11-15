@@ -15,9 +15,10 @@ use retrace::{
     ElementAppUpdateSink, ElementContentProvider, ElementContentSink, ElementId, ErrorReporter,
     PropValue, SLOT_MAIN, TARGET_ID_ROOT, TextContentSink,
 };
+use weak_table::WeakValueHashMap;
 
 use crate::app_root::AppRoot;
-use crate::element::{ElementRef, InputRouter, Slot, SlotItem};
+use crate::element::{ElementRef, InputRouter, Renderable, Slot, TextItem};
 use crate::handler::{DioxusElementFactory, DioxusElementHandler};
 
 /// The registered factories, keyed by the exact `(iface, style)` combination they
@@ -43,6 +44,8 @@ pub(crate) struct ElementIndex {
     /// properties, listeners, and slots.  There are few, so they are kept for as long as
     /// the index.
     names: HashSet<Rc<str>>,
+    /// The canonical item for each run of text in the UI, while it is in use.
+    texts: WeakValueHashMap<Rc<str>, Weak<TextItem>>,
 }
 
 impl ElementIndex {
@@ -68,7 +71,18 @@ impl ElementIndex {
             error_reporter,
             router,
             names,
+            texts: WeakValueHashMap::new(),
         }
+    }
+
+    /// The canonical item for the run of text `text`, made if there is none in use.
+    fn text_item(&mut self, text: &str) -> Rc<TextItem> {
+        if let Some(item) = self.texts.get(text) {
+            return item;
+        }
+        let item = Rc::new(TextItem(text.into()));
+        self.texts.insert(item.0.clone(), item.clone());
+        item
     }
 
     /// The one copy of `name`.
@@ -231,12 +245,12 @@ impl ElementAppUpdateSink for IndexUpdater<'_> {
 /// Collects the new content of a slot.
 struct SlotCollector<'a> {
     index: &'a RefCell<ElementIndex>,
-    items: Vec<SlotItem>,
+    items: Vec<Rc<dyn Renderable>>,
 }
 
 impl TextContentSink for SlotCollector<'_> {
     fn add_text(&mut self, text: &str) {
-        self.items.push(SlotItem::Text(text.into()));
+        self.items.push(self.index.borrow_mut().text_item(text));
     }
 }
 
@@ -246,7 +260,7 @@ impl ElementContentSink for SlotCollector<'_> {
         if target_id != TARGET_ID_ROOT
             && let Some(element) = self.index.borrow().get(target_id)
         {
-            self.items.push(SlotItem::Element(element));
+            self.items.push(element.renderable());
         }
     }
 }
@@ -336,6 +350,18 @@ mod tests {
         let one = index.get(1).unwrap();
         let two = index.get(2).unwrap();
         assert!(std::ptr::eq(one.iface(), two.iface()));
+    }
+
+    #[test]
+    fn text_is_canonical_while_it_is_in_use() {
+        let router: Weak<dyn InputRouter> = Weak::<IgnoreInput>::new();
+        let mut index = ElementIndex::new(Arc::default(), Arc::new(Ignore), router);
+        let hello = index.text_item("hello");
+        assert!(Rc::ptr_eq(&hello, &index.text_item("hello")));
+        assert!(!Rc::ptr_eq(&hello, &index.text_item("world")));
+        // Once nothing holds it, it is no longer in the map.
+        drop(hello);
+        assert!(index.texts.get("hello").is_none());
     }
 
     struct IgnoreInput;
