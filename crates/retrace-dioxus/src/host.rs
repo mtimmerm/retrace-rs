@@ -66,8 +66,7 @@ impl DioxusAppUiHost {
         style: &str,
         factory: impl DioxusElementFactory + 'static,
     ) {
-        Arc::make_mut(&mut self.factories)
-            .insert((iface.to_owned(), style.to_owned()), Arc::new(factory));
+        Arc::make_mut(&mut self.factories).insert(iface, style, Arc::new(factory));
     }
 
     /// Call `on_close` when the application closes the app, after its handler is

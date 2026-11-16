@@ -346,7 +346,7 @@ impl RatatuiUiHost {
     /// errors (such as unsupported elements) to `error_reporter`.
     pub fn new(error_reporter: Arc<dyn ErrorReporter>) -> Self {
         let mut host = Self {
-            factories: FactoryMap::new(),
+            factories: FactoryMap::default(),
             error_reporter,
             mouse: true,
             close_keys: vec![(KeyCode::Char('c'), KeyModifiers::CONTROL)],
@@ -382,8 +382,7 @@ impl RatatuiUiHost {
         style: &str,
         factory: impl ElementWidgetFactory + 'static,
     ) {
-        self.factories
-            .insert((iface.to_owned(), style.to_owned()), Arc::new(factory));
+        self.factories.insert(iface, style, Arc::new(factory));
     }
 
     /// Add a key press that closes the app, and so exits the application.  Ctrl+C

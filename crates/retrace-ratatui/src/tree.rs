@@ -23,9 +23,34 @@ use crate::widget::{
 // Factories and unsupported elements
 //=============================================================================
 
-/// The registered [`ElementWidgetFactory`]s, keyed by the exact `(iface, style)`
-/// combination they create widgets for.
-pub(crate) type FactoryMap = HashMap<(String, String), Arc<dyn ElementWidgetFactory>>;
+/// The registered [`ElementWidgetFactory`]s, by interface and then style: the exact
+/// `iface`/`style` combinations they create widgets for.  Looking a factory up allocates
+/// nothing.
+#[derive(Clone, Default)]
+pub(crate) struct FactoryMap(HashMap<Box<str>, StyleFactories>);
+
+/// The factories for one interface, by style.
+type StyleFactories = HashMap<Box<str>, Arc<dyn ElementWidgetFactory>>;
+
+impl FactoryMap {
+    /// The factory for `iface` and `style`, if one is registered.
+    pub(crate) fn get(&self, iface: &str, style: &str) -> Option<&Arc<dyn ElementWidgetFactory>> {
+        self.0.get(iface)?.get(style)
+    }
+
+    /// Register `factory` for `iface` and `style`, replacing any registered before.
+    pub(crate) fn insert(
+        &mut self,
+        iface: &str,
+        style: &str,
+        factory: Arc<dyn ElementWidgetFactory>,
+    ) {
+        self.0
+            .entry(iface.into())
+            .or_default()
+            .insert(style.into(), factory);
+    }
+}
 
 /// The error reported when an application creates an element for which no factory is
 /// registered.
@@ -208,7 +233,7 @@ impl ElementAppUpdateSink for TreeUpdater<'_> {
             );
             return;
         }
-        let widget = match self.factories.get(&(iface.to_owned(), style.to_owned())) {
+        let widget = match self.factories.get(iface, style) {
             Some(factory) => factory.create(target_id, iface, style, self.error_reporter.clone()),
             None => {
                 self.error_reporter.report(
