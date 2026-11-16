@@ -66,7 +66,7 @@ pub(crate) struct ElementIndex {
     /// Where the elements report input.
     router: Weak<dyn InputRouter>,
     /// One copy of every name the elements use: the names of properties, listeners,
-    /// and slots.  There are few, so they are kept for as long as
+    /// slots, and messages.  There are few, so they are kept for as long as
     /// the index.
     names: HashSet<Rc<str>>,
     /// The canonical item for each run of text in the UI, while it is in use.
@@ -186,6 +186,13 @@ impl ElementIndex {
         }
     }
 
+    /// Queue the message `name` for the element `id`.
+    fn queue_message(&mut self, id: ElementId, name: &str, value: &PropValue<'_>) {
+        if let Some(element) = self.get(id) {
+            element.queue_message(self.intern(name), value);
+        }
+    }
+
     /// Set the content of the slot `name` of the element `id`.
     fn set_slot(&mut self, id: ElementId, name: &str, content: Slot) {
         if let Some(element) = self.get(id) {
@@ -214,12 +221,6 @@ impl ElementIndex {
 /// rendering a slot's content, which looks up the elements it contains.
 pub(crate) struct IndexUpdater<'a>(pub(crate) &'a RefCell<ElementIndex>);
 
-impl IndexUpdater<'_> {
-    fn get(&self, id: ElementId) -> Option<ElementRef> {
-        self.0.borrow().get(id)
-    }
-}
-
 impl ElementAppUpdateSink for IndexUpdater<'_> {
     fn create_element(&mut self, target_id: ElementId, iface: &str, style: &str) {
         self.0.borrow_mut().create(target_id, iface, style);
@@ -234,9 +235,7 @@ impl ElementAppUpdateSink for IndexUpdater<'_> {
     }
 
     fn send_element_message(&mut self, target_id: ElementId, name: &str, value: &PropValue<'_>) {
-        if let Some(element) = self.get(target_id) {
-            element.handle_control_message(name, value);
-        }
+        self.0.borrow_mut().queue_message(target_id, name, value);
     }
 
     fn set_element_slot(

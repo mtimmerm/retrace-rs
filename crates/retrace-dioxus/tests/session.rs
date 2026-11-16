@@ -11,7 +11,7 @@ use dioxus::core::NoOpMutations;
 use dioxus::prelude::*;
 use retrace::{
     BuildResult, ChildPosition, ComponentBase, ComponentImpl, ComponentImplDelegate,
-    EncapsulatedComponent, ErrorReporter, INPUT_CLICK, LayoutArea, Listener, PropValue,
+    EncapsulatedComponent, ErrorReporter, INPUT_CLICK, LayoutArea, Listener,
     RetraceElementAppHandler, SLOT_LABEL, StandardDS, StandardElementDS, TARGET_ID_ROOT,
 };
 use retrace_dioxus::{
@@ -99,25 +99,20 @@ impl DioxusElementHandler for Button {
 /// Shows the control messages it was sent.
 #[derive(Default)]
 struct Echo {
-    heard: std::cell::RefCell<Vec<String>>,
+    heard: Rc<std::cell::RefCell<Vec<String>>>,
 }
 
 impl DioxusElementHandler for Echo {
-    fn render(&self, _element: &ElementRef) -> Element {
-        let heard = self.heard.borrow().join(" ");
+    fn render(&self, element: &ElementRef) -> Element {
+        let mut heard = self.heard.borrow_mut();
+        for (name, value) in element.take_messages() {
+            let n = value.as_number().unwrap_or_default();
+            heard.push(format!("{name}{n}"));
+        }
+        let heard = heard.join(" ");
         rsx! {
             output { "{heard}" }
         }
-    }
-    fn handle_control_message(
-        &self,
-        _element: &ElementRef,
-        name: &str,
-        value: &PropValue<'_>,
-    ) -> bool {
-        let n = value.as_number().unwrap_or_default();
-        self.heard.borrow_mut().push(format!("{name}{n}"));
-        true
     }
 }
 
@@ -265,13 +260,28 @@ fn container_properties_are_css() {
 #[test]
 fn control_messages_reach_the_handler() {
     let ds = StandardElementDS::new();
+    let listener = Arc::new(Mutex::new(None::<Arc<dyn Listener>>));
+    let builds = Arc::new(AtomicUsize::new(0));
+    let (l, b) = (listener.clone(), builds.clone());
     let mut f = Fixture::new(move |site| {
+        *l.lock().unwrap() = Some(site.context().refresh_listener());
+        let n = b.fetch_add(1, Ordering::Relaxed) as f64;
         let echo = ds.icon(site, "echo");
-        echo.send_message("go", 1.into());
-        echo.send_message("go", 2.into());
+        echo.send_message("go", (2.0 * n + 1.0).into());
+        echo.send_message("go", (2.0 * n + 2.0).into());
     });
+    // Sent as the element was created, before its component rendered: kept for it.
     assert!(
         f.html().contains("<output>go1 go2</output>"),
+        "{}",
+        f.html()
+    );
+
+    // Sent later: the element renders again, and takes them.
+    listener.lock().unwrap().clone().unwrap().fire();
+    f.session.handle(Message::Ping(TARGET_ID_ROOT));
+    assert!(
+        f.html().contains("<output>go1 go2 go3 go4</output>"),
         "{}",
         f.html()
     );
@@ -322,7 +332,7 @@ fn pings_are_answered_with_pongs_that_process_refreshes() {
     let listener = Arc::new(Mutex::new(None::<Arc<dyn Listener>>));
     let (b, l) = (builds.clone(), listener.clone());
     let mut f = Fixture::new(move |site| {
-        let n = b.fetch_add(1, Ordering::Relaxed);
+        let n = b.fetch_add(1, Ordering::Relaxed) as f64;
         *l.lock().unwrap() = Some(site.context().refresh_listener());
         ds.button(site, "plain", "ok")
             .label()

@@ -6,7 +6,6 @@
 use std::rc::Rc;
 
 use dioxus::prelude::*;
-use retrace::PropValue;
 
 use crate::element::ElementRef;
 
@@ -35,20 +34,6 @@ pub trait DioxusElementHandler: 'static {
     /// [`send_value`](crate::DioxusElement::send_value), usually from Dioxus event
     /// handlers that hold a clone of `element`.
     fn render(&self, element: &ElementRef) -> Element;
-
-    /// Handle an ad-hoc message from the application's control.  See
-    /// [`ElementAppUpdateSink::send_element_message`](retrace::ElementAppUpdateSink::send_element_message).
-    /// Returns `true` if the element has to be rendered again.  The default ignores the
-    /// message.
-    fn handle_control_message(
-        &self,
-        element: &ElementRef,
-        name: &str,
-        value: &PropValue<'_>,
-    ) -> bool {
-        let _ = (element, name, value);
-        false
-    }
 }
 
 /// Creates the handler for each new element of one kind.  The host keeps one of these

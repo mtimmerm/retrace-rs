@@ -45,11 +45,11 @@
 //! - [`render`](DioxusElementHandler::render) is the body of the element's own
 //!   component, [`RetraceElement`].  It reads the element's state, renders the content
 //!   of its slots where it wants them (each a [`Slot`], which renders its items in
-//!   place), and may use hooks for state of its own.  Its event handlers report the user's input to the
-//!   application with [`send_event`](DioxusElement::send_event) and
-//!   [`send_value`](DioxusElement::send_value).
-//! - [`handle_control_message`](DioxusElementHandler::handle_control_message) receives
-//!   the ad-hoc messages that the application's control sends.
+//!   place), and may use hooks for state of its own.  Its event handlers report the
+//!   user's input to the application with [`send_event`](DioxusElement::send_event)
+//!   and [`send_value`](DioxusElement::send_value).
+//! - It takes the ad-hoc messages that the application's control sends with
+//!   [`take_messages`](DioxusElement::take_messages); each renders the element again.
 //!
 //! An element's component is keyed by the element, not its ID, and slots hold the
 //! elements themselves: an element whose ID the application reuses for a new one stays

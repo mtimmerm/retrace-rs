@@ -156,6 +156,8 @@ pub struct DioxusElement {
     router: Weak<dyn InputRouter>,
     state: RefCell<ElementState>,
     detached: Cell<bool>,
+    /// Messages from the application's control, until they are taken.
+    messages: RefCell<Vec<(Rc<str>, PropValue<'static>)>>,
     /// Marks the element's component for rendering, while it is mounted.
     invalidate: RefCell<Option<Arc<dyn Fn() + Send + Sync>>>,
     /// The element itself, for the component that renders it.
@@ -231,6 +233,18 @@ impl DioxusElement {
         });
     }
 
+    /// Take the ad-hoc messages that the application's control has sent the element
+    /// (see
+    /// [`ElementAppUpdateSink::send_element_message`](retrace::ElementAppUpdateSink::send_element_message))
+    /// since they were last taken, in order.
+    ///
+    /// A message renders the element again, so its component can take the messages as
+    /// it renders.  They are kept until they are taken: those sent as the application
+    /// creates the element are there when the component first renders.
+    pub fn take_messages(&self) -> Vec<(Rc<str>, PropValue<'static>)> {
+        self.messages.take()
+    }
+
     /// Render the element again, if it is mounted.
     pub fn invalidate(&self) {
         if let Some(invalidate) = &*self.invalidate.borrow() {
@@ -254,6 +268,15 @@ impl DioxusElement {
 
     pub(crate) fn detach(&self) {
         self.detached.set(true);
+    }
+
+    /// Keep a message from the application's control, whose name is interned, until
+    /// the element's component takes it.
+    pub(crate) fn queue_message(&self, name: Rc<str>, value: &PropValue<'_>) {
+        self.messages
+            .borrow_mut()
+            .push((name, value.clone_static()));
+        self.invalidate();
     }
 
     /// Set the property `name`, which is interned.
@@ -308,6 +331,7 @@ impl ElementRef {
             router,
             state: RefCell::default(),
             detached: Cell::new(false),
+            messages: RefCell::default(),
             invalidate: RefCell::default(),
             this: this.clone(),
         }))
@@ -316,13 +340,6 @@ impl ElementRef {
     /// The element as a slot item.
     pub(crate) fn renderable(&self) -> Rc<dyn Renderable> {
         self.0.clone()
-    }
-
-    /// Give a message from the application's control to the element's handler.
-    pub(crate) fn handle_control_message(&self, name: &str, value: &PropValue<'_>) {
-        if self.handler.handle_control_message(self, name, value) {
-            self.invalidate();
-        }
     }
 }
 
