@@ -235,7 +235,6 @@ fn input_reaches_the_application_and_changes_render_again() {
 
     // The column is element 1, and the button 2.
     let button = f.session.element(2).unwrap();
-    assert_eq!(button.iface(), "button");
     button.send_event(INPUT_CLICK);
     assert_eq!(clicks.load(Ordering::Relaxed), 1);
     assert!(
@@ -484,12 +483,12 @@ fn windows_keep_their_components_when_a_window_below_is_removed() {
 
 #[test]
 fn a_reused_id_gets_a_new_component_even_without_a_render_in_between() {
-    /// Counts the components mounted for it.
-    struct Counted(Arc<AtomicUsize>);
+    /// Counts the components mounted for it, and shows its style.
+    struct Counted(Arc<AtomicUsize>, &'static str);
     impl DioxusElementHandler for Counted {
-        fn render(&self, element: &ElementRef) -> Element {
+        fn render(&self, _element: &ElementRef) -> Element {
             use_hook(|| self.0.fetch_add(1, Ordering::Relaxed));
-            let style = element.style().to_owned();
+            let style = self.1;
             rsx! {
                 section { "{style}" }
             }
@@ -511,13 +510,13 @@ fn a_reused_id_gets_a_new_component_even_without_a_render_in_between() {
             for name in ["x", "y"] {
                 let m = m.clone();
                 host.register("icon", name, move |_: &str, _: &str| {
-                    Rc::new(Counted(m.clone())) as Rc<dyn DioxusElementHandler>
+                    Rc::new(Counted(m.clone(), name)) as Rc<dyn DioxusElementHandler>
                 });
             }
         },
     );
     assert!(f.html().contains("<section>x</section>"));
-    let first_id = f.session.element(2).unwrap().id();
+    let first = f.session.element(2).unwrap();
 
     // Replace the icon twice, so that the second replacement reuses the first icon's
     // ID, without rendering in between.
@@ -527,7 +526,9 @@ fn a_reused_id_gets_a_new_component_even_without_a_render_in_between() {
         refresh.fire();
         f.session.handle(Message::Ping(TARGET_ID_ROOT));
     }
-    assert_eq!(f.session.element(first_id).unwrap().style(), "x");
+    // The first icon's ID now identifies the newest one.
+    assert_ne!(f.session.element(first.id()).unwrap(), first);
+    assert!(first.is_detached());
     assert!(f.html().contains("<section>x</section>"));
     // The new icon got a component of its own, rather than the old one's.
     assert_eq!(mounts.load(Ordering::Relaxed), 2);

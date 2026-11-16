@@ -151,8 +151,6 @@ struct ElementState {
 /// input is no longer reported.
 pub struct DioxusElement {
     id: ElementId,
-    iface: Rc<str>,
-    style: Rc<str>,
     handler: Rc<dyn DioxusElementHandler>,
     error_reporter: Arc<dyn ErrorReporter>,
     router: Weak<dyn InputRouter>,
@@ -168,16 +166,6 @@ impl DioxusElement {
     /// The element's ID.
     pub fn id(&self) -> ElementId {
         self.id
-    }
-
-    /// The element's interface name.
-    pub fn iface(&self) -> &str {
-        &self.iface
-    }
-
-    /// The element's style.
-    pub fn style(&self) -> &str {
-        &self.style
     }
 
     /// The reporter for errors in the element, such as invalid property values.
@@ -306,20 +294,15 @@ impl DioxusElement {
 pub struct ElementRef(Rc<DioxusElement>);
 
 impl ElementRef {
-    /// Create an element, with no properties, listeners, or slot content.  Its `iface`
-    /// and `style` are interned.
+    /// Create an element, with no properties, listeners, or slot content.
     pub(crate) fn new(
         id: ElementId,
-        iface: Rc<str>,
-        style: Rc<str>,
         handler: Rc<dyn DioxusElementHandler>,
         error_reporter: Arc<dyn ErrorReporter>,
         router: Weak<dyn InputRouter>,
     ) -> Self {
         Self(Rc::new_cyclic(|this| DioxusElement {
             id,
-            iface,
-            style,
             handler,
             error_reporter,
             router,
@@ -381,7 +364,7 @@ impl PartialEq for ElementRef {
 
 impl fmt::Debug for ElementRef {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "#{} {}/{}", self.id, self.iface, self.style)
+        write!(f, "#{}", self.id)
     }
 }
 

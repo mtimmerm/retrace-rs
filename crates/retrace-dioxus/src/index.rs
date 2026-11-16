@@ -65,8 +65,8 @@ pub(crate) struct ElementIndex {
     error_reporter: Arc<dyn ErrorReporter>,
     /// Where the elements report input.
     router: Weak<dyn InputRouter>,
-    /// One copy of every name the elements use: interfaces, styles, and the names of
-    /// properties, listeners, and slots.  There are few, so they are kept for as long as
+    /// One copy of every name the elements use: the names of properties, listeners,
+    /// and slots.  There are few, so they are kept for as long as
     /// the index.
     names: HashSet<Rc<str>>,
     /// The canonical item for each run of text in the UI, while it is in use.
@@ -80,11 +80,8 @@ impl ElementIndex {
         error_reporter: Arc<dyn ErrorReporter>,
         router: Weak<dyn InputRouter>,
     ) -> Self {
-        let mut names = HashSet::new();
         let root = ElementRef::new(
             TARGET_ID_ROOT,
-            intern(&mut names, "app"),
-            intern(&mut names, "root"),
             Rc::new(AppRoot),
             error_reporter.clone(),
             router.clone(),
@@ -95,7 +92,7 @@ impl ElementIndex {
             factories,
             error_reporter,
             router,
-            names,
+            names: HashSet::new(),
             texts: WeakValueHashMap::new(),
         }
     }
@@ -110,9 +107,16 @@ impl ElementIndex {
         item
     }
 
-    /// The one copy of `name`.
+    /// The one copy of `name`, added if it isn't there yet.
     fn intern(&mut self, name: &str) -> Rc<str> {
-        intern(&mut self.names, name)
+        match self.names.get(name) {
+            Some(interned) => interned.clone(),
+            None => {
+                let interned: Rc<str> = name.into();
+                self.names.insert(interned.clone());
+                interned
+            }
+        }
     }
 
     /// The root element, whose main slot holds the app's windows.
@@ -159,8 +163,6 @@ impl ElementIndex {
         };
         let element = ElementRef::new(
             id,
-            self.intern(iface),
-            self.intern(style),
             handler,
             self.error_reporter.clone(),
             self.router.clone(),
@@ -197,18 +199,6 @@ impl ElementIndex {
         self.root.set_slot(main, Slot::default());
         for (_, element) in self.elements.drain() {
             element.detach();
-        }
-    }
-}
-
-/// The one copy of `name` in `names`, added if it isn't there yet.
-fn intern(names: &mut HashSet<Rc<str>>, name: &str) -> Rc<str> {
-    match names.get(name) {
-        Some(interned) => interned.clone(),
-        None => {
-            let interned: Rc<str> = name.into();
-            names.insert(interned.clone());
-            interned
         }
     }
 }
@@ -368,12 +358,8 @@ mod tests {
             index.set_listeners(id, &["!", "="]);
             index.set_slot(id, "label", Slot::default());
         }
-        // "app" and "root" for the root, then the interface, style, two properties, two
-        // listeners, and a slot, once each.
-        assert_eq!(index.names.len(), 2 + 2 + 2 + 2 + 1);
-        let one = index.get(1).unwrap();
-        let two = index.get(2).unwrap();
-        assert!(std::ptr::eq(one.iface(), two.iface()));
+        // Two properties, two listeners, and a slot, once each.
+        assert_eq!(index.names.len(), 2 + 2 + 1);
     }
 
     #[test]
