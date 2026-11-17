@@ -1,28 +1,27 @@
-//! The host: the registry of element factories, and the launcher of apps.
+//! The host: the registry of renderers, and the launcher of apps.
 //!
 //! See the crate documentation for an overview.
 
-use std::rc::Rc;
 use std::sync::Arc;
 
 use dioxus::prelude::*;
 use parking_lot::Mutex;
 use retrace::{ElementAppHandler, ElementUiHost, ErrorReporter, IFACE_CONTAINER};
 
-use crate::handler::{DioxusElementFactory, DioxusElementHandler};
-use crate::index::FactoryMap;
+use crate::index::RendererMap;
+use crate::renderer::DioxusRetraceRenderer;
 use crate::session::{AppSession, AppView};
-use crate::standard_containers::{ColElement, RowElement, StackElement};
+use crate::standard_containers::{render_col, render_row, render_stack};
 
 /// The [`ElementUiHost`] for Dioxus: presents an application with Dioxus, on whatever
 /// platform the application enables in its `dioxus` dependency (`desktop`, `web`, and
 /// so on).
 ///
-/// Before running, register a [`DioxusElementFactory`] for each exact `iface`/`style`
-/// combination that the application uses, beyond the standard containers
-/// (`container/row`, `container/col`, and `container/stack`; see
+/// Before running, [`register`](Self::register) a renderer for each exact
+/// `iface`/`style` combination that the application uses, beyond the standard
+/// containers (`container/row`, `container/col`, and `container/stack`; see
 /// [the standard containers](crate#the-standard-containers)), which are registered
-/// from the start.  An element without a factory is reported to the host's error
+/// from the start.  An element without a renderer is reported to the host's error
 /// reporter and renders nothing.
 ///
 /// [`run`](ElementUiHost::run) launches Dioxus with the app filling its window.  To put
@@ -30,9 +29,9 @@ use crate::standard_containers::{ColElement, RowElement, StackElement};
 /// and present it with [`AppView`].
 #[derive(Clone)]
 pub struct DioxusAppUiHost {
-    /// Shared with the sessions, and copied only if a factory is registered after one is
-    /// made.
-    factories: Arc<FactoryMap>,
+    /// Shared with the sessions, and copied only if a renderer is registered after one
+    /// is made.
+    renderers: Arc<RendererMap>,
     error_reporter: Arc<dyn ErrorReporter>,
     on_close: Option<Arc<dyn Fn() + Send + Sync>>,
 }
@@ -42,31 +41,20 @@ impl DioxusAppUiHost {
     /// containers registered.
     pub fn new(error_reporter: Arc<dyn ErrorReporter>) -> Self {
         let mut host = Self {
-            factories: Arc::default(),
+            renderers: Arc::default(),
             error_reporter,
             on_close: None,
         };
-        host.register(IFACE_CONTAINER, "row", |_: &str, _: &str| {
-            Rc::new(RowElement) as Rc<dyn DioxusElementHandler>
-        });
-        host.register(IFACE_CONTAINER, "col", |_: &str, _: &str| {
-            Rc::new(ColElement) as Rc<dyn DioxusElementHandler>
-        });
-        host.register(IFACE_CONTAINER, "stack", |_: &str, _: &str| {
-            Rc::new(StackElement) as Rc<dyn DioxusElementHandler>
-        });
+        host.register(IFACE_CONTAINER, "row", Arc::new(render_row));
+        host.register(IFACE_CONTAINER, "col", Arc::new(render_col));
+        host.register(IFACE_CONTAINER, "stack", Arc::new(render_stack));
         host
     }
 
-    /// Register the factory for elements with the given `iface` and `style`, replacing
+    /// Register the renderer of elements with the given `iface` and `style`, replacing
     /// any registered before.
-    pub fn register(
-        &mut self,
-        iface: &str,
-        style: &str,
-        factory: impl DioxusElementFactory + 'static,
-    ) {
-        Arc::make_mut(&mut self.factories).insert(iface, style, Arc::new(factory));
+    pub fn register(&mut self, iface: &str, style: &str, renderer: DioxusRetraceRenderer) {
+        Arc::make_mut(&mut self.renderers).insert(iface, style, renderer);
     }
 
     /// Call `on_close` when the application closes the app, after its handler is
@@ -80,7 +68,7 @@ impl DioxusAppUiHost {
     pub fn session(&self, app_handler: Box<dyn ElementAppHandler>) -> AppSession {
         AppSession::new(
             app_handler,
-            self.factories.clone(),
+            self.renderers.clone(),
             self.error_reporter.clone(),
             self.on_close.clone(),
         )

@@ -6,7 +6,6 @@ use dioxus::prelude::*;
 use retrace::{PropValue, SLOT_MAIN};
 
 use crate::element::ElementRef;
-use crate::handler::DioxusElementHandler;
 
 /// The property for the space between a container's children: a number of pixels, or
 /// any CSS length.
@@ -42,59 +41,52 @@ fn flex_style(element: &ElementRef, direction: &str) -> String {
     )
 }
 
-/// Arranges the children in its main slot in a row, with the browser's flex layout.
-/// The `gap`, `justify`, and `align` properties are passed on as CSS.
-pub struct RowElement;
-
-impl DioxusElementHandler for RowElement {
-    fn render(&self, element: &ElementRef) -> Element {
-        rsx! {
-            div { class: "retrace-container retrace-row", style: flex_style(element, "row"),
-                {element.slot(SLOT_MAIN).render()}
-            }
+/// Renders a row: the children in the container's main slot, in a row, with the
+/// browser's flex layout.  The `gap`, `justify`, and `align` properties are passed on as
+/// CSS.
+pub fn render_row(_iface: &str, _style: &str, element: ReadSignal<ElementRef>) -> Element {
+    let element = element();
+    rsx! {
+        div { class: "retrace-container retrace-row", style: flex_style(&element, "row"),
+            {element.slot(SLOT_MAIN).render()}
         }
     }
 }
 
-/// Arranges the children in its main slot in a column, like [`RowElement`].
-pub struct ColElement;
-
-impl DioxusElementHandler for ColElement {
-    fn render(&self, element: &ElementRef) -> Element {
-        rsx! {
-            div {
-                class: "retrace-container retrace-col",
-                style: flex_style(element, "column"),
-                {element.slot(SLOT_MAIN).render()}
-            }
+/// Renders a column: the children in the container's main slot, in a column, like
+/// [`render_row`].
+pub fn render_col(_iface: &str, _style: &str, element: ReadSignal<ElementRef>) -> Element {
+    let element = element();
+    rsx! {
+        div {
+            class: "retrace-container retrace-col",
+            style: flex_style(&element, "column"),
+            {element.slot(SLOT_MAIN).render()}
         }
     }
 }
 
-/// Renders the children in its main slot in the same place, the last on top, in a
-/// one-cell grid.  The `justify` property places them horizontally and `align`
-/// vertically (as CSS `justify-items` and `align-items`).
-pub struct StackElement;
-
-impl DioxusElementHandler for StackElement {
-    fn render(&self, element: &ElementRef) -> Element {
-        let style = format!(
-            "display: grid; grid-template-areas: \"stack\"; {}{}",
-            css("justify-items", &element.prop(PROP_JUSTIFY)),
-            css("align-items", &element.prop(PROP_ALIGN)),
-        );
-        let items = element
-            .slot(SLOT_MAIN)
-            .iter_keyed()
-            .collect::<Result<Vec<_>, _>>()?;
-        rsx! {
-            div { class: "retrace-container retrace-stack", style,
-                for item in items {
-                    div {
-                        key: "{item.key.as_deref().unwrap_or_default()}",
-                        style: "grid-area: stack;",
-                        {item}
-                    }
+/// Renders a stack: the children in the container's main slot in the same place, the
+/// last on top, in a one-cell grid.  The `justify` property places them horizontally
+/// and `align` vertically (as CSS `justify-items` and `align-items`).
+pub fn render_stack(_iface: &str, _style: &str, element: ReadSignal<ElementRef>) -> Element {
+    let element = element();
+    let style = format!(
+        "display: grid; grid-template-areas: \"stack\"; {}{}",
+        css("justify-items", &element.prop(PROP_JUSTIFY)),
+        css("align-items", &element.prop(PROP_ALIGN)),
+    );
+    let items = element
+        .slot(SLOT_MAIN)
+        .iter_keyed()
+        .collect::<Result<Vec<_>, _>>()?;
+    rsx! {
+        div { class: "retrace-container retrace-stack", style,
+            for item in items {
+                div {
+                    key: "{item.key.as_deref().unwrap_or_default()}",
+                    style: "grid-area: stack;",
+                    {item}
                 }
             }
         }

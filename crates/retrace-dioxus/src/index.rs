@@ -17,36 +17,30 @@ use retrace::{
 };
 use weak_table::WeakValueHashMap;
 
-use crate::app_root::AppRoot;
+use crate::app_root::render_app_root;
 use crate::element::{ElementRef, InputRouter, Renderable, Slot, TextItem};
-use crate::handler::{DioxusElementFactory, DioxusElementHandler};
+use crate::renderer::{DioxusRetraceRenderer, Registration};
 
-/// The registered [`DioxusElementFactory`]s, by interface and then style: the exact
-/// `iface`/`style` combinations they create handlers for.  Looking a factory up allocates
-/// nothing.
+/// The registered renderers, by interface and then style: the exact `iface`/`style`
+/// combinations they render.  Looking a renderer up allocates nothing.
 #[derive(Clone, Default)]
-pub(crate) struct FactoryMap(HashMap<Box<str>, StyleFactories>);
+pub(crate) struct RendererMap(HashMap<Box<str>, StyleRenderers>);
 
-/// The factories for one interface, by style.
-type StyleFactories = HashMap<Box<str>, Arc<dyn DioxusElementFactory>>;
+/// The renderers for one interface, by style.
+type StyleRenderers = HashMap<Box<str>, Arc<Registration>>;
 
-impl FactoryMap {
-    /// The factory for `iface` and `style`, if one is registered.
-    pub(crate) fn get(&self, iface: &str, style: &str) -> Option<&Arc<dyn DioxusElementFactory>> {
+impl RendererMap {
+    /// The renderer registered for `iface` and `style`, if any.
+    pub(crate) fn get(&self, iface: &str, style: &str) -> Option<&Arc<Registration>> {
         self.0.get(iface)?.get(style)
     }
 
-    /// Register `factory` for `iface` and `style`, replacing any registered before.
-    pub(crate) fn insert(
-        &mut self,
-        iface: &str,
-        style: &str,
-        factory: Arc<dyn DioxusElementFactory>,
-    ) {
+    /// Register `renderer` for `iface` and `style`, replacing any registered before.
+    pub(crate) fn insert(&mut self, iface: &str, style: &str, renderer: DioxusRetraceRenderer) {
         self.0
             .entry(iface.into())
             .or_default()
-            .insert(style.into(), factory);
+            .insert(style.into(), Registration::new(iface, style, renderer));
     }
 }
 
@@ -61,7 +55,7 @@ pub(crate) struct ElementIndex {
     root: ElementRef,
     /// The element that each ID currently identifies.
     elements: HashMap<ElementId, ElementRef>,
-    factories: Arc<FactoryMap>,
+    renderers: Arc<RendererMap>,
     error_reporter: Arc<dyn ErrorReporter>,
     /// Where the elements report input.
     router: Weak<dyn InputRouter>,
@@ -76,20 +70,20 @@ pub(crate) struct ElementIndex {
 impl ElementIndex {
     /// An empty index: just the root.
     pub(crate) fn new(
-        factories: Arc<FactoryMap>,
+        renderers: Arc<RendererMap>,
         error_reporter: Arc<dyn ErrorReporter>,
         router: Weak<dyn InputRouter>,
     ) -> Self {
         let root = ElementRef::new(
             TARGET_ID_ROOT,
-            Rc::new(AppRoot),
+            Registration::new("app", "root", Arc::new(render_app_root)),
             error_reporter.clone(),
             router.clone(),
         );
         Self {
             root,
             elements: HashMap::new(),
-            factories,
+            renderers,
             error_reporter,
             router,
             names: HashSet::new(),
@@ -134,8 +128,8 @@ impl ElementIndex {
         }
     }
 
-    /// Create the element `id`, with the handler that the registered factory makes, or
-    /// a stand-in if there is none.  An element that already had the ID is detached: it
+    /// Create the element `id`, rendered by the renderer registered for its interface and
+    /// style, or by one that renders nothing if there is none.  An element that already had the ID is detached: it
     /// stays wherever it is in the UI, but is no longer reachable by its ID.
     fn create(&mut self, id: ElementId, iface: &str, style: &str) {
         if id == TARGET_ID_ROOT {
@@ -148,8 +142,8 @@ impl ElementIndex {
             );
             return;
         }
-        let handler: Rc<dyn DioxusElementHandler> = match self.factories.get(iface, style) {
-            Some(factory) => factory.create(iface, style),
+        let registration = match self.renderers.get(iface, style) {
+            Some(registration) => registration.clone(),
             None => {
                 self.error_reporter.report(
                     "Creating an element",
@@ -158,12 +152,12 @@ impl ElementIndex {
                         style: style.to_owned(),
                     },
                 );
-                Rc::new(UnsupportedHandler)
+                Registration::new(iface, style, Arc::new(render_unsupported))
             }
         };
         let element = ElementRef::new(
             id,
-            handler,
+            registration,
             self.error_reporter.clone(),
             self.router.clone(),
         );
@@ -282,7 +276,7 @@ impl ElementContentSink for SlotCollector<'_> {
 // Errors, and unsupported elements
 //=============================================================================
 
-/// The error reported when an application creates an element for which no factory is
+/// The error reported when an application creates an element for which no renderer is
 /// registered.
 #[derive(Debug)]
 pub struct UnsupportedElement {
@@ -296,7 +290,7 @@ impl fmt::Display for UnsupportedElement {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
-            "no handler is registered for elements with iface {:?} and style {:?}",
+            "no renderer is registered for elements with iface {:?} and style {:?}",
             self.iface, self.style
         )
     }
@@ -326,15 +320,11 @@ impl fmt::Display for RootIsPresenters {
 
 impl Error for RootIsPresenters {}
 
-/// The handler that stands in for an element with no registered factory: it renders
-/// nothing, but the element keeps its properties, listeners, and slots like any other,
-/// so the rest of the UI is unaffected.
-pub struct UnsupportedHandler;
-
-impl DioxusElementHandler for UnsupportedHandler {
-    fn render(&self, _element: &ElementRef) -> Element {
-        rsx! {}
-    }
+/// The renderer of an element with no registered renderer: it renders nothing, but the
+/// element keeps its properties, listeners, and slots like any other, so the rest of
+/// the UI is unaffected.
+fn render_unsupported(_iface: &str, _style: &str, _element: ReadSignal<ElementRef>) -> Element {
+    rsx! {}
 }
 
 #[cfg(test)]

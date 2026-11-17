@@ -14,9 +14,7 @@ use retrace::{
     EncapsulatedComponent, ErrorReporter, INPUT_CLICK, LayoutArea, Listener,
     RetraceElementAppHandler, SLOT_LABEL, StandardDS, StandardElementDS, TARGET_ID_ROOT,
 };
-use retrace_dioxus::{
-    AppSession, DioxusAppUiHost, DioxusElementHandler, ElementRef, Message, RetraceElement,
-};
+use retrace_dioxus::{AppSession, DioxusAppUiHost, ElementRef, Message, RetraceElement};
 
 // ---------------------------------------------------------------------------
 // A Retrace application made of a closure
@@ -76,43 +74,43 @@ impl ErrorReporter for Errors {
 }
 
 // ---------------------------------------------------------------------------
-// Element handlers
+// Renderers
 // ---------------------------------------------------------------------------
 
 /// A button: its label in an HTML button, which reports clicks when they are listened
-/// for.
-struct Button;
-
-impl DioxusElementHandler for Button {
-    fn render(&self, element: &ElementRef) -> Element {
-        let clicked = element.clone();
-        rsx! {
-            button {
-                disabled: !element.listens_for(INPUT_CLICK),
-                onclick: move |_| clicked.send_event(INPUT_CLICK),
-                {element.slot(SLOT_LABEL).render()}
-            }
+/// for.  A component of its own, which reads the element's signal.
+#[component]
+fn Button(element: ReadSignal<ElementRef>) -> Element {
+    let element = element();
+    let clicked = element.clone();
+    rsx! {
+        button {
+            disabled: !element.listens_for(INPUT_CLICK),
+            onclick: move |_| clicked.send_event(INPUT_CLICK),
+            {element.slot(SLOT_LABEL).render()}
         }
     }
 }
 
-/// Shows the control messages it was sent.
-#[derive(Default)]
-struct Echo {
-    heard: Rc<std::cell::RefCell<Vec<String>>>,
+/// Renders a [`Button`].
+fn render_button(_iface: &str, _style: &str, element: ReadSignal<ElementRef>) -> Element {
+    rsx! {
+        Button { element }
+    }
 }
 
-impl DioxusElementHandler for Echo {
-    fn render(&self, element: &ElementRef) -> Element {
-        let mut heard = self.heard.borrow_mut();
-        for (name, value) in element.take_messages() {
-            let n = value.as_number().unwrap_or_default();
-            heard.push(format!("{name}{n}"));
-        }
-        let heard = heard.join(" ");
-        rsx! {
-            output { "{heard}" }
-        }
+/// Shows the control messages it was sent: rendered in the element's own component,
+/// with a hook for what it heard.
+fn render_echo(_iface: &str, _style: &str, element: ReadSignal<ElementRef>) -> Element {
+    let heard = use_hook(|| Rc::new(std::cell::RefCell::new(Vec::<String>::new())));
+    let mut heard = heard.borrow_mut();
+    for (name, value) in element().take_messages() {
+        let n = value.as_number().unwrap_or_default();
+        heard.push(format!("{name}{n}"));
+    }
+    let heard = heard.join(" ");
+    rsx! {
+        output { "{heard}" }
     }
 }
 
@@ -148,12 +146,8 @@ impl Fixture {
     ) -> Self {
         let errors = Arc::new(Errors::default());
         let mut host = DioxusAppUiHost::new(errors.clone());
-        host.register("button", "plain", |_: &str, _: &str| {
-            Rc::new(Button) as Rc<dyn DioxusElementHandler>
-        });
-        host.register("icon", "echo", |_: &str, _: &str| {
-            Rc::new(Echo::default()) as Rc<dyn DioxusElementHandler>
-        });
+        host.register("button", "plain", Arc::new(render_button));
+        host.register("icon", "echo", Arc::new(render_echo));
         configure(&mut host);
         let handler = RetraceElementAppHandler::new(
             Arc::new(procedure_root(build, in_window)),
@@ -297,7 +291,7 @@ fn unsupported_elements_are_reported_and_render_nothing() {
     assert_eq!(
         f.errors(),
         [
-            "Creating an element: no handler is registered for elements with iface \"button\" and style \"fancy\""
+            "Creating an element: no renderer is registered for elements with iface \"button\" and style \"fancy\""
         ]
     );
 }
@@ -398,21 +392,16 @@ fn an_element_whose_id_is_reused_stays_in_place_and_its_input_is_dropped() {
             std::cell::RefCell::new(Vec::new())
         };
     }
-    /// A button that records the elements it renders.
-    struct Recording;
-    impl DioxusElementHandler for Recording {
-        fn render(&self, element: &ElementRef) -> Element {
-            RENDERED.with_borrow_mut(|rendered| rendered.push(element.clone()));
-            Button.render(element)
-        }
+    /// Renders a button, and records the element.
+    fn render_recording(iface: &str, style: &str, element: ReadSignal<ElementRef>) -> Element {
+        RENDERED.with_borrow_mut(|rendered| rendered.push(element()));
+        render_button(iface, style, element)
     }
 
     let clicks = Arc::new(AtomicUsize::new(0));
     let errors = Arc::new(Errors::default());
     let mut host = DioxusAppUiHost::new(errors.clone());
-    host.register("button", "plain", |_: &str, _: &str| {
-        Rc::new(Recording) as Rc<dyn DioxusElementHandler>
-    });
+    host.register("button", "plain", Arc::new(render_recording));
     let session = host.session(Box::new(Reuser(clicks.clone())));
     session.create(LayoutArea::default());
 
@@ -442,18 +431,6 @@ fn an_element_whose_id_is_reused_stays_in_place_and_its_input_is_dropped() {
 
 #[test]
 fn windows_keep_their_components_when_a_window_below_is_removed() {
-    /// Counts the components mounted for it.
-    struct Counted(Arc<AtomicUsize>);
-    impl DioxusElementHandler for Counted {
-        fn render(&self, element: &ElementRef) -> Element {
-            use_hook(|| self.0.fetch_add(1, Ordering::Relaxed));
-            let label = element.slot(SLOT_LABEL).render();
-            rsx! {
-                section { {label} }
-            }
-        }
-    }
-
     let ds = StandardElementDS::new();
     let windows = Arc::new(Mutex::new(vec!["a", "b"]));
     let listener = Arc::new(Mutex::new(None::<Arc<dyn Listener>>));
@@ -471,9 +448,18 @@ fn windows_keep_their_components_when_a_window_below_is_removed() {
         }),
         false,
         move |host| {
-            host.register("button", "counted", move |_: &str, _: &str| {
-                Rc::new(Counted(m.clone())) as Rc<dyn DioxusElementHandler>
-            })
+            // Counts the components mounted for it.
+            host.register(
+                "button",
+                "counted",
+                Arc::new(move |_: &str, _: &str, element: ReadSignal<ElementRef>| {
+                    use_hook(|| m.fetch_add(1, Ordering::Relaxed));
+                    let label = element().slot(SLOT_LABEL).render();
+                    rsx! {
+                        section { {label} }
+                    }
+                }),
+            )
         },
     );
     let html = f.html();
@@ -493,18 +479,6 @@ fn windows_keep_their_components_when_a_window_below_is_removed() {
 
 #[test]
 fn a_reused_id_gets_a_new_component_even_without_a_render_in_between() {
-    /// Counts the components mounted for it, and shows its style.
-    struct Counted(Arc<AtomicUsize>, &'static str);
-    impl DioxusElementHandler for Counted {
-        fn render(&self, _element: &ElementRef) -> Element {
-            use_hook(|| self.0.fetch_add(1, Ordering::Relaxed));
-            let style = self.1;
-            rsx! {
-                section { "{style}" }
-            }
-        }
-    }
-
     let ds = StandardElementDS::new();
     let style = Arc::new(Mutex::new("x"));
     let listener = Arc::new(Mutex::new(None::<Arc<dyn Listener>>));
@@ -517,12 +491,17 @@ fn a_reused_id_gets_a_new_component_even_without_a_render_in_between() {
         }),
         true,
         move |host| {
-            for name in ["x", "y"] {
-                let m = m.clone();
-                host.register("icon", name, move |_: &str, _: &str| {
-                    Rc::new(Counted(m.clone(), name)) as Rc<dyn DioxusElementHandler>
-                });
-            }
+            // Counts the components mounted for it, and shows its style.
+            let counted = Arc::new(
+                move |_: &str, style: &str, _element: ReadSignal<ElementRef>| {
+                    use_hook(|| m.fetch_add(1, Ordering::Relaxed));
+                    rsx! {
+                        section { "{style}" }
+                    }
+                },
+            );
+            host.register("icon", "x", counted.clone());
+            host.register("icon", "y", counted);
         },
     );
     assert!(f.html().contains("<section>x</section>"));
@@ -592,15 +571,12 @@ fn a_slot_of_text_and_elements_renders_again() {
 #[test]
 fn unkeyed_items_render_each_in_a_node_of_its_own() {
     /// A list: each item, unkeyed, in an `li` of its own.
-    struct List;
-    impl DioxusElementHandler for List {
-        fn render(&self, element: &ElementRef) -> Element {
-            let items = element.slot(retrace::SLOT_MAIN);
-            rsx! {
-                ul {
-                    for (index , item) in items.iter_unkeyed().enumerate() {
-                        li { key: "{index}", {item} }
-                    }
+    fn render_list(_iface: &str, _style: &str, element: ReadSignal<ElementRef>) -> Element {
+        let items = element().slot(retrace::SLOT_MAIN);
+        rsx! {
+            ul {
+                for (index , item) in items.iter_unkeyed().enumerate() {
+                    li { key: "{index}", {item} }
                 }
             }
         }
@@ -618,11 +594,7 @@ fn unkeyed_items_render_each_in_a_node_of_its_own() {
             ds.button(items.next(), "plain", "ok").label().text("OK");
         }),
         true,
-        |host| {
-            host.register("list", "plain", |_: &str, _: &str| {
-                Rc::new(List) as Rc<dyn DioxusElementHandler>
-            })
-        },
+        |host| host.register("list", "plain", Arc::new(render_list)),
     );
     assert!(
         f.html()
@@ -635,4 +607,11 @@ fn unkeyed_items_render_each_in_a_node_of_its_own() {
     f.session.handle(Message::Ping(TARGET_ID_ROOT));
     assert!(f.html().contains("<li>y</li>"), "{}", f.html());
     assert!(f.errors().is_empty(), "{:?}", f.errors());
+}
+
+#[test]
+fn the_host_and_renderers_can_be_shared_between_threads() {
+    fn shareable<T: Send + Sync>() {}
+    shareable::<DioxusAppUiHost>();
+    shareable::<retrace_dioxus::DioxusRetraceRenderer>();
 }

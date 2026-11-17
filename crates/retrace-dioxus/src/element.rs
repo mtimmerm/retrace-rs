@@ -13,7 +13,7 @@ use dioxus::core::{DynamicNode, Template, TemplateNode, VComponent, VText};
 use dioxus::prelude::*;
 use retrace::{ElementAppHandler, ElementAppUpdateSink, ElementId, ErrorReporter, PropValue};
 
-use crate::handler::DioxusElementHandler;
+use crate::renderer::Registration;
 
 //=============================================================================
 // Input routing
@@ -82,18 +82,19 @@ impl Renderable for TextItem {
 }
 
 /// The content of one of an element's slots: a shared list of items, elements and runs
-/// of text, which a handler renders.
+/// of text, which a renderer renders.
 ///
-/// [`render`](Self::render) renders them all in place.  A handler that arranges them
+/// [`render`](Self::render) renders them all in place.  A renderer that arranges them
 /// itself renders each with [`iter_keyed`](Self::iter_keyed) as siblings, which Dioxus
 /// requires to be all keyed or all unkeyed, or with
 /// [`iter_unkeyed`](Self::iter_unkeyed) where each is the only child of a node of its
-/// own.  A handler that wraps each item in a node of its own renders them keyed, and
+/// own.  A renderer that wraps each item in a node of its own renders them keyed, and
 /// keys each wrapper with its item's key
 /// ([`VNodeInner::key`](dioxus::core::VNodeInner::key)).
 ///
-/// An element renders as its [`RetraceElement`] component, so a handler renders each of
-/// its slots, or each item in it, at most once: an element is rendered in one place.
+/// An element renders as its [`RetraceElement`] component, so a renderer renders each
+/// of its slots, or each item in it, at most once: an element is rendered in one
+/// place.
 #[derive(Clone, Default)]
 pub struct Slot(Rc<[Rc<dyn Renderable>]>);
 
@@ -142,7 +143,7 @@ struct ElementState {
     slots: Vec<(Rc<str>, Slot)>,
 }
 
-/// The presenter's record of an element: its identity, its handler, and the state that
+/// The presenter's record of an element: its identity, its renderer, and the state that
 /// the application set through the protocol.
 ///
 /// An element is held through an [`ElementRef`].  The slots that contain it hold it, so
@@ -151,15 +152,16 @@ struct ElementState {
 /// input is no longer reported.
 pub struct DioxusElement {
     id: ElementId,
-    handler: Rc<dyn DioxusElementHandler>,
+    registration: Arc<Registration>,
     error_reporter: Arc<dyn ErrorReporter>,
     router: Weak<dyn InputRouter>,
     state: RefCell<ElementState>,
     detached: Cell<bool>,
     /// Messages from the application's control, until they are taken.
     messages: RefCell<Vec<(Rc<str>, PropValue<'static>)>>,
-    /// Marks the element's component for rendering, while it is mounted.
-    invalidate: RefCell<Option<Arc<dyn Fn() + Send + Sync>>>,
+    /// The signal of the element that its component gives the renderer, while the
+    /// component is mounted: notified whenever the element changes.
+    signal: Cell<Option<Signal<ElementRef>>>,
     /// The element itself, for the component that renders it.
     this: Weak<DioxusElement>,
 }
@@ -238,17 +240,19 @@ impl DioxusElement {
     /// [`ElementAppUpdateSink::send_element_message`](retrace::ElementAppUpdateSink::send_element_message))
     /// since they were last taken, in order.
     ///
-    /// A message renders the element again, so its component can take the messages as
-    /// it renders.  They are kept until they are taken: those sent as the application
-    /// creates the element are there when the component first renders.
+    /// A message notifies the element's signal, so whatever read it renders again and
+    /// can take the messages.  They are kept until they are taken: those sent as the
+    /// application creates the element are there when it is first rendered.
     pub fn take_messages(&self) -> Vec<(Rc<str>, PropValue<'static>)> {
         self.messages.take()
     }
 
-    /// Render the element again, if it is mounted.
+    /// Notify the element's signal, so that whatever read it renders again.  The
+    /// presenter does whenever the element changes.
     pub fn invalidate(&self) {
-        if let Some(invalidate) = &*self.invalidate.borrow() {
-            invalidate();
+        if let Some(mut signal) = self.signal.get() {
+            // The value is the same element: writing it only notifies the readers.
+            signal.write();
         }
     }
 
@@ -310,8 +314,8 @@ impl DioxusElement {
     }
 }
 
-/// A shared reference to a [`DioxusElement`]: what slots hold, what a handler is given,
-/// and the prop of the element's component.  Two references are equal when they refer
+/// A shared reference to a [`DioxusElement`]: what slots hold, what the element's signal
+/// holds, and the prop of the element's component.  Two references are equal when they refer
 /// to the same element.
 #[derive(Clone)]
 pub struct ElementRef(Rc<DioxusElement>);
@@ -320,19 +324,19 @@ impl ElementRef {
     /// Create an element, with no properties, listeners, or slot content.
     pub(crate) fn new(
         id: ElementId,
-        handler: Rc<dyn DioxusElementHandler>,
+        registration: Arc<Registration>,
         error_reporter: Arc<dyn ErrorReporter>,
         router: Weak<dyn InputRouter>,
     ) -> Self {
         Self(Rc::new_cyclic(|this| DioxusElement {
             id,
-            handler,
+            registration,
             error_reporter,
             router,
             state: RefCell::default(),
             detached: Cell::new(false),
             messages: RefCell::default(),
-            invalidate: RefCell::default(),
+            signal: Cell::new(None),
             this: this.clone(),
         }))
     }
@@ -385,17 +389,120 @@ impl fmt::Debug for ElementRef {
     }
 }
 
-/// The component that renders an element, with its handler.
+/// The component that renders an element, with its renderer.
 ///
-/// It registers itself with the element, so that changes to the element render it
-/// again.  Slots key it by element, so an element whose ID is reused for a new one gets
-/// a component, and hook state, of its own.
+/// It gives the renderer a signal of the element, which the element notifies whenever
+/// it changes, so that whatever read the signal renders again.  Slots key the component
+/// by element, so an element whose ID is reused for a new one gets a component, and
+/// hook state, of its own.
 #[component]
 pub fn RetraceElement(element: ElementRef) -> Element {
-    use_hook(|| *element.invalidate.borrow_mut() = Some(dioxus::core::schedule_update()));
-    let mounted = element.clone();
-    use_drop(move || {
-        mounted.invalidate.borrow_mut().take();
+    let signal = use_hook(|| {
+        let signal = Signal::new(element.clone());
+        element.signal.set(Some(signal));
+        ReadSignal::from(signal)
     });
-    element.handler.clone().render(&element)
+    let mounted = element.clone();
+    use_drop(move || mounted.signal.set(None));
+    element.registration.clone().render(signal)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{AppSession, DioxusAppUiHost};
+    use dioxus::core::NoOpMutations;
+    use retrace::{
+        ElementAppConnection, ElementContentProvider, ElementContentSink, LayoutArea, SLOT_MAIN,
+        TARGET_ID_ROOT,
+    };
+
+    /// Places button 1 in the root when created, and on any input, empties the root
+    /// and gives ID 1 to a new button that it doesn't place.
+    struct Replacer;
+
+    /// Slot content: element 1, or nothing.
+    struct Content(bool);
+    impl ElementContentProvider for Content {
+        fn get_element_content(&mut self, sink: &mut dyn ElementContentSink) {
+            if self.0 {
+                sink.add_element(1);
+            }
+        }
+    }
+
+    impl ElementAppHandler for Replacer {
+        fn handle_create(
+            &mut self,
+            _connection: Arc<dyn ElementAppConnection>,
+            sink: &mut dyn ElementAppUpdateSink,
+            _layout_area: &LayoutArea,
+        ) {
+            sink.create_element(1, "button", "plain");
+            sink.set_element_slot(TARGET_ID_ROOT, SLOT_MAIN, &mut Content(true));
+        }
+        fn handle_input_event(
+            &mut self,
+            _target_id: ElementId,
+            sink: &mut dyn ElementAppUpdateSink,
+            _name: &str,
+        ) {
+            sink.set_element_slot(TARGET_ID_ROOT, SLOT_MAIN, &mut Content(false));
+            sink.create_element(1, "button", "plain");
+        }
+    }
+
+    struct Ignore;
+    impl ErrorReporter for Ignore {
+        fn report(&self, _context_message: &str, _error: &dyn std::error::Error) {}
+    }
+
+    /// Renders the root element.
+    #[component]
+    fn Root(session: AppSession) -> Element {
+        rsx! {
+            RetraceElement { element: session.root() }
+        }
+    }
+
+    /// A button that reads its element, so the component holds a signal of it.
+    fn render_button(_iface: &str, _style: &str, element: ReadSignal<ElementRef>) -> Element {
+        let element = element();
+        rsx! {
+            button { {element.slot("label").render()} }
+        }
+    }
+
+    #[test]
+    fn an_element_is_freed_once_it_is_replaced_and_its_component_unmounts() {
+        let mut host = DioxusAppUiHost::new(Arc::new(Ignore));
+        host.register("button", "plain", Arc::new(render_button));
+        let session = host.session(Box::new(Replacer));
+        session.create(LayoutArea::default());
+        let mut dom = VirtualDom::new_with_props(
+            Root,
+            RootProps {
+                session: session.clone(),
+            },
+        );
+        dom.rebuild_in_place();
+
+        let button = Rc::downgrade(&session.element(1).unwrap().0);
+        // Mounted: its component, its signal, the root's slot, and the index hold it.
+        assert!(button.upgrade().is_some());
+        assert!(button.upgrade().unwrap().signal.get().is_some());
+
+        // Removed from the root, and its ID given to a new element: once Dioxus renders,
+        // its component unmounts, and nothing holds it any more.
+        session.element(1).unwrap().send_event("go");
+        dom.process_events();
+        dom.render_immediate(&mut NoOpMutations);
+        assert!(
+            button.upgrade().is_none(),
+            "the replaced element is still alive"
+        );
+
+        // The new element with its ID is alive, held by the index.
+        assert!(session.element(1).is_some());
+    }
 }

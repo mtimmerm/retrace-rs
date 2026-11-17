@@ -18,7 +18,7 @@ use retrace::{
 };
 
 use crate::element::{ElementRef, InputRouter, RetraceElement};
-use crate::index::{ElementIndex, FactoryMap, IndexUpdater};
+use crate::index::{ElementIndex, IndexUpdater, RendererMap};
 
 //=============================================================================
 // Messages and the connection
@@ -123,10 +123,10 @@ impl PartialEq for AppSession {
 }
 
 impl AppSession {
-    /// A session for `handler`, whose elements are made by `factories`.
+    /// A session for `handler`, whose elements are rendered by `renderers`.
     pub(crate) fn new(
         handler: Box<dyn ElementAppHandler>,
-        factories: Arc<FactoryMap>,
+        renderers: Arc<RendererMap>,
         error_reporter: Arc<dyn ErrorReporter>,
         on_close: Option<Arc<dyn Fn() + Send + Sync>>,
     ) -> Self {
@@ -135,7 +135,7 @@ impl AppSession {
             let router: Weak<dyn InputRouter> = session.clone();
             SessionShared {
                 handler: RefCell::new(Some(handler)),
-                index: RefCell::new(ElementIndex::new(factories, error_reporter.clone(), router)),
+                index: RefCell::new(ElementIndex::new(renderers, error_reporter.clone(), router)),
                 error_reporter,
                 on_close,
                 sender,
