@@ -27,7 +27,8 @@ use crate::widget::{
 /// terminal, it is placed as the root's `justify` (horizontal) and `align` (vertical)
 /// properties say, centered unless they say otherwise.  The windows are drawn in order,
 /// so the last is on top, and only the top window receives input: keys, the mouse,
-/// and the focus.  A window under it loses the focus when another is put on top.
+/// and the focus.  It receives key presses even when nothing in it has the focus.  A
+/// window under it loses the focus when another is put on top.
 #[delegate_trait(ElementWidgetImplDelegate)]
 pub struct AppRoot {
     base: ElementWidgetBase,
@@ -163,7 +164,18 @@ impl ElementWidgetImpl for AppRoot {
     }
 
     fn handle_key(&self, event: &mut WidgetEvent<KeyEvent>) -> bool {
-        let changed = self.top.route_key(event);
+        if self.top.has_focus() {
+            let changed = self.top.route_key(event);
+            return self.after_routing(changed);
+        }
+        // Nothing has the focus: the top window gets the key anyway, without it, so
+        // that a window can take keys that nothing focused consumes.
+        let Some(window) = self.top_window() else {
+            return false;
+        };
+        event.focus = false;
+        let changed = window.handle_key(event);
+        event.focus = self.top.has_focus();
         self.after_routing(changed)
     }
 

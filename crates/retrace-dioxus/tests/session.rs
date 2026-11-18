@@ -615,3 +615,49 @@ fn the_host_and_renderers_can_be_shared_between_threads() {
     shareable::<DioxusAppUiHost>();
     shareable::<retrace_dioxus::DioxusRetraceRenderer>();
 }
+
+#[test]
+fn windows_are_panels_layers_and_popups() {
+    let ds = StandardElementDS::new();
+    let mut f = Fixture::new(move |site| {
+        let list = site.fragment();
+        ds.window(list.next(), "panel", "Panel")
+            .content()
+            .text("in a panel");
+        ds.window(list.next(), "layer", "Layer")
+            .content()
+            .text("in a layer");
+        ds.window(list.next(), "popup", "Popup")
+            .content()
+            .text("in a popup");
+    });
+    let html = f.html();
+    // A panel shows its title above its content; a layer doesn't, but has it as its
+    // tooltip.  Off the desktop, a popup is rendered exactly like a layer.
+    let window = |title: &str| {
+        let start = html.find(&format!("title=\"{title}\"")).unwrap();
+        let start = html[..start].rfind("<div").unwrap();
+        let window = &html[start..];
+        window[..window.find("</div>").unwrap()].to_owned()
+    };
+    let panel = window("Panel");
+    assert!(
+        panel.contains("class=\"retrace-window retrace-panel\""),
+        "{panel}"
+    );
+    assert!(panel.contains(">Panel"), "{panel}");
+    let layer = window("Layer");
+    assert!(
+        layer.contains("class=\"retrace-window retrace-layer\""),
+        "{layer}"
+    );
+    assert!(!layer.contains(">Layer"), "{layer}");
+    let popup = window("Popup");
+    assert_eq!(
+        popup
+            .replace("Popup", "Layer")
+            .replace("in a popup", "in a layer"),
+        layer
+    );
+    assert!(f.errors().is_empty(), "{:?}", f.errors());
+}

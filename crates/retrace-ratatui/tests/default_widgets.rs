@@ -15,8 +15,8 @@ use ratatui::style::Modifier;
 use retrace::{
     BuildResult, ChildPosition, ComponentBase, ComponentImpl, ComponentImplDelegate,
     DisplayControlExt, DisplayOnlyElementNode, ElementControl, ElementNodeImpl,
-    EncapsulatedComponent, ErrorReporter, RetraceElementAppHandler, SLOT_MAIN, SelectionControlExt,
-    StandardDS, StandardElementDS, refresh_lock,
+    EncapsulatedComponent, ErrorReporter, MSG_KEY, RetraceElementAppHandler, SLOT_MAIN,
+    SelectionControlExt, StandardDS, StandardElementDS, refresh_lock,
 };
 use retrace_ratatui::default_widgets::register_default_widgets;
 use retrace_ratatui::{AppSession, Message, RatatuiUiHost};
@@ -597,5 +597,153 @@ fn controls_hidden_by_a_select_keep_their_values() {
     session.handle(click(1, 0));
     session.draw().unwrap();
     assert_eq!(screen(&session), [" a   b", "a", "x"]);
+    assert!(errors.0.lock().unwrap().is_empty());
+}
+
+#[test]
+fn windows_are_panels_layers_and_popups() {
+    let ds = StandardElementDS::new();
+    let (mut session, errors) = session(12, 9, move |site| {
+        let col = site.fragment();
+        ds.window(col.next(), "panel", "Hi").content().text("hello");
+        let stack = ds.container(col.next(), "stack");
+        stack.init_str("height", ",");
+        let layers = stack.content().fragment();
+        layers.next().text("hidden");
+        ds.window(layers.next(), "popup", "Pop")
+            .content()
+            .text("up");
+    });
+    session.draw().unwrap();
+    assert_eq!(
+        screen(&session),
+        [
+            "╭ Hi ─╮",
+            "│hello│",
+            "╰─────╯",
+            "╭ Pop ─────╮",
+            "│up        │",
+            "│          │",
+            "│          │",
+            "│          │",
+            "╰──────────╯",
+        ]
+    );
+    assert!(errors.0.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_layer_fills_its_space_and_hides_what_is_behind_it() {
+    let ds = StandardElementDS::new();
+    let (mut session, errors) = session(8, 3, move |site| {
+        let stack = ds.container(site, "stack");
+        stack.init_str("height", ",");
+        let layers = stack.content().fragment();
+        layers.next().text("behind it");
+        ds.window(layers.next(), "layer", "ignored")
+            .content()
+            .text("front");
+    });
+    session.draw().unwrap();
+    assert_eq!(screen(&session), ["front", "", ""]);
+    assert!(errors.0.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_window_gets_the_clicks_its_contents_let_through() {
+    let ds = StandardElementDS::new();
+    let (seen, s) = seen();
+    let (mut session, errors) = session(12, 4, move |site| {
+        let window = ds.window(site, "panel", "W");
+        let col = window.content().fragment();
+        col.next().text("text");
+        let button = ds.button(col.next(), "bare", "b");
+        button.label().text("button");
+        if button.is_clicked() {
+            s.lock().unwrap().push("button".into());
+        }
+        if window.is_clicked() {
+            s.lock().unwrap().push("window".into());
+        }
+    });
+    session.draw().unwrap();
+    // The text lets a click through; the button takes its own.
+    session.handle(click(2, 1));
+    session.draw().unwrap();
+    session.handle(click(2, 2));
+    assert_eq!(*seen.lock().unwrap(), ["window", "button"]);
+    assert!(errors.0.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_window_reports_the_keys_its_contents_let_through() {
+    /// Builds the app's only window, at the root, so that it gets the keys, and records
+    /// the key messages it takes.
+    #[delegate_trait(ComponentImplDelegate)]
+    struct KeyWindow {
+        base: ComponentBase,
+        keys: Seen,
+    }
+    impl ComponentImpl for KeyWindow {
+        fn base(&self) -> &ComponentBase {
+            &self.base
+        }
+        fn build(&self, target: &dyn ChildPosition) -> BuildResult {
+            let window = StandardElementDS::new().window(target, "panel", "");
+            window.content().text("w");
+            if let Some((_, key)) = window.take_message(&[MSG_KEY]) {
+                let key = key.as_str().unwrap_or_default().to_owned();
+                self.keys.lock().unwrap().push(key);
+            }
+            Ok(())
+        }
+    }
+
+    let (keys, k) = seen();
+    let root = move |site: &dyn ChildPosition| {
+        site.set(KeyWindow {
+            base: ComponentBase::new(site.context().clone()),
+            keys: k.clone(),
+        });
+    };
+    let errors = Arc::new(Errors::default());
+    let handler = RetraceElementAppHandler::new(Arc::new(root), errors.clone());
+    let mut host = RatatuiUiHost::new(errors.clone());
+    register_default_widgets(&mut host);
+    let terminal = Terminal::new(TestBackend::new(8, 3)).unwrap();
+    let (mut session, _) = host.session(terminal, Box::new(handler));
+    session.draw().unwrap();
+    session.handle(Message::Event(Event::Key(KeyEvent::new(
+        KeyCode::Char('k'),
+        KeyModifiers::CONTROL | KeyModifiers::SHIFT,
+    ))));
+    session.handle(key(KeyCode::Enter));
+    // Tab moves the focus, and isn't reported.
+    session.handle(key(KeyCode::Tab));
+    assert_eq!(*keys.lock().unwrap(), ["Control+Shift+k", "Enter"]);
+    assert!(errors.0.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_popup_has_a_close_button_when_closing_it_is_listened_for() {
+    let ds = StandardElementDS::new();
+    let (seen, s) = seen();
+    let (mut session, errors) = session(14, 3, move |site| {
+        let popup = ds.window(site, "popup", "Pop");
+        popup.content().text("up");
+        if popup.close_requested() {
+            s.lock().unwrap().push("close".into());
+        }
+    });
+    session.draw().unwrap();
+    assert_eq!(
+        screen(&session),
+        ["╭ Pop ───[×]─╮", "│up          │", "╰────────────╯"]
+    );
+    // Pressing it asks the application to close the popup, which doesn't here.
+    session.handle(click(10, 0));
+    session.draw().unwrap();
+    assert_eq!(*seen.lock().unwrap(), ["close"]);
+    assert_eq!(screen(&session)[1], "│up          │");
     assert!(errors.0.lock().unwrap().is_empty());
 }

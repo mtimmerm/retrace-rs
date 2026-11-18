@@ -376,6 +376,7 @@
 //! | [`display`](IFACE_DISPLAY) | | | |
 //! | [`stringFormatter`](IFACE_STRING_FORMATTER) | `value` | | |
 //! | [`numberFormatter`](IFACE_NUMBER_FORMATTER) | `value` | | |
+//! | [`window`](IFACE_WINDOW) | `title` | main | [`INPUT_CLICK`], [`INPUT_REMOVE`] (a request to close it), messages ([`MSG_KEY`]) |
 //! | [`container`](IFACE_CONTAINER) | | `title`, main | |
 //! | [`image`](IFACE_IMAGE) | `src` | `description`, `alt` | |
 //! | [`list`](IFACE_LIST) | | main | |

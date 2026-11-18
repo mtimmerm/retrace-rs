@@ -71,15 +71,28 @@
 //! is a CSS value (`justify` is `justify-content`, or `justify-items` for a stack, and
 //! `align` is `align-items`).
 //!
+//! # The standard windows
+//!
+//! The `window` elements are registered from the start too: [`render_panel`] embeds a
+//! window in its layout, sized to its content, with its title above it;
+//! [`render_layer`] fills the space it's offered, hiding what's behind it; and
+//! [`render_popup`] opens a window of its own on the desktop platform, with the
+//! crate's `desktop` feature, and is rendered exactly like a layer elsewhere.  A click or key press that a window's content lets through is the
+//! window's: it reports the click, and the key as a `key` message named by
+//! [`key_name`], when the application listens for them.
+//!
 //! [Dioxus]: https://dioxuslabs.com
 
 mod app_root;
 mod element;
 mod host;
 mod index;
+#[cfg(feature = "desktop")]
+mod popup_window;
 mod renderer;
 mod session;
 mod standard_containers;
+mod windows;
 
 pub use element::*;
 pub use host::*;
@@ -87,3 +100,4 @@ pub use index::*;
 pub use renderer::*;
 pub use session::*;
 pub use standard_containers::*;
+pub use windows::*;

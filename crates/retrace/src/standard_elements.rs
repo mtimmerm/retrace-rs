@@ -14,13 +14,16 @@ use crate::element::{
     ElementNodeImplDelegate,
 };
 use crate::prop_value::PropValue;
-use crate::protocol::{INPUT_CLICK, INPUT_COLLAPSE, INPUT_EXPAND, INPUT_VALUE, SLOT_MAIN};
+use crate::protocol::{
+    INPUT_CLICK, INPUT_COLLAPSE, INPUT_EXPAND, INPUT_REMOVE, INPUT_VALUE, SLOT_MAIN,
+};
 use crate::standard_controls::{
     BooleanComponent, ButtonComponent, ButtonControl, ContainerComponent, ContainerControl,
     DisplayComponent, DisplayControl, ExpanderComponent, ExpanderControl, FormatterComponent,
     IconComponent, ImageComponent, ImageControl, InputControl, ListComponent, NumberComponent,
     PageComponent, PageControl, SelectionComponent, SelectionControl, StandardDSComponents,
     StandardDSProvider, StandardDSProviderDelegate, StringComponent, StringControl,
+    WindowComponent, WindowControl,
 };
 
 //=============================================================================
@@ -35,6 +38,8 @@ pub const IFACE_DISPLAY: &str = "display";
 pub const IFACE_STRING_FORMATTER: &str = "stringFormatter";
 /// Element interface of [`ElementNumberFormatterComponent`].
 pub const IFACE_NUMBER_FORMATTER: &str = "numberFormatter";
+/// Element interface of [`ElementWindowComponent`].
+pub const IFACE_WINDOW: &str = "window";
 /// Element interface of [`ElementContainerComponent`].
 pub const IFACE_CONTAINER: &str = "container";
 /// Element interface of [`ElementImageComponent`].
@@ -78,6 +83,8 @@ pub const PROP_PAGE_COUNT: &str = "pageCount";
 pub const PROP_PAGE_NUMBER: &str = "pageNumber";
 /// Property: whether an expander's content is shown.
 pub const PROP_EXPANDED: &str = "expanded";
+/// Property: a window title (containers with titles use SLOT_TITLE)
+pub const PROP_TITLE: &str = "title";
 
 /// Slot: a container's title.
 pub const SLOT_TITLE: &str = "title";
@@ -103,6 +110,13 @@ pub const SLOT_HELP: &str = "help";
 pub const SLOT_ERROR: &str = "error";
 /// Slot: a string input's placeholder.
 pub const SLOT_PLACEHOLDER: &str = "placeholder";
+
+/// Input message name for key press events.  The associated value is defined
+/// by the presenter, but unless there's a good reason to use something different,
+/// It should be a sequence of one or more W3C "key atttribute values" separated
+/// by `+`.  First zero or more different modifiers in W3C KeyboardEvent property
+/// order, followed by a single non-modifier key.
+pub const MSG_KEY: &str = "key";
 
 //=============================================================================
 // Helpers
@@ -298,6 +312,93 @@ impl ContainerComponent for ElementContainerComponent {
                 })
             },
         )
+    }
+}
+
+//=============================================================================
+// Windows
+//=============================================================================
+
+/// The node of a window element: the input message it received in the current
+/// iteration, if any.
+#[delegate_trait(ElementNodeImplDelegate)]
+struct WindowNode {
+    base: ElementNodeBase,
+    input_message: Mutex<Option<(String, PropValue<'static>)>>,
+}
+
+impl ElementNodeImpl for WindowNode {
+    fn base(&self) -> &ElementNodeBase {
+        &self.base
+    }
+    fn handle_input_message(&self, name: &str, value: &PropValue<'_>) {
+        self.base().input_received(name);
+        *self.input_message.lock() = Some((name.to_owned(), value.clone_static()));
+    }
+    fn complete_impl(&self, cx: &mut dyn CompletionContext) -> bool {
+        let ret = self.base().complete(cx);
+        *self.input_message.lock() = None;
+        ret
+    }
+}
+
+impl WindowControl for WindowNode {
+    fn content(&self) -> &dyn ChildPosition {
+        self.base.slot(SLOT_MAIN)
+    }
+    fn is_clicked(&self) -> bool {
+        self.base.has_event(INPUT_CLICK)
+    }
+    fn close_requested(&self) -> bool {
+        self.base.has_event(INPUT_REMOVE)
+    }
+    fn take_message(&self, names: &[&'static str]) -> Option<(String, PropValue<'static>)> {
+        for name in names {
+            self.base.has_event(name);
+        }
+        let mut message = self.input_message.lock();
+        if message
+            .as_ref()
+            .is_some_and(|(name, _)| names.contains(&name.as_str()))
+        {
+            message.take()
+        } else {
+            None
+        }
+    }
+}
+
+/// The standard [`WindowComponent`]: a [`window`](IFACE_WINDOW) element with a
+/// [`title`](PROP_TITLE) property and the main slot for its content.
+pub struct ElementWindowComponent;
+
+impl WindowComponent for ElementWindowComponent {
+    fn at(
+        &self,
+        site: &dyn ChildPosition,
+        style: &'static str,
+        title: &str,
+    ) -> Arc<dyn WindowControl> {
+        let ret = site.reuse_or_set(
+            |old: &WindowNode| {
+                if old.base.style() == style {
+                    old.base.reset();
+                    true
+                } else {
+                    false
+                }
+            },
+            |ctx| {
+                Arc::new_cyclic(|weak: &Weak<WindowNode>| WindowNode {
+                    base: ElementNodeBase::new(ctx.clone(), IFACE_WINDOW, style, weak.clone()),
+                    input_message: Mutex::new(None),
+                })
+            },
+        );
+        if !title.is_empty() {
+            ret.init_prop(PROP_TITLE, title.into());
+        }
+        ret
     }
 }
 
@@ -1491,6 +1592,7 @@ impl StandardElementDS {
                 display_impl: Arc::new(ElementDisplayComponent),
                 string_formatter_impl: Arc::new(ElementStringFormatterComponent),
                 number_formatter_impl: Arc::new(ElementNumberFormatterComponent),
+                window_impl: Arc::new(ElementWindowComponent),
                 container_impl: Arc::new(ElementContainerComponent),
                 image_impl: Arc::new(ElementImageComponent),
                 list_impl: Arc::new(ElementListComponent),

@@ -15,6 +15,7 @@
 //! | `display` | `rule`, `vrule`, `spacer` | [`Display`] |
 //! | `stringFormatter` | `text`, `heading`, `dim`, `code` | [`StringFormatter`] |
 //! | `numberFormatter` | `integer`, `decimal`, `percent`, `gauge` | [`NumberFormatter`] |
+//! | `window` | `panel`, `layer`, `popup` | [`Window`] |
 //! | `container` | `box`, `panel` (`row`, `col`, and `stack` come with the host) | [`BoxContainer`] |
 //! | `image` | `alt` | [`Image`] |
 //! | `list` | `plain`, `bullets`, `numbered` | [`List`] |
@@ -83,6 +84,7 @@ pub(crate) mod string_input;
 pub(crate) mod text;
 pub(crate) mod text_edit;
 pub(crate) mod theme;
+pub(crate) mod window;
 
 use std::sync::Arc;
 
@@ -107,6 +109,7 @@ pub use string_input::*;
 pub use text::*;
 pub use text_edit::*;
 pub use theme::*;
+pub use window::*;
 
 /// Register the default widgets with `host`, in the default [`Theme`].
 pub fn register_default_widgets(host: &mut RatatuiUiHost) {
@@ -120,6 +123,7 @@ pub fn register_default_widgets_with_theme(host: &mut RatatuiUiHost, theme: Arc<
     string_formatter::register(host, &theme);
     number_formatter::register(host, &theme);
     containers::register(host, &theme);
+    window::register(host, &theme);
     image::register(host, &theme);
     list::register(host, &theme);
     page::register(host, &theme);

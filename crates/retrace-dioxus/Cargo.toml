@@ -7,6 +7,10 @@ description = "Retrace-based development of Dioxus UIs: a Dioxus presenter for t
 keywords = ["ui", "gui", "dioxus", "immediate-mode", "framework"]
 categories = ["gui"]
 
+[features]
+# Popups open windows of their own on the desktop platform.
+desktop = ["dioxus/desktop"]
+
 [dependencies]
 retrace.workspace = true
 dioxus.workspace = true

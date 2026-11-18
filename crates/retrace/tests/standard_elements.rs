@@ -462,3 +462,45 @@ fn default_design_system_components_are_inert() {
     );
     assert!(h.errors().is_empty());
 }
+
+#[test]
+fn window_has_a_title_and_content_and_reports_clicks_closes_and_messages() {
+    type Seen = Arc<Mutex<Vec<String>>>;
+    let seen: Seen = Arc::default();
+    let s = seen.clone();
+    let ds: Arc<dyn StandardDS> = Arc::new(StandardElementDS::new());
+    let mut h = Harness::with_procedure(move |site: &dyn ChildPosition| {
+        let window = ds.window(site, "panel", "Hello");
+        window.content().text("x");
+        if window.is_clicked() {
+            s.lock().unwrap().push("click".into());
+        }
+        if window.close_requested() {
+            s.lock().unwrap().push("close".into());
+        }
+        if let Some((name, value)) = window.take_message(&[MSG_KEY]) {
+            s.lock()
+                .unwrap()
+                .push(format!("{name} {}", value.as_str().unwrap_or_default()));
+        }
+    });
+    // Clicks, requests to close, and key messages are listened for.
+    assert_eq!(
+        h.create(),
+        [
+            "create #1 window/panel",
+            "prop #1 title=String(\"Hello\")",
+            "listeners #1 c,x,key",
+            "slot #1 \"\" = [\"x\"]",
+            "slot #0 \"\" = [#1]",
+        ]
+    );
+    h.input_event(1, INPUT_CLICK);
+    h.input_event(1, INPUT_REMOVE);
+    h.input_message(1, MSG_KEY, "Control+k");
+    // A message with another name isn't listened for, so it is neither built for nor
+    // taken.
+    h.input_message(1, "other", "x");
+    assert_eq!(*seen.lock().unwrap(), ["click", "close", "key Control+k"]);
+    assert!(h.errors().is_empty());
+}

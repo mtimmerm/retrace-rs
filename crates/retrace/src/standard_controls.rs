@@ -252,6 +252,122 @@ impl<D: ?Sized> FormatterComponent<D> for () {
 }
 
 //=============================================================================
+// Windows, panels, viewports
+//=============================================================================
+
+/// The control interface for windows and panels.  A window receives messages
+/// for input events that aren't consumed by its contents.
+pub trait WindowControl: DisplayControl {
+    /// Get the site of the container contents.
+    fn content(&self) -> &dyn ChildPosition;
+
+    /// Was the window clicked, and the click event not consumed by contents
+    fn is_clicked(&self) -> bool;
+
+    /// Did the user try to close the window?  Calling this is what lets the user try:
+    /// a presenter offers a way to close a window only when it is listened for.  The
+    /// window isn't closed, or removed: the application decides what to do, such as
+    /// removing it, or asking the user to confirm first.
+    fn close_requested(&self) -> bool;
+
+    /// Take the input message that the window received in the previous UI iteration,
+    /// if its name is one of `names`, and listen for messages with all of `names`.
+    ///
+    /// Like other input, a message is only sent when it is listened for, so calling
+    /// this is also what enables the messages: see [`MSG_KEY`](crate::MSG_KEY), for
+    /// example.  A message with another name is left in place.
+    fn take_message(&self, names: &[&'static str]) -> Option<(String, PropValue<'static>)>;
+}
+
+/// Every [`DelegateProvider`] whose delegate target is a `WindowControl` is a
+/// `WindowControl` itself: the calls are forwarded to the target.
+impl<T> WindowControl for T
+where
+    T: DelegateProvider,
+    T::Target: WindowControl,
+{
+    #[inline]
+    fn content(&self) -> &dyn ChildPosition {
+        self.delegate_ref().content()
+    }
+
+    #[inline]
+    fn is_clicked(&self) -> bool {
+        self.delegate_ref().is_clicked()
+    }
+
+    #[inline]
+    fn close_requested(&self) -> bool {
+        self.delegate_ref().close_requested()
+    }
+
+    #[inline]
+    fn take_message(&self, names: &[&'static str]) -> Option<(String, PropValue<'static>)> {
+        self.delegate_ref().take_message(names)
+    }
+}
+
+impl WindowControl for StandardNullControl {
+    #[inline]
+    fn content(&self) -> &dyn ChildPosition {
+        &()
+    }
+
+    #[inline]
+    fn is_clicked(&self) -> bool {
+        false
+    }
+
+    #[inline]
+    fn close_requested(&self) -> bool {
+        false
+    }
+
+    #[inline]
+    fn take_message(&self, names: &[&'static str]) -> Option<(String, PropValue<'static>)> {
+        let _ = names;
+        None
+    }
+}
+
+/// A window component that captures any input that its contents don't
+/// consume and makes it available as messages.  Depending on the style, it
+/// may be embedded in its parent layout, or presented as a freely floating
+/// window. The following styles should be commonly used by presenters:
+/// - `panel`: A window component meant to be embedded in its layout.  It
+///   takes the size of its contents.
+/// - `layer`: A window component that takes all the space that it's offered
+///   and may obscure things behind it.  Typically displayed in a stack
+/// - `popup`: A separately floating, user-movable window.  Presenters
+///   that can't display popups will typically render this like a layer.
+pub trait WindowComponent: Send + Sync {
+    /// Use a window.
+    ///
+    /// * `site`: where to put it.
+    /// * `style`: what style of window to use.
+    /// * `title`: the initial window title.  Some styles won't display this, but
+    ///   may still use it as alt/help text.
+    fn at(
+        &self,
+        site: &dyn ChildPosition,
+        style: &'static str,
+        title: &str,
+    ) -> Arc<dyn WindowControl>;
+}
+
+impl WindowComponent for () {
+    fn at(
+        &self,
+        site: &dyn ChildPosition,
+        style: &'static str,
+        title: &str,
+    ) -> Arc<dyn WindowControl> {
+        let _ = (site, style, title);
+        Arc::new(StandardNullControl {})
+    }
+}
+
+//=============================================================================
 // Simple presentation components
 //=============================================================================
 
@@ -1328,6 +1444,16 @@ pub trait StandardDS: Send + Sync {
         FormatterComponent::<f64>::at(&(), site, style, &data)
     }
 
+    /// Add a window. See [`WindowComponent::at`]
+    fn window(
+        &self,
+        site: &dyn ChildPosition,
+        style: &'static str,
+        title: &str,
+    ) -> Arc<dyn WindowControl> {
+        WindowComponent::at(&(), site, style, title)
+    }
+
     /// Add a container.  See [`ContainerComponent::at`].
     fn container(
         &self,
@@ -1489,6 +1615,18 @@ where
             .at(site, style, &data)
     }
 
+    fn window(
+        &self,
+        site: &dyn ChildPosition,
+        style: &'static str,
+        title: &str,
+    ) -> Arc<dyn WindowControl> {
+        self.delegate_ref()
+            .standard_components()
+            .window_impl
+            .at(site, style, title)
+    }
+
     fn container(
         &self,
         site: &dyn ChildPosition,
@@ -1648,6 +1786,8 @@ pub struct StandardDSComponents {
     pub string_formatter_impl: Arc<dyn FormatterComponent<str>>,
     /// The [`FormatterComponent`] implementation for numbers.
     pub number_formatter_impl: Arc<dyn FormatterComponent<f64>>,
+    /// The [`WindowComponent`] implementation.
+    pub window_impl: Arc<dyn WindowComponent>,
     /// The [`ContainerComponent`] implementation.
     pub container_impl: Arc<dyn ContainerComponent>,
     /// The [`ImageComponent`] implementation.
@@ -1678,6 +1818,7 @@ impl Default for StandardDSComponents {
             display_impl: Arc::new(()),
             string_formatter_impl: Arc::new(()),
             number_formatter_impl: Arc::new(()),
+            window_impl: Arc::new(()),
             container_impl: Arc::new(()),
             image_impl: Arc::new(()),
             list_impl: Arc::new(()),

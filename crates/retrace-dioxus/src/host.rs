@@ -6,12 +6,13 @@ use std::sync::Arc;
 
 use dioxus::prelude::*;
 use parking_lot::Mutex;
-use retrace::{ElementAppHandler, ElementUiHost, ErrorReporter, IFACE_CONTAINER};
+use retrace::{ElementAppHandler, ElementUiHost, ErrorReporter, IFACE_CONTAINER, IFACE_WINDOW};
 
 use crate::index::RendererMap;
 use crate::renderer::DioxusRetraceRenderer;
 use crate::session::{AppSession, AppView};
 use crate::standard_containers::{render_col, render_row, render_stack};
+use crate::windows::{render_layer, render_panel, render_popup};
 
 /// The [`ElementUiHost`] for Dioxus: presents an application with Dioxus, on whatever
 /// platform the application enables in its `dioxus` dependency (`desktop`, `web`, and
@@ -48,6 +49,9 @@ impl DioxusAppUiHost {
         host.register(IFACE_CONTAINER, "row", Arc::new(render_row));
         host.register(IFACE_CONTAINER, "col", Arc::new(render_col));
         host.register(IFACE_CONTAINER, "stack", Arc::new(render_stack));
+        host.register(IFACE_WINDOW, "panel", Arc::new(render_panel));
+        host.register(IFACE_WINDOW, "layer", Arc::new(render_layer));
+        host.register(IFACE_WINDOW, "popup", Arc::new(render_popup));
         host
     }
 
