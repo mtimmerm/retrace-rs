@@ -163,16 +163,19 @@ pub(crate) struct ElementTree {
     /// their parents; the tree does, so that it can tell ancestors about layout changes.
     parents: HashMap<ElementId, ElementId>,
     root: Arc<dyn ElementWidget>,
+    /// The root again, as what it is.
+    app_root: Arc<AppRoot>,
 }
 
 impl ElementTree {
     /// A tree with just its root, which has no windows yet.
     pub(crate) fn new(error_reporter: Arc<dyn ErrorReporter>) -> Self {
-        let root: Arc<dyn ElementWidget> = AppRoot::new(error_reporter);
+        let app_root = AppRoot::new(error_reporter);
         Self {
             elements: HashMap::new(),
             parents: HashMap::new(),
-            root,
+            root: app_root.clone(),
+            app_root,
         }
     }
 
@@ -197,6 +200,11 @@ impl ElementTree {
     /// The app's root.
     pub(crate) fn root(&self) -> &Arc<dyn ElementWidget> {
         &self.root
+    }
+
+    /// The app's root, as what it is.
+    pub(crate) fn app_root(&self) -> &AppRoot {
+        &self.app_root
     }
 
     /// The element with the given ID, if it exists.

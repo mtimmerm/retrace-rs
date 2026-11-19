@@ -243,7 +243,13 @@ impl AppSession {
 pub fn AppView(session: AppSession) -> Element {
     use_hook(|| {
         if let Some(receiver) = session.0.receiver.borrow_mut().take() {
-            spawn(session.clone().run_messages(receiver));
+            let session = session.clone();
+            spawn(async move {
+                session.run_messages(receiver).await;
+                // On the desktop, the app's window closes with the app.
+                #[cfg(feature = "desktop")]
+                crate::desktop::close_window();
+            });
         }
     });
     let resized = session.clone();

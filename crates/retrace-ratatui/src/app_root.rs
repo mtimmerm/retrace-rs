@@ -5,16 +5,19 @@ use std::sync::Arc;
 use delegate_trait::delegate_trait;
 use parking_lot::Mutex;
 use ratatui::buffer::Buffer;
-use ratatui::crossterm::event::{KeyEvent, MouseEvent};
+use ratatui::crossterm::event::{KeyEvent, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
-use retrace::{ErrorReporter, SLOT_MAIN, TARGET_ID_ROOT};
+use retrace::{
+    ErrorReporter, INPUT_CLICK, MSG_KEY, PROP_TITLE, PropValue, SLOT_MAIN, TARGET_ID_ROOT,
+};
 
 use crate::constraints::{Justify, SizeConstraint, item_height, item_width};
 use crate::container::Children;
+use crate::default_widgets::key_name;
 use crate::standard_containers::{ItemConstraints, render_item};
 use crate::widget::{
     ElementWidget, ElementWidgetBase, ElementWidgetImpl, ElementWidgetImplDelegate, FocusEvent,
-    SlotItem, TerminalMetrics, WidgetEvent, rect_center,
+    SlotItem, TerminalMetrics, WidgetEvent, WidgetInput, rect_center,
 };
 
 /// The root element of an app ([`TARGET_ID_ROOT`]), which the presenter provides: the
@@ -46,6 +49,12 @@ impl AppRoot {
             constraints: Mutex::default(),
             top: Children::new(),
         })
+    }
+
+    /// The app's title: the root's [`title`](PROP_TITLE) property, if it is set.
+    pub(crate) fn title(&self) -> Option<String> {
+        let title = self.base.prop(PROP_TITLE);
+        title.as_str().filter(|t| !t.is_empty()).map(str::to_owned)
     }
 
     /// The windows, bottom first.
@@ -164,25 +173,39 @@ impl ElementWidgetImpl for AppRoot {
     }
 
     fn handle_key(&self, event: &mut WidgetEvent<KeyEvent>) -> bool {
-        if self.top.has_focus() {
-            let changed = self.top.route_key(event);
-            return self.after_routing(changed);
-        }
-        // Nothing has the focus: the top window gets the key anyway, without it, so
-        // that a window can take keys that nothing focused consumes.
-        let Some(window) = self.top_window() else {
-            return false;
+        let changed = if self.top.has_focus() {
+            self.top.route_key(event)
+        } else if let Some(window) = self.top_window() {
+            // Nothing has the focus: the top window gets the key anyway, without it, so
+            // that a window can take keys that nothing focused consumes.
+            event.focus = false;
+            let changed = window.handle_key(event);
+            event.focus = self.top.has_focus();
+            changed
+        } else {
+            false
         };
-        event.focus = false;
-        let changed = window.handle_key(event);
-        event.focus = self.top.has_focus();
+        // What the windows don't consume is the root's.
+        if !event.consumed
+            && self.base.listens_for(MSG_KEY)
+            && let Some(name) = key_name(&event.event)
+        {
+            let message = WidgetInput::Message(MSG_KEY, PropValue::String(name));
+            event.send(TARGET_ID_ROOT, message, true);
+        }
         self.after_routing(changed)
     }
 
     fn handle_mouse(&self, event: &mut WidgetEvent<MouseEvent>) -> bool {
         // Only the top window was recorded as rendered, so a press outside it goes
-        // nowhere.
+        // nowhere but to the root.
         let changed = self.top.route_mouse(event);
+        if !event.consumed
+            && event.event.kind == MouseEventKind::Down(MouseButton::Left)
+            && self.base.listens_for(INPUT_CLICK)
+        {
+            event.send(TARGET_ID_ROOT, WidgetInput::Event(INPUT_CLICK), true);
+        }
         self.after_routing(changed)
     }
 

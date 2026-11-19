@@ -13,6 +13,7 @@ use retrace::{
     BuildResult, ChildPosition, ComponentBase, ComponentImpl, ComponentImplDelegate,
     EncapsulatedComponent, ErrorReporter, INPUT_CLICK, LayoutArea, Listener,
     RetraceElementAppHandler, SLOT_LABEL, StandardDS, StandardElementDS, TARGET_ID_ROOT,
+    WindowControl,
 };
 use retrace_dioxus::{AppSession, DioxusAppUiHost, ElementRef, Message, RetraceElement};
 
@@ -53,11 +54,17 @@ impl ComponentImpl for Procedure {
 /// window if `in_window`.
 fn procedure_root(build: BuildProc, in_window: bool) -> impl EncapsulatedComponent + 'static {
     move |site: &dyn ChildPosition| {
-        site.set(Procedure {
-            base: ComponentBase::new(site.context().clone()),
-            build: build.clone(),
-            in_window,
-        });
+        site.reuse_or_set(
+            |old: &Procedure| {
+                old.base().reset();
+                true
+            },
+            |ctx| Procedure {
+                base: ComponentBase::new(ctx.clone()),
+                build: build.clone(),
+                in_window,
+            },
+        );
     }
 }
 
@@ -149,10 +156,12 @@ impl Fixture {
         host.register("button", "plain", Arc::new(render_button));
         host.register("icon", "echo", Arc::new(render_echo));
         configure(&mut host);
-        let handler = RetraceElementAppHandler::new(
-            Arc::new(procedure_root(build, in_window)),
-            errors.clone(),
-        );
+        let root = procedure_root(build, in_window);
+        let renderer = move |window: &dyn WindowControl| {
+            root.at(window.content());
+            true
+        };
+        let handler = RetraceElementAppHandler::new(Arc::new(renderer), errors.clone());
         let session = host.session(Box::new(handler));
         session.create(LayoutArea {
             width: 800.0,
@@ -660,4 +669,43 @@ fn windows_are_panels_layers_and_popups() {
         layer
     );
     assert!(f.errors().is_empty(), "{:?}", f.errors());
+}
+
+#[test]
+fn the_root_is_a_window_that_the_apps_renderer_controls() {
+    let clicks = Arc::new(AtomicUsize::new(0));
+    let c = clicks.clone();
+    let renderer = move |root: &dyn WindowControl| {
+        root.set_prop(retrace::PROP_TITLE, "App".into());
+        root.content().text("window");
+        if root.is_clicked() {
+            c.fetch_add(1, Ordering::Relaxed);
+        }
+        true
+    };
+    let errors = Arc::new(Errors::default());
+    let session = DioxusAppUiHost::new(errors.clone()).session(Box::new(
+        RetraceElementAppHandler::new(Arc::new(renderer), errors.clone()),
+    ));
+    session.create(LayoutArea::default());
+    let mut dom = VirtualDom::new_with_props(
+        TestRoot,
+        TestRootProps {
+            session: session.clone(),
+        },
+    );
+    dom.rebuild_in_place();
+    let html = dioxus_ssr::render(&dom);
+    assert!(html.contains("class=\"retrace-app-root\""), "{html}");
+    assert!(html.contains("window"), "{html}");
+
+    // The root has the properties the renderer set, and listens for what it asked for.
+    let root = session.root();
+    assert_eq!(root.prop(retrace::PROP_TITLE).as_str(), Some("App"));
+    assert!(root.listens_for(INPUT_CLICK));
+
+    // A click that the windows let through reaches the renderer.
+    root.send_event(INPUT_CLICK);
+    assert_eq!(clicks.load(Ordering::Relaxed), 1);
+    assert!(errors.0.lock().unwrap().is_empty());
 }

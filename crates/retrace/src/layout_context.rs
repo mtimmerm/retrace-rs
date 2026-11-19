@@ -2,8 +2,6 @@
 //!
 //! See the crate documentation for an overview.
 
-use std::sync::Arc;
-
 use crate::observables::Observable;
 
 /// The size of a user-determined layout area, in the presenter's units.
@@ -24,7 +22,7 @@ pub struct LayoutArea {
 /// [`FlexObject`](crate::FlexObject) (`InterfaceKey::<SizedLayoutContext>::get`) where
 /// the presenter supports it.
 ///
-/// Its [`layout_area`](Self::layout_area) is the user-determined layout area that the
+/// Its value is the user-determined layout area that the
 /// build context is a part of: a window, say, or a pane whose size the user controls.
 /// It is *not* the area available to the control being built, which depends on how
 /// the presenter lays out that control and its siblings.  A build context generally
@@ -35,8 +33,4 @@ pub struct LayoutArea {
 /// reads it, registering its build context's
 /// [refresh listener](crate::BuildContext::refresh_listener) so that it is built again
 /// when the area changes, and chooses what to build accordingly.
-#[derive(Clone)]
-pub struct SizedLayoutContext {
-    /// The layout area that the build context is a part of.
-    pub layout_area: Arc<dyn Observable<LayoutArea>>,
-}
+pub type SizedLayoutContext = dyn Observable<LayoutArea>;

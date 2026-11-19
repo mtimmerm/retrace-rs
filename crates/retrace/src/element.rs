@@ -3,15 +3,15 @@
 //! See the crate documentation for an overview.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, OnceLock, Weak};
+use std::sync::{Arc, Weak};
 
 use delegate_trait::{DelegateProvider, delegate_trait};
 use parking_lot::Mutex;
 
-use crate::components::EncapsulatedComponent;
 use crate::core::{
     BuildContext, ChildPosition, CompletionContext, Node, NodeSite, RootSite, TextContentSink,
 };
+use crate::element_state::{ElementCompletionContext, ElementSlots, ElementState};
 use crate::flex::{ErrorReporter, FlexObject, InterfaceKey, InterfaceRequest};
 use crate::layout_context::{LayoutArea, SizedLayoutContext};
 use crate::observables::{Listener, Observable, RwObservable};
@@ -21,6 +21,7 @@ use crate::protocol::{
     ElementContentSink, ElementId, SLOT_MAIN, TARGET_ID_ROOT,
 };
 use crate::standard_controls::DisplayControl;
+use crate::{INPUT_CLICK, INPUT_REMOVE, WindowControl};
 
 //=============================================================================
 // Input handling
@@ -31,7 +32,7 @@ use crate::standard_controls::DisplayControl;
 /// [`ElementAppContext::alloc_id`]), and the app handler dispatches to them.
 ///
 /// Event names arrive from the presenter as plain strings; a handler only reacts to
-/// those it is listening for (see [`ElementNodeBase::mark_event_received`]).
+/// those it is listening for (see [`ElementNodeBase::input_received`]).
 ///
 /// All methods but [`handle_content_refresh`](Self::handle_content_refresh) have default
 /// no-op implementations, so that backward compatibility can be maintained when new
@@ -245,7 +246,8 @@ pub trait ElementNodeImpl: Send + Sync {
     ) {
         let base = self.base();
         if let Some(id) = base.id() {
-            base.complete_slots(id, Some(slot_names), false, update_sink);
+            base.slots
+                .complete(&base.ctx, id, Some(slot_names), false, Some(update_sink));
         }
     }
     /// [`DisplayControl::set_prop`] for the element: set a property on the element.
@@ -375,100 +377,6 @@ where
 // Element Node Base
 //=============================================================================
 
-// Listener flag bits, per event name.
-/// Listener set this build iteration.
-const LF_SET: u8 = 1;
-/// Event received this build iteration.
-const LF_RECEIVED: u8 = 2;
-/// Reserved this build iteration.
-const LF_RESERVED: u8 = 4;
-/// Mask of the per-iteration bits.  This flags are shifted left by 3 bits
-/// during `reset`, which moves them into the "last iteration" bits.
-const LF_ITERATION: u8 = LF_SET | LF_RECEIVED | LF_RESERVED;
-/// Listener set last build iteration.
-const LF_SET_LAST: u8 = LF_SET << 3;
-/// Event received last build iteration.
-const LF_RECEIVED_LAST: u8 = LF_RECEIVED << 3;
-/// Listener currently set on the element in the presenter.
-const LF_ON_ELEMENT: u8 = 64;
-/// Reserved, not per iteration.
-const LF_RESERVED_STATIC: u8 = 128;
-/// Mask of the bits that survive a reset.
-const LF_PERSISTENT: u8 = LF_ON_ELEMENT | LF_RESERVED_STATIC;
-
-/// The slots of an element node: an append-only singly linked list.
-///
-/// Very few elements have more than one slot, slots are never removed, and each slot is
-/// boxed with its link set once, so no lock is needed to walk the list, and a slot's
-/// position can be handed out for as long as the node lives.
-struct ElementSlots {
-    head: OnceLock<Box<ElementSlot>>,
-}
-
-/// One slot of an element node: a named [`RootSite`], which is the slot's
-/// [`ChildPosition`] and carries its lifecycle.
-struct ElementSlot {
-    name: &'static str,
-    site: RootSite,
-    next: OnceLock<Box<ElementSlot>>,
-}
-
-impl ElementSlots {
-    const fn new() -> Self {
-        Self {
-            head: OnceLock::new(),
-        }
-    }
-
-    /// The slot named `name`, appended with a site in context `ctx` if it does not exist
-    /// yet.
-    fn get_or_add(&self, name: &'static str, ctx: &Arc<dyn BuildContext>) -> &ElementSlot {
-        let mut link = &self.head;
-        loop {
-            // Append here if the list ends; if another thread appended first, keep
-            // walking from what it appended.
-            let slot = link.get_or_init(|| {
-                Box::new(ElementSlot {
-                    name,
-                    site: RootSite::new(ctx.clone()),
-                    next: OnceLock::new(),
-                })
-            });
-            if slot.name == name {
-                return slot;
-            }
-            link = &slot.next;
-        }
-    }
-
-    /// The slots in creation order.
-    fn iter(&self) -> impl Iterator<Item = &ElementSlot> {
-        std::iter::successors(self.head.get(), |slot| slot.next.get()).map(|slot| &**slot)
-    }
-}
-
-/// The mutable state of an element node, other than its slots.
-struct ElementState {
-    /// The element's ID in the presenter, once created.
-    id: Option<ElementId>,
-    /// Properties set since the last `complete`, in order, without duplicate names.
-    props: Vec<(&'static str, PropValue<'static>)>,
-    /// Messages sent since the last `complete`, in order, including every one with a
-    /// repeated name.
-    messages: Vec<(&'static str, PropValue<'static>)>,
-    /// Listener flags per event name; see the `LF_*` constants.
-    listener_flags: Vec<(&'static str, u8)>,
-}
-
-impl ElementState {
-    fn flags_mut(&mut self, name: &str) -> Option<&mut u8> {
-        self.listener_flags
-            .iter_mut()
-            .find(|(n, _)| *n == name)
-            .map(|(_, f)| f)
-    }
-}
-
 /// The element and node machinery of an element instance: the element's identity,
 /// pending properties, listener flags, and slots, together with the [`Node`] lifecycle
 /// that creates, updates, and releases the element in the presenter.
@@ -521,12 +429,7 @@ impl ElementNodeBase {
             iface,
             style,
             handler,
-            state: Mutex::new(ElementState {
-                id: None,
-                props: Vec::new(),
-                messages: Vec::new(),
-                listener_flags: Vec::new(),
-            }),
+            state: Mutex::new(ElementState::new(None)),
             slots: ElementSlots::new(),
         }
     }
@@ -537,11 +440,7 @@ impl ElementNodeBase {
     /// Unsent properties are discarded, and the listener flags for "this iteration"
     /// become the flags for "last iteration".
     pub fn reset(&self) {
-        let mut state = self.state.lock();
-        state.props.clear();
-        for (_, flags) in &mut state.listener_flags {
-            *flags = (*flags & LF_PERSISTENT) | ((*flags & LF_ITERATION) << 3);
-        }
+        self.state.lock().reset();
     }
 
     /// The element's interface name.
@@ -556,7 +455,7 @@ impl ElementNodeBase {
 
     /// The element's ID in the presenter, if it has been created and not archived.
     pub fn id(&self) -> Option<ElementId> {
-        self.state.lock().id
+        self.state.lock().id()
     }
 
     /// The context of the site the node was placed in.
@@ -569,31 +468,19 @@ impl ElementNodeBase {
         InterfaceKey::<dyn ElementAppContext>::get(&self.ctx)
     }
 
-    /// Record that the named event was received.  The name is matched against the
-    /// listeners registered through [`has_event`](ElementControl::has_event); if the
-    /// event is being listened for and this is the first time it has been received in
-    /// this iteration, the listener's static name is returned and the UI that set the
-    /// listener should be refreshed.  Otherwise `None`: the event is not listened for,
-    /// or was already received.
-    pub fn mark_event_received(&self, name: &str) -> Option<&'static str> {
-        let mut state = self.state.lock();
-        let (registered, flags) = state.listener_flags.iter_mut().find(|(n, _)| *n == name)?;
-        if *flags & LF_RECEIVED == 0 && *flags & (LF_SET | LF_SET_LAST) != 0 {
-            *flags |= LF_RECEIVED;
-            Some(registered)
-        } else {
-            None
-        }
-    }
-
     /// The base behaviour for every item of input: record that the event was received
     /// and, if it is being listened for, refresh the build that owns the element.  The
     /// default [`ElementNodeImpl`] hooks consist of this call; hooks that override them
     /// call it themselves.
-    pub fn input_received(&self, name: &str) {
-        if self.mark_event_received(name).is_some() {
+    ///
+    /// Returns the listener's name, which is static, if the input was listened for and
+    /// is the first of its name in this iteration; otherwise `None`.
+    pub fn input_received(&self, name: &str) -> Option<&'static str> {
+        let ret = self.state.lock().mark_event_received(name);
+        if ret.is_some() {
             self.ctx.refresh_listener().fire();
         }
+        ret
     }
 
     /// Release the element ID, if any.
@@ -605,40 +492,10 @@ impl ElementNodeBase {
         }
     }
 
-    /// Complete the element's slots (all of them, or only those named in `only`), and
-    /// send the content of each to `sink` where it changed (or unconditionally, if
-    /// `force`).
-    pub fn complete_slots(
-        &self,
-        id: ElementId,
-        only: Option<&[&'static str]>,
-        force: bool,
-        sink: &mut dyn ElementAppUpdateSink,
-    ) {
-        for slot in self.slots.iter() {
-            if only.is_some_and(|only| !only.contains(&slot.name)) {
-                continue;
-            }
-            let mut slot_cx =
-                ElementCompletionContext::new(self.ctx.clone(), id, slot.name, &mut *sink);
-            if slot.site.complete(&mut slot_cx) || force {
-                sink.set_element_slot(id, slot.name, &mut SiteContent(&mut slot.site.lock()));
-            }
-        }
-    }
     /// Set the value of a property on the element: the default behaviour of
     /// [`ElementNodeImpl::set_prop_impl`].
     pub fn set_prop(&self, name: &'static str, value: PropValue<'_>) {
-        Self::set_state_prop(&mut self.state.lock(), name, value);
-    }
-
-    /// Record a property to send, replacing any pending value with the same name.
-    fn set_state_prop(state: &mut ElementState, name: &'static str, value: PropValue<'_>) {
-        if let Some((_, v)) = state.props.iter_mut().find(|(n, _)| *n == name) {
-            v.set_value(&value);
-        } else {
-            state.props.push((name, value.to_static()));
-        }
+        self.state.lock().set_prop(name, value);
     }
 
     /// Whether the element is new: not yet created in the presenter, because the node
@@ -653,7 +510,7 @@ impl ElementNodeBase {
     pub fn init_prop(&self, name: &'static str, value: PropValue<'_>) {
         let mut state = self.state.lock();
         if state.id.is_none() {
-            Self::set_state_prop(&mut state, name, value);
+            state.set_prop(name, value);
         }
     }
 
@@ -661,28 +518,20 @@ impl ElementNodeBase {
     /// of [`ElementNodeImpl::send_message_impl`].  Unlike a property, a message never
     /// replaces an earlier one with the same name.
     pub fn send_message(&self, name: &'static str, value: PropValue<'_>) {
-        self.state.lock().messages.push((name, value.to_static()));
+        self.state.lock().send_message(name, value);
     }
 
     /// Get the position of a slot of the element, creating the slot if it doesn't exist
     /// yet: the default behaviour of [`ElementNodeImpl::slot_impl`].
     pub fn slot(&self, name: &'static str) -> &dyn ChildPosition {
-        &self.slots.get_or_add(name, &self.ctx).site
+        self.slots.get_or_add(name, &self.ctx)
     }
 
     /// Check whether the element received the named event in the previous UI
     /// iteration, and listen for it: the default behaviour of
     /// [`ElementNodeImpl::has_event_impl`].
     pub fn has_event(&self, name: &'static str) -> bool {
-        // Add the event to the listener set so that it will be monitored.
-        let mut state = self.state.lock();
-        if state.flags_mut(name).is_none() {
-            state.listener_flags.push((name, 0));
-        }
-        let flags = state.flags_mut(name).expect("present or just pushed");
-        let received = *flags & LF_RECEIVED_LAST != 0;
-        *flags |= LF_SET;
-        received
+        self.state.lock().has_event(name)
     }
 
     /// Check whether the element has received the named event since it was last
@@ -690,12 +539,7 @@ impl ElementNodeBase {
     /// [`has_event`](Self::has_event).  Unlike `has_event`, this doesn't listen for
     /// the event.
     pub fn has_event_incoming(&self, name: &'static str) -> bool {
-        let mut state = self.state.lock();
-        if let Some(flags) = state.flags_mut(name) {
-            (*flags & LF_RECEIVED) != 0
-        } else {
-            false
-        }
+        self.state.lock().has_event_incoming(name)
     }
     /// Create the element in the presenter on first completion, send pending properties
     /// and listener changes, and complete the slots.  Returns `true` when the element was
@@ -714,50 +558,16 @@ impl ElementNodeBase {
             }
         };
 
-        // Gather everything to send while holding the lock, then send it without.
-        let (props, messages, listeners) = {
-            let mut state = self.state.lock();
-            let props = std::mem::take(&mut state.props);
-            let messages = std::mem::take(&mut state.messages);
-            let mut changes = false;
-            for (_, flags) in &mut state.listener_flags {
-                if ((*flags ^ (*flags >> 6)) & LF_SET) != 0 {
-                    // "set this iteration" differs from "set on element".
-                    *flags ^= LF_ON_ELEMENT;
-                    changes = true;
-                }
+        if let Some(sink) = InterfaceKey::<dyn ElementAppUpdateSink>::get_mut(cx) {
+            if is_new {
+                sink.create_element(id, self.iface, self.style);
             }
-            let listeners: Option<Vec<&'static str>> = changes.then(|| {
-                state
-                    .listener_flags
-                    .iter()
-                    .filter(|(_, flags)| flags & LF_SET != 0)
-                    .map(|(name, _)| *name)
-                    .collect()
-            });
-            (props, messages, listeners)
-        };
-
-        let Some(sink) = InterfaceKey::<dyn ElementAppUpdateSink>::get_mut(cx) else {
-            // Nothing can be sent to the presenter; what would have been sent is
-            // discarded.
-            return is_new;
-        };
-
-        if is_new {
-            sink.create_element(id, self.iface, self.style);
+            self.state.lock().complete(Some(sink));
+            self.slots.complete(&self.ctx, id, None, is_new, Some(sink));
+        } else {
+            self.state.lock().complete(None);
+            self.slots.complete(&self.ctx, id, None, is_new, None);
         }
-        for (name, value) in &props {
-            sink.set_element_prop(id, name, value);
-        }
-        for (name, value) in &messages {
-            sink.send_element_message(id, name, value);
-        }
-        if let Some(listeners) = &listeners {
-            sink.set_element_listeners(id, listeners);
-        }
-        self.complete_slots(id, None, is_new, sink);
-
         is_new
     }
 
@@ -772,15 +582,8 @@ impl ElementNodeBase {
 
     /// Archive the slots and release the element.
     pub fn archive(&self) {
-        for slot in self.slots.iter() {
-            slot.site.archive();
-        }
-        {
-            let mut state = self.state.lock();
-            state.props.clear();
-            state.messages.clear();
-            state.listener_flags.clear();
-        }
+        self.slots.archive();
+        self.state.lock().archive();
         self.free_id();
     }
 }
@@ -935,161 +738,82 @@ impl ElementContentProvider for SiteContent<'_> {
 }
 
 //=============================================================================
-// Contexts
-//=============================================================================
-
-/// The [`CompletionContext`] passed to [`Node::complete`]
-/// for nodes inside an element slot (including the app root's).  It provides the
-/// [`ElementAppUpdateSink`] of the current handler call by `get_mut`, and its child build
-/// contexts refresh the slot it was created for.
-pub struct ElementCompletionContext<'s> {
-    build_ctx: Arc<dyn BuildContext>,
-    target_id: ElementId,
-    slot_name: &'static str,
-    sink: &'s mut dyn ElementAppUpdateSink,
-}
-
-impl<'s> ElementCompletionContext<'s> {
-    /// Create a completion context for completing the nodes in slot `slot_name` of
-    /// element `target_id`, whose build context is `build_ctx`, sending updates to
-    /// `sink`.
-    pub fn new(
-        build_ctx: Arc<dyn BuildContext>,
-        target_id: ElementId,
-        slot_name: &'static str,
-        sink: &'s mut dyn ElementAppUpdateSink,
-    ) -> Self {
-        Self {
-            build_ctx,
-            target_id,
-            slot_name,
-            sink,
-        }
-    }
-}
-
-impl<'s> FlexObject for ElementCompletionContext<'s> {
-    fn provide_mut<'a>(&'a mut self, request: &mut InterfaceRequest<'a, '_>) {
-        // An interface obtained through `InterfaceKey` must be a `'static` type, but the
-        // presenter's sink is a trait object borrowed for the handler call.  The borrow
-        // we hand out is still bounded by `'a`, the borrow of this context; only the
-        // trait object's own lifetime bound is widened.
-        //
-        // SAFETY: the reference stays bounded by `'a`, which is within `'s`, the borrow
-        // of the sink; and `ElementAppUpdateSink` has no method or supertrait through
-        // which a `'static` bound could be exploited (nothing downcasts it or keeps it
-        // beyond the borrow), so widening the bound cannot be observed unsoundly.
-        let sink: &'a mut (dyn ElementAppUpdateSink + 'static) = unsafe {
-            std::mem::transmute::<
-                &'a mut (dyn ElementAppUpdateSink + 's),
-                &'a mut (dyn ElementAppUpdateSink + 'static),
-            >(&mut *self.sink)
-        };
-        request.provide_mut::<dyn ElementAppUpdateSink>(sink);
-    }
-}
-
-impl CompletionContext for ElementCompletionContext<'_> {
-    fn child_build_context(&self) -> Arc<dyn BuildContext> {
-        Arc::new(ElementSlotBuildContext::new(
-            self.build_ctx.clone(),
-            self.target_id,
-            self.slot_name,
-        ))
-    }
-}
-
-/// The build context of the nodes inside an element slot.  It forwards everything to
-/// the app's context except the refresh listener, which requests a refresh of the
-/// slot's content.
-///
-/// The listener is asked of the app context on demand, which returns the same one
-/// while the element's ID is allocated.  Once the ID is freed, a context left over from
-/// the element gets a disconnected listener, or the listener of whichever element the
-/// ID has since been given to.
-struct ElementSlotBuildContext {
-    /// The app-level context (slot contexts are flattened rather than chained).
-    parent: Arc<dyn BuildContext>,
-    target_id: ElementId,
-    slot_name: &'static str,
-}
-
-impl ElementSlotBuildContext {
-    fn new(parent: Arc<dyn BuildContext>, target_id: ElementId, slot_name: &'static str) -> Self {
-        // Flatten: if the parent is itself a slot context, use its parent.
-        let parent = match InterfaceKey::<ElementSlotBuildContext>::get(&parent) {
-            Some(slot_ctx) => slot_ctx.parent.clone(),
-            None => parent,
-        };
-        Self {
-            parent,
-            target_id,
-            slot_name,
-        }
-    }
-}
-
-impl FlexObject for ElementSlotBuildContext {
-    fn provide<'a>(&'a self, request: &mut InterfaceRequest<'a, '_>) {
-        request.provide::<ElementSlotBuildContext>(self);
-        self.parent.provide(request);
-    }
-}
-
-impl BuildContext for ElementSlotBuildContext {
-    fn refresh_listener(&self) -> Arc<dyn Listener> {
-        match InterfaceKey::<dyn ElementAppContext>::get(&self.parent) {
-            Some(app) => app.get_refresh_listener(self.target_id, self.slot_name),
-            None => Arc::new(()),
-        }
-    }
-    fn error_reporter(&self) -> &dyn ErrorReporter {
-        self.parent.error_reporter()
-    }
-}
-
-//=============================================================================
 // App handler
 //=============================================================================
 
-/// An [`ElementAppHandler`] implementation that presents an [`EncapsulatedComponent`]
-/// as an app.  This can be sent to
-/// [`ElementUiHost::run`](crate::protocol::ElementUiHost::run) to run the Retrace
-/// component as an application.
+/// Renders an app's root: the build procedure of the app's root element, which it is
+/// given as a [`WindowControl`].
 ///
-/// In order to render successfully, the application component should be built from
+/// It fills the root's [`content`](WindowControl::content), whose items are the app's
+/// windows, and may set the root's properties, send it messages, and respond to the
+/// input that the windows don't consume: [`is_clicked`](WindowControl::is_clicked),
+/// [`close_requested`](WindowControl::close_requested), and
+/// [`take_message`](WindowControl::take_message) (for [`MSG_KEY`](crate::MSG_KEY), say).
+/// It runs again whenever something it read changes, like any build procedure.
+///
+/// It returns whether the app should keep running: `false` closes it.
+pub type WindowRenderer = dyn Fn(&dyn WindowControl) -> bool + Send + Sync;
+
+/// An [`ElementAppHandler`] implementation that presents an app built by a
+/// [`WindowRenderer`].  This can be sent to
+/// [`ElementUiHost::run`](crate::protocol::ElementUiHost::run) to run it as an
+/// application.
+///
+/// In order to render successfully, the app should be built from
 /// element-protocol-compatible nodes, using [`ElementAppContext`],
 /// [`ElementAppUpdateSink`], and [`ElementContentSink`] (usually through
 /// [`DisplayOnlyElementNode`]).
 ///
-/// The component's content goes in the main slot of the app's root element
-/// ([`TARGET_ID_ROOT`]), which the presenter provides: each item there is a window, so
-/// the component controls the app's windows and dialogs.
+/// The renderer builds the app's root element ([`TARGET_ID_ROOT`]), which the presenter
+/// provides: each item in its content is a window, so the renderer controls the app's
+/// windows and dialogs.
 pub struct RetraceElementAppHandler {
-    root_component: Arc<dyn EncapsulatedComponent>,
+    root_renderer: Arc<WindowRenderer>,
     error_reporter: Arc<dyn ErrorReporter>,
     /// Created by `handle_create`.
-    app: Option<App>,
+    app: Option<AppWindow>,
 }
 
-/// The live state of a created app.
-struct App {
+/// The live state of a created app: the root element, which the renderer is given as
+/// its [`WindowControl`].
+struct AppWindow {
     ctx: Arc<AppContext>,
-    root_site: RootSite,
-    /// The size of the app's root element, which every build context in the app
-    /// observes through its [`SizedLayoutContext`].
-    layout_area: Arc<RwObservable<LayoutArea>>,
+    content_site: RootSite,
+}
+
+impl AppWindow {
+    /// Build the root with `renderer`, and send the presenter what changed: the root's
+    /// properties, messages, and listeners, and its content if it changed (or
+    /// regardless, if `force`).  Closes the app if the renderer says so.
+    fn render(&self, renderer: &WindowRenderer, sink: &mut dyn ElementAppUpdateSink, force: bool) {
+        // Last iteration's input becomes what `has_event` reports.
+        self.ctx.root_state.lock().reset();
+        let keep_running = renderer(self);
+        // A message that the renderer didn't take is dropped, like an element's.
+        self.ctx.input_message.lock().take();
+        self.ctx.is_new.store(false, Ordering::Release);
+        self.ctx.root_state.lock().complete(Some(&mut *sink));
+        let mut cx =
+            ElementCompletionContext::new(self.ctx.clone(), TARGET_ID_ROOT, SLOT_MAIN, &mut *sink);
+        if self.content_site.complete(&mut cx) || force {
+            sink.set_element_slot(
+                TARGET_ID_ROOT,
+                SLOT_MAIN,
+                &mut SiteContent(&mut self.content_site.lock()),
+            );
+        }
+        if !keep_running {
+            self.ctx.connection.close();
+        }
+    }
 }
 
 impl RetraceElementAppHandler {
-    /// Create a handler that presents `root_component` in the main slot of the app's
-    /// root element, reporting errors to `error_reporter`.
-    pub fn new(
-        root_component: Arc<dyn EncapsulatedComponent>,
-        error_reporter: Arc<dyn ErrorReporter>,
-    ) -> Self {
+    /// Create a handler whose app's root element is built by `root_renderer`, reporting
+    /// errors to `error_reporter`.
+    pub fn new(root_renderer: Arc<WindowRenderer>, error_reporter: Arc<dyn ErrorReporter>) -> Self {
         Self {
-            root_component,
+            root_renderer,
             error_reporter,
             app: None,
         }
@@ -1115,8 +839,64 @@ impl RetraceElementAppHandler {
         if let Some(handler) = app.ctx.input_handler(target_id) {
             deliver(&*handler);
         }
-        app.ctx
-            .process_refresh_requests(&app.root_site, update_sink);
+        self.process_refresh_requests(update_sink);
+    }
+    /// Process any refresh requests that have been made since the last call to this
+    /// method, completing the targeted slots (or the root) and sending new content to the
+    /// presenter where it changed.
+    fn process_refresh_requests(&self, update_sink: &mut dyn ElementAppUpdateSink) {
+        let Some(app) = &self.app else {
+            return;
+        };
+        app.ctx.set_refresh_pending();
+        let mut refresh_count = 0;
+        loop {
+            let requests = std::mem::take(&mut *app.ctx.refresh_requests.lock());
+            if requests.is_empty() {
+                break;
+            }
+            if refresh_count > 100 {
+                self.error_reporter.report(
+                    "Excessive refresh requests detected",
+                    &AppError(
+                        "Interrupting refresh processing due to excessive re-triggering.".into(),
+                    ),
+                );
+                break;
+            }
+            refresh_count += 1;
+            // The slots to refresh, per element, in request order.  A listener that
+            // was disconnected since it was fired was for an ID that has been freed
+            // (and perhaps allocated again to another element), so it is skipped.
+            let mut targets: Vec<(ElementId, Vec<&'static str>)> = Vec::new();
+            for listener in requests {
+                if !listener.connected.load(Ordering::Acquire) {
+                    continue;
+                }
+                match targets.iter_mut().find(|(id, _)| *id == listener.target_id) {
+                    Some((_, slots)) => slots.push(listener.slot_name),
+                    None => targets.push((listener.target_id, vec![listener.slot_name])),
+                }
+            }
+            for (target_id, slot_names) in targets {
+                if target_id == TARGET_ID_ROOT {
+                    if slot_names.contains(&SLOT_MAIN) {
+                        app.render(&*self.root_renderer, update_sink, false);
+                    }
+                } else if let Some(handler) = app.ctx.input_handler(target_id) {
+                    handler.handle_content_refresh(update_sink, &slot_names);
+                }
+            }
+        }
+        app.ctx.refresh_pending.store(false, Ordering::Release);
+        // A request that raced with the end of processing still needs a wake-up.
+        if !app.ctx.refresh_requests.lock().is_empty()
+            && !app.ctx.refresh_pending.swap(true, Ordering::AcqRel)
+        {
+            app.ctx.connection.ping(TARGET_ID_ROOT);
+        }
+        let mut registry = app.ctx.registry.lock();
+        registry.free_ids_avail = registry.free_ids.len();
     }
 }
 
@@ -1127,38 +907,21 @@ impl ElementAppHandler for RetraceElementAppHandler {
         update_sink: &mut dyn ElementAppUpdateSink,
         layout_area: &LayoutArea,
     ) {
-        let layout_area = RwObservable::new(*layout_area);
-        let layout = SizedLayoutContext {
-            layout_area: layout_area.clone(),
-        };
-        let ctx = AppContext::new(connection, self.error_reporter.clone(), layout);
-        let root_site = RootSite::new(ctx.clone());
+        let ctx = AppContext::new(connection, self.error_reporter.clone(), *layout_area);
         ctx.set_refresh_pending();
-        // The root element is the presenter's; the component fills its main slot.
-        self.root_component.at(&root_site);
-        let mut cx = ElementCompletionContext::new(
-            ctx.clone(),
-            TARGET_ID_ROOT,
-            SLOT_MAIN,
-            &mut *update_sink,
-        );
-        root_site.complete(&mut cx);
-        update_sink.set_element_slot(
-            TARGET_ID_ROOT,
-            SLOT_MAIN,
-            &mut SiteContent(&mut root_site.lock()),
-        );
-        ctx.process_refresh_requests(&root_site, update_sink);
-        self.app = Some(App {
-            ctx,
-            root_site,
-            layout_area,
-        });
+        let app = AppWindow {
+            ctx: ctx.clone(),
+            content_site: RootSite::new(ctx),
+        };
+        // The root element is the presenter's; the renderer builds it.
+        app.render(&*self.root_renderer, update_sink, true);
+        self.app = Some(app);
+        self.process_refresh_requests(update_sink);
     }
 
     fn handle_drop(&mut self) {
         if let Some(app) = &self.app {
-            app.root_site.archive();
+            app.content_site.archive();
         }
     }
 
@@ -1212,15 +975,14 @@ impl ElementAppHandler for RetraceElementAppHandler {
             );
             return;
         };
-        if target_id != TARGET_ID_ROOT || *app.layout_area.lock_read(None) == *layout_area {
+        if target_id != TARGET_ID_ROOT || *app.ctx.layout.lock_read(None) == *layout_area {
             return;
         }
         app.ctx.set_refresh_pending();
         // Dropping the guard fires the listeners of the build procedures that read the
         // area, which request their refreshes.
-        *app.layout_area.lock_change() = *layout_area;
-        app.ctx
-            .process_refresh_requests(&app.root_site, update_sink);
+        *app.ctx.layout.lock_change() = *layout_area;
+        self.process_refresh_requests(update_sink);
     }
 }
 
@@ -1355,11 +1117,11 @@ struct AppContext {
     /// A `process_refresh_requests` call is pending, so no ping is needed to trigger
     /// one.
     refresh_pending: AtomicBool,
-    /// The refresh listeners for the root's slots; the root build context's is for
-    /// the main slot.  They are never disconnected while the app lives.
-    root_listeners: SlotListeners,
+    root_state: Mutex<ElementState>,
+    input_message: Mutex<Option<(&'static str, PropValue<'static>)>>,
     /// The layout context of the whole app, whose area is the size of its root element.
-    layout: SizedLayoutContext,
+    layout: Arc<RwObservable<LayoutArea>>,
+    is_new: AtomicBool,
     /// This context, for the refresh listeners it makes.
     this: Weak<AppContext>,
 }
@@ -1368,20 +1130,25 @@ impl AppContext {
     fn new(
         connection: Arc<dyn ElementAppConnection>,
         error_reporter: Arc<dyn ErrorReporter>,
-        layout: SizedLayoutContext,
+        layout_area: LayoutArea,
     ) -> Arc<Self> {
         Arc::new_cyclic(|weak: &Weak<AppContext>| AppContext {
             connection,
             error_reporter,
             registry: Mutex::new(Registry {
-                handlers: vec![None],
+                handlers: vec![Some(Registration {
+                    handler: weak.clone(),
+                    listeners: SlotListeners::default(),
+                })],
                 free_ids: Vec::new(),
                 free_ids_avail: 0,
             }),
             refresh_requests: Mutex::new(Vec::new()),
             refresh_pending: AtomicBool::new(false),
-            root_listeners: SlotListeners::default(),
-            layout,
+            root_state: Mutex::new(ElementState::new(Some(TARGET_ID_ROOT))),
+            input_message: Mutex::new(None),
+            layout: RwObservable::new(layout_area),
+            is_new: AtomicBool::new(true),
             this: weak.clone(),
         })
     }
@@ -1410,9 +1177,6 @@ impl AppContext {
     /// The input handler registered for `id`, if it is still alive.  A registration
     /// whose handler has been dropped is reclaimed here.
     fn input_handler(&self, id: ElementId) -> Option<Arc<dyn ElementInputHandler>> {
-        if id == TARGET_ID_ROOT {
-            return None;
-        }
         let mut registry = self.registry.lock();
         let slot = registry.handlers.get_mut(id as usize)?;
         let registration = slot.as_ref()?;
@@ -1426,77 +1190,6 @@ impl AppContext {
             }
         }
     }
-
-    /// Process any refresh requests that have been made since the last call to this
-    /// method, completing the targeted slots (or the root) and sending new content to the
-    /// presenter where it changed.
-    fn process_refresh_requests(
-        self: &Arc<Self>,
-        root_site: &RootSite,
-        update_sink: &mut dyn ElementAppUpdateSink,
-    ) {
-        self.set_refresh_pending();
-        let mut refresh_count = 0;
-        loop {
-            let requests = std::mem::take(&mut *self.refresh_requests.lock());
-            if requests.is_empty() {
-                break;
-            }
-            if refresh_count > 100 {
-                self.error_reporter.report(
-                    "Excessive refresh requests detected",
-                    &AppError(
-                        "Interrupting refresh processing due to excessive re-triggering.".into(),
-                    ),
-                );
-                break;
-            }
-            refresh_count += 1;
-            // The slots to refresh, per element, in request order.  A listener that
-            // was disconnected since it was fired was for an ID that has been freed
-            // (and perhaps allocated again to another element), so it is skipped.
-            let mut targets: Vec<(ElementId, Vec<&'static str>)> = Vec::new();
-            for listener in requests {
-                if !listener.connected.load(Ordering::Acquire) {
-                    continue;
-                }
-                match targets.iter_mut().find(|(id, _)| *id == listener.target_id) {
-                    Some((_, slots)) => slots.push(listener.slot_name),
-                    None => targets.push((listener.target_id, vec![listener.slot_name])),
-                }
-            }
-            for (target_id, slot_names) in targets {
-                if target_id == TARGET_ID_ROOT {
-                    if slot_names.contains(&SLOT_MAIN) {
-                        let mut cx = ElementCompletionContext::new(
-                            self.clone(),
-                            TARGET_ID_ROOT,
-                            SLOT_MAIN,
-                            &mut *update_sink,
-                        );
-                        if root_site.complete(&mut cx) {
-                            update_sink.set_element_slot(
-                                TARGET_ID_ROOT,
-                                SLOT_MAIN,
-                                &mut SiteContent(&mut root_site.lock()),
-                            );
-                        }
-                    }
-                } else if let Some(handler) = self.input_handler(target_id) {
-                    handler.handle_content_refresh(update_sink, &slot_names);
-                }
-            }
-        }
-        self.refresh_pending.store(false, Ordering::Release);
-        // A request that raced with the end of processing still needs a wake-up.
-        if !self.refresh_requests.lock().is_empty()
-            && !self.refresh_pending.swap(true, Ordering::AcqRel)
-        {
-            self.connection.ping(TARGET_ID_ROOT);
-        }
-        let mut registry = self.registry.lock();
-        registry.free_ids_avail = registry.free_ids.len();
-    }
 }
 
 /// Every build context in the app shares the app's [`SizedLayoutContext`], since the
@@ -1504,14 +1197,13 @@ impl AppContext {
 impl FlexObject for AppContext {
     fn provide<'a>(&'a self, request: &mut InterfaceRequest<'a, '_>) {
         request.provide::<dyn ElementAppContext>(self);
-        request.provide::<SizedLayoutContext>(&self.layout);
+        request.provide::<SizedLayoutContext>(&*self.layout);
     }
 }
 
 impl BuildContext for AppContext {
     fn refresh_listener(&self) -> Arc<dyn Listener> {
-        self.root_listeners
-            .get(&self.this, TARGET_ID_ROOT, SLOT_MAIN)
+        self.get_refresh_listener(TARGET_ID_ROOT, SLOT_MAIN)
     }
     fn error_reporter(&self) -> &dyn ErrorReporter {
         &*self.error_reporter
@@ -1566,9 +1258,6 @@ impl ElementAppContext for AppContext {
         target_id: ElementId,
         slot_name: &'static str,
     ) -> Arc<dyn Listener> {
-        if target_id == TARGET_ID_ROOT {
-            return self.root_listeners.get(&self.this, target_id, slot_name);
-        }
         let registry = self.registry.lock();
         match registry
             .handlers
@@ -1578,6 +1267,77 @@ impl ElementAppContext for AppContext {
             Some(registration) => registration.listeners.get(&self.this, target_id, slot_name),
             // Not allocated: there is nothing to refresh.
             None => RefreshListener::new(self.this.clone(), target_id, slot_name, false),
+        }
+    }
+}
+
+impl ElementInputHandler for AppContext {
+    fn handle_input_event(&self, name: &str) {
+        if self.root_state.lock().mark_event_received(name).is_some() {
+            self.refresh_listener().fire();
+        }
+    }
+
+    /// Called when the element sends an ad-hoc message.  A message has a name and a
+    /// value, like a value input, but it doesn't indicate a change of state.
+    fn handle_input_message(&self, name: &str, value: &PropValue<'_>) {
+        if let Some(found) = self.root_state.lock().mark_event_received(name) {
+            *self.input_message.lock() = Some((found, value.clone_static()));
+            self.refresh_listener().fire();
+        }
+    }
+
+    fn handle_content_refresh(
+        &self,
+        update_sink: &mut dyn ElementAppUpdateSink,
+        slot_names: &[&'static str],
+    ) {
+        // The root's content is refreshed by `RetraceElementAppHandler`, which holds the
+        // renderer and the content site, rather than here, which would need the context
+        // to hold them, and so itself.
+        let _ = (update_sink, slot_names);
+    }
+}
+
+/// The root's properties and messages are sent when the renderer is done.
+impl DisplayControl for AppWindow {
+    fn set_prop(&self, name: &'static str, value: PropValue<'_>) {
+        self.ctx.root_state.lock().set_prop(name, value);
+    }
+
+    fn is_new(&self) -> bool {
+        self.ctx.is_new.load(Ordering::Acquire)
+    }
+
+    fn send_message(&self, name: &'static str, value: PropValue<'_>) {
+        self.ctx.root_state.lock().send_message(name, value);
+    }
+}
+impl WindowControl for AppWindow {
+    fn content(&self) -> &dyn ChildPosition {
+        &self.content_site
+    }
+
+    fn is_clicked(&self) -> bool {
+        self.ctx.root_state.lock().has_event(INPUT_CLICK)
+    }
+
+    fn close_requested(&self) -> bool {
+        self.ctx.root_state.lock().has_event(INPUT_REMOVE)
+    }
+
+    fn take_message(&self, names: &[&'static str]) -> Option<(&'static str, PropValue<'static>)> {
+        for name in names {
+            self.ctx.root_state.lock().has_event(name);
+        }
+        let mut message = self.ctx.input_message.lock();
+        if message
+            .as_ref()
+            .is_some_and(|(name, _)| names.contains(name))
+        {
+            message.take()
+        } else {
+            None
         }
     }
 }

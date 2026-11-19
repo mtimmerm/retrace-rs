@@ -171,9 +171,8 @@
 //!
 //! # The layout area
 //!
-//! A build context may expose a [`SizedLayoutContext`] through its [`FlexObject`], whose
-//! [`layout_area`](SizedLayoutContext::layout_area) is the observable size of the
-//! user-determined layout area that the context is a part of, such as a window or a
+//! A build context may expose a [`SizedLayoutContext`] through its [`FlexObject`]: the
+//! observable size of the user-determined layout area that the context is a part of, such as a window or a
 //! pane that the user sizes.  It is not the area available to the control
 //! being built.  Build procedures use it to choose responsive breakpoints.
 //!
@@ -262,7 +261,7 @@
 //!
 //! Nothing is buffered on the way to the presenter.  The [`ElementAppUpdateSink`]
 //! that the presenter passes to a handler call is handed to every node completed during
-//! that call, through the [`ElementCompletionContext`]: an element node obtains it with
+//! that call, through the completion context it is completed in: an element node obtains it with
 //! `InterfaceKey::<dyn ElementAppUpdateSink>::get_mut(cx)` and writes its updates
 //! straight to it.  When a slot's content has changed, the slot is given to the sink as a
 //! [`SiteContent`], and the [`ElementContentSink`] that the presenter supplies to read it
@@ -474,6 +473,7 @@
 mod components;
 mod core;
 mod element;
+mod element_state;
 mod flex;
 mod layout_context;
 mod mutex_refresh;

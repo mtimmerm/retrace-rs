@@ -74,8 +74,9 @@ impl WindowVariant {
 ///
 /// Input that its contents don't consume is the window's: a left mouse press is a
 /// click ([`INPUT_CLICK`]), and a key press is a [`MSG_KEY`] message whose value names
-/// the key (see [`key_name`]), each sent when the application listens for it.  Tab and
-/// Shift+Tab are left to move the focus.
+/// the key (see [`key_name`]), each sent when the application listens for it.  The keys
+/// that move the focus, Tab, Shift+Tab, and the arrow keys without modifiers, are left
+/// to do that.
 #[delegate_trait(ElementWidgetImplDelegate)]
 pub struct Window {
     base: ElementWidgetBase,
@@ -327,9 +328,17 @@ impl ElementWidgetImpl for Window {
 /// the `KeyboardEvent` properties (`Control`, `Shift`, `Alt`, `Meta`), joined by `+`.
 /// For example, `Control+Shift+K`, `Enter`, or `ArrowLeft`.
 ///
-/// None for Tab and Shift+Tab, which move the focus, and for keys that have no W3C
-/// name or that are modifiers themselves.
+/// None for the keys that move the focus, Tab, Shift+Tab, and the arrow keys without
+/// modifiers, and for keys that have no W3C name or that are modifiers themselves.
 pub fn key_name(key: &KeyEvent) -> Option<String> {
+    let arrow = matches!(
+        key.code,
+        KeyCode::Up | KeyCode::Down | KeyCode::Left | KeyCode::Right
+    );
+    if arrow && key.modifiers.is_empty() {
+        // TODO not really appropriate
+        return None;
+    }
     let key_value = match key.code {
         KeyCode::Char(' ') => " ".to_owned(),
         KeyCode::Char(c) => c.to_string(),

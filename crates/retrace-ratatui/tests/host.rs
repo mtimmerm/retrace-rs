@@ -20,7 +20,7 @@ use retrace::{
     DisplayControlExt, DisplayOnlyElementNode, ElementControl, ElementId, ElementNodeImpl,
     EncapsulatedComponent, ErrorReporter, INPUT_BLUR, INPUT_CLICK, INPUT_FOCUS, InterfaceKey,
     Listener, PropValue, RetraceElementAppHandler, SLOT_LABEL, SLOT_MAIN, SizedLayoutContext,
-    StandardDS, StandardElementDS,
+    StandardDS, StandardElementDS, WindowControl, WindowRenderer,
 };
 use retrace_ratatui::default_widgets::register_default_widgets;
 use retrace_ratatui::{
@@ -87,12 +87,27 @@ fn procedure_at_root(
 ) -> impl EncapsulatedComponent + 'static {
     let build: BuildProc = Arc::new(build);
     move |site: &dyn ChildPosition| {
-        site.set(Procedure {
-            base: ComponentBase::new(site.context().clone()),
-            build: build.clone(),
-            in_window,
-        });
+        site.reuse_or_set(
+            |old: &Procedure| {
+                old.base().reset();
+                true
+            },
+            |ctx| Procedure {
+                base: ComponentBase::new(ctx.clone()),
+                build: build.clone(),
+                in_window,
+            },
+        );
     }
+}
+
+/// The renderer of an app whose root holds just `root`, which it places again, reusing
+/// it, whenever the root is refreshed.
+fn renderer(root: impl EncapsulatedComponent + 'static) -> Arc<WindowRenderer> {
+    Arc::new(move |window: &dyn WindowControl| {
+        root.at(window.content());
+        true
+    })
 }
 
 #[derive(Default)]
@@ -218,7 +233,7 @@ fn session(
     build: impl Fn(&dyn ChildPosition) + Send + Sync + 'static,
 ) -> (AppSession<TestBackend>, Receiver<Message>, Arc<Errors>) {
     let errors = Arc::new(Errors::default());
-    let handler = RetraceElementAppHandler::new(Arc::new(procedure_root(build)), errors.clone());
+    let handler = RetraceElementAppHandler::new(renderer(procedure_root(build)), errors.clone());
     let terminal = Terminal::new(TestBackend::new(20, 5)).unwrap();
     let (session, receiver) = host(&errors).session(terminal, Box::new(handler));
     (session, receiver, errors)
@@ -369,14 +384,48 @@ fn a_mouse_click_goes_to_the_element_under_it() {
 }
 
 #[test]
-fn ctrl_c_closes_the_app() {
-    let (mut session, _, _) = session(|site| site.text("x"));
-    assert!(!session.is_closed());
+fn the_app_takes_what_its_windows_dont_and_closes_itself() {
+    // The root's renderer titles the app, counts the clicks the windows let through,
+    // and closes the app on Ctrl+C.
+    let clicks = Arc::new(AtomicUsize::new(0));
+    let c = clicks.clone();
+    let renderer = move |root: &dyn WindowControl| {
+        root.set_prop(retrace::PROP_TITLE, "Title".into());
+        root.content().text("x");
+        if root.is_clicked() {
+            c.fetch_add(1, Ordering::SeqCst);
+        }
+        let key = root.take_message(&[retrace::MSG_KEY]);
+        key.is_none_or(|(_, key)| key.as_str() != Some("Control+c"))
+    };
+    let errors = Arc::new(Errors::default());
+    let handler = RetraceElementAppHandler::new(Arc::new(renderer), errors.clone());
+    let terminal = Terminal::new(TestBackend::new(20, 5)).unwrap();
+    let (mut session, receiver) = host(&errors).session(terminal, Box::new(handler));
+    session.draw().unwrap();
+    assert_eq!(session.title().as_deref(), Some("Title"));
+
+    // A click on the text, which doesn't take it.
+    session.handle(Message::Event(Event::Mouse(MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column: 9,
+        row: 2,
+        modifiers: KeyModifiers::NONE,
+    })));
+    assert_eq!(clicks.load(Ordering::SeqCst), 1);
+
+    // Other keys don't close the app; Ctrl+C does, through the app's connection.
+    session.handle(key(KeyCode::Char('q')));
+    assert!(receiver.try_recv().is_err());
     session.handle(Message::Event(Event::Key(KeyEvent::new(
         KeyCode::Char('c'),
         KeyModifiers::CONTROL,
     ))));
+    let message = receiver.try_recv().unwrap();
+    assert!(matches!(message, Message::Close));
+    session.handle(message);
     assert!(session.is_closed());
+    assert!(errors.0.lock().unwrap().is_empty());
 }
 
 #[test]
@@ -508,7 +557,7 @@ fn terminal_metrics_reach_every_element() {
     let ds = StandardElementDS::new();
     let errors = Arc::new(Errors::default());
     let handler = RetraceElementAppHandler::new(
-        Arc::new(procedure_root(move |site| {
+        renderer(procedure_root(move |site| {
             let row = ds.container(site, "row");
             ds.icon(row.content(), "ruler");
         })),
@@ -822,7 +871,7 @@ fn padding_is_inside_the_border_and_included_in_a_specified_size() {
     let ds = StandardElementDS::new();
     let errors = Arc::new(Errors::default());
     let handler = RetraceElementAppHandler::new(
-        Arc::new(procedure_root(move |site| {
+        renderer(procedure_root(move |site| {
             let list = site.fragment();
             // A padded button beside some text, so that it isn't stretched: the padding
             // goes outside the brackets.
@@ -894,7 +943,7 @@ fn windows_stack_and_only_the_top_one_takes_input() {
         }
     };
     let handler =
-        RetraceElementAppHandler::new(Arc::new(procedure_at_root(build, false)), errors.clone());
+        RetraceElementAppHandler::new(renderer(procedure_at_root(build, false)), errors.clone());
     let terminal = Terminal::new(TestBackend::new(20, 5)).unwrap();
     let (mut session, _) = host(&errors).session(terminal, Box::new(handler));
     session.draw().unwrap();
@@ -948,7 +997,7 @@ fn the_terminal_size_is_the_apps_layout_area() {
     let (mut session, _, errors) = session(move |site| {
         let ctx = site.context();
         let layout = InterfaceKey::<SizedLayoutContext>::get(ctx).unwrap();
-        let area = *layout.layout_area.lock_read(Some(&ctx.refresh_listener()));
+        let area = *layout.lock_read(Some(&ctx.refresh_listener()));
         let col = ds.container(site, "col");
         col.content()
             .text(&format!("{}x{}", area.width, area.height));
@@ -995,7 +1044,7 @@ fn messages_reach_the_widget() {
     let ds = StandardElementDS::new();
     let errors = Arc::new(Errors::default());
     let handler = RetraceElementAppHandler::new(
-        Arc::new(procedure_root(move |site| {
+        renderer(procedure_root(move |site| {
             let col = ds.container(site, "col");
             let echo = ds.icon(col.content(), "echo");
             echo.send_message("go", 1.into());

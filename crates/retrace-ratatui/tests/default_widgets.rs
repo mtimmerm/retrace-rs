@@ -16,7 +16,8 @@ use retrace::{
     BuildResult, ChildPosition, ComponentBase, ComponentImpl, ComponentImplDelegate,
     DisplayControlExt, DisplayOnlyElementNode, ElementControl, ElementNodeImpl,
     EncapsulatedComponent, ErrorReporter, MSG_KEY, RetraceElementAppHandler, SLOT_MAIN,
-    SelectionControlExt, StandardDS, StandardElementDS, refresh_lock,
+    SelectionControlExt, StandardDS, StandardElementDS, WindowControl, WindowRenderer,
+    refresh_lock,
 };
 use retrace_ratatui::default_widgets::register_default_widgets;
 use retrace_ratatui::{AppSession, Message, RatatuiUiHost};
@@ -63,11 +64,26 @@ fn procedure_root(
 ) -> impl EncapsulatedComponent + 'static {
     let build: BuildProc = Arc::new(build);
     move |site: &dyn ChildPosition| {
-        site.set(Procedure {
-            base: ComponentBase::new(site.context().clone()),
-            build: build.clone(),
-        });
+        site.reuse_or_set(
+            |old: &Procedure| {
+                old.base().reset();
+                true
+            },
+            |ctx| Procedure {
+                base: ComponentBase::new(ctx.clone()),
+                build: build.clone(),
+            },
+        );
     }
+}
+
+/// The renderer of an app whose root holds just `root`, which it places again, reusing
+/// it, whenever the root is refreshed.
+fn renderer(root: impl EncapsulatedComponent + 'static) -> Arc<WindowRenderer> {
+    Arc::new(move |window: &dyn WindowControl| {
+        root.at(window.content());
+        true
+    })
 }
 
 #[derive(Default)]
@@ -90,7 +106,7 @@ fn session(
     build: impl Fn(&dyn ChildPosition) + Send + Sync + 'static,
 ) -> (AppSession<TestBackend>, Arc<Errors>) {
     let errors = Arc::new(Errors::default());
-    let handler = RetraceElementAppHandler::new(Arc::new(procedure_root(build)), errors.clone());
+    let handler = RetraceElementAppHandler::new(renderer(procedure_root(build)), errors.clone());
     let mut host = RatatuiUiHost::new(errors.clone());
     register_default_widgets(&mut host);
     let terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
@@ -548,13 +564,19 @@ fn state_changed_through_a_refresh_lock_is_shown() {
     let errors = Arc::new(Errors::default());
     let ds = StandardElementDS::new();
     let root = move |site: &dyn ChildPosition| {
-        site.set(Counter {
-            base: ComponentBase::new(site.context().clone()),
-            ds: ds.clone(),
-            count: parking_lot::Mutex::new(0),
-        });
+        site.reuse_or_set(
+            |old: &Counter| {
+                old.base().reset();
+                true
+            },
+            |ctx| Counter {
+                base: ComponentBase::new(ctx.clone()),
+                ds: ds.clone(),
+                count: parking_lot::Mutex::new(0),
+            },
+        );
     };
-    let handler = RetraceElementAppHandler::new(Arc::new(root), errors.clone());
+    let handler = RetraceElementAppHandler::new(renderer(root), errors.clone());
     let mut host = RatatuiUiHost::new(errors.clone());
     register_default_widgets(&mut host);
     let terminal = Terminal::new(TestBackend::new(20, 2)).unwrap();
@@ -701,13 +723,19 @@ fn a_window_reports_the_keys_its_contents_let_through() {
 
     let (keys, k) = seen();
     let root = move |site: &dyn ChildPosition| {
-        site.set(KeyWindow {
-            base: ComponentBase::new(site.context().clone()),
-            keys: k.clone(),
-        });
+        site.reuse_or_set(
+            |old: &KeyWindow| {
+                old.base().reset();
+                true
+            },
+            |ctx| KeyWindow {
+                base: ComponentBase::new(ctx.clone()),
+                keys: k.clone(),
+            },
+        );
     };
     let errors = Arc::new(Errors::default());
-    let handler = RetraceElementAppHandler::new(Arc::new(root), errors.clone());
+    let handler = RetraceElementAppHandler::new(renderer(root), errors.clone());
     let mut host = RatatuiUiHost::new(errors.clone());
     register_default_widgets(&mut host);
     let terminal = Terminal::new(TestBackend::new(8, 3)).unwrap();

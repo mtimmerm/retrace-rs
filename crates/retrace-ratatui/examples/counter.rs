@@ -6,18 +6,18 @@
 //!
 //! Run with `cargo run -p retrace-ratatui --example counter`.  Tab (or the arrow keys)
 //! moves between the buttons, Enter or Space presses the focused one, the mouse works
-//! too, and Escape exits.
+//! too, and Escape or Ctrl+C exits: the app's renderer listens for keys on the root,
+//! and closes the app by returning `false`.
 
 use std::error::Error;
 use std::sync::Arc;
 
 use delegate_trait::delegate_trait;
 use parking_lot::Mutex;
-use ratatui::crossterm::event::{KeyCode, KeyModifiers};
 use retrace::{
     BuildResult, ChildPosition, ComponentBase, ComponentImpl, ComponentImplDelegate,
-    DisplayControlExt, ElementUiHost, ErrorReporter, RetraceElementAppHandler, StandardDS,
-    StandardElementDS, refresh_lock,
+    DisplayControlExt, ElementUiHost, ErrorReporter, MSG_KEY, PROP_TITLE, RetraceElementAppHandler,
+    StandardDS, StandardElementDS, WindowControl, refresh_lock,
 };
 use retrace_ratatui::RatatuiUiHost;
 use retrace_ratatui::default_widgets::register_default_widgets;
@@ -80,17 +80,29 @@ fn main() {
     let errors: Arc<dyn ErrorReporter> =
         Arc::new(|context: &str, error: &dyn Error| eprintln!("{context}: {error}"));
     let ds = StandardElementDS::new();
-    let root = move |site: &dyn ChildPosition| {
-        site.set(Counter {
-            base: ComponentBase::new(site.context().clone()),
-            ds: ds.clone(),
-            count: Mutex::new(0),
-        });
+    // The app's root: the counter is its content, its only window.  The renderer runs
+    // whenever the root is refreshed, so the counter is reused, keeping its count.
+    let renderer = move |root: &dyn WindowControl| {
+        root.init_prop(PROP_TITLE, "Counter".into());
+        root.content().reuse_or_set(
+            |old: &Counter| {
+                old.base().reset();
+                true
+            },
+            |ctx| Counter {
+                base: ComponentBase::new(ctx.clone()),
+                ds: ds.clone(),
+                count: Mutex::new(0),
+            },
+        );
+        // Escape or Ctrl+C, which nothing in the window consumes, closes the app.
+        let quit = root
+            .take_message(&[MSG_KEY])
+            .is_some_and(|(_, key)| matches!(key.as_str(), Some("Escape" | "Control+c")));
+        !quit
     };
-    // The counter's content goes in the main slot of the app's root: its windows.
-    let handler = RetraceElementAppHandler::new(Arc::new(root), errors.clone());
+    let handler = RetraceElementAppHandler::new(Arc::new(renderer), errors.clone());
     let mut host = RatatuiUiHost::new(errors);
     register_default_widgets(&mut host);
-    host.close_on(KeyCode::Esc, KeyModifiers::NONE);
     host.run(Box::new(handler));
 }

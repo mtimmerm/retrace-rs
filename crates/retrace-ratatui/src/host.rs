@@ -11,9 +11,10 @@ use std::time::Duration;
 use ratatui::backend::Backend;
 use ratatui::crossterm::event::{
     self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEvent, KeyEventKind,
-    KeyModifiers, MouseEvent,
+    MouseEvent,
 };
 use ratatui::crossterm::execute;
+use ratatui::crossterm::terminal::SetTitle;
 use ratatui::layout::Rect;
 use ratatui::{DefaultTerminal, Terminal, Viewport};
 use retrace::{
@@ -84,8 +85,6 @@ pub struct AppSession<B: Backend> {
     root_area: Rect,
     root_has_focus: bool,
     sender: Sender<Message>,
-    /// The key presses that close the app.
-    close_keys: Vec<(KeyCode, KeyModifiers)>,
     closed: bool,
 }
 
@@ -98,7 +97,6 @@ impl<B: Backend> AppSession<B> {
         mut handler: Box<dyn ElementAppHandler>,
         factories: FactoryMap,
         error_reporter: Arc<dyn ErrorReporter>,
-        close_keys: Vec<(KeyCode, KeyModifiers)>,
     ) -> (Self, Receiver<Message>) {
         let (sender, receiver) = channel();
         let connection = Arc::new(AppConnection {
@@ -128,7 +126,6 @@ impl<B: Backend> AppSession<B> {
             root_area: Rect::default(),
             root_has_focus: false,
             sender,
-            close_keys,
             closed: false,
         };
         (session, receiver)
@@ -153,6 +150,12 @@ impl<B: Backend> AppSession<B> {
     /// Whether the app has been closed; nothing more should be done with it.
     pub fn is_closed(&self) -> bool {
         self.closed
+    }
+
+    /// The app's title: the root's [`title`](retrace::PROP_TITLE) property, if it is set.  On a
+    /// real terminal, the host shows it as the terminal's title.
+    pub fn title(&self) -> Option<String> {
+        self.tree.app_root().title()
     }
 
     /// Draw the app, after determining the elements' layout constraints.
@@ -201,14 +204,6 @@ impl<B: Backend> AppSession<B> {
     fn handle_key(&mut self, key: KeyEvent) {
         // Some terminals report releases and repeats as well.
         if key.kind != KeyEventKind::Press {
-            return;
-        }
-        if self
-            .close_keys
-            .iter()
-            .any(|(code, modifiers)| key.code == *code && key.modifiers == *modifiers)
-        {
-            self.close();
             return;
         }
         let mut event = WidgetEvent::new(key);
@@ -338,7 +333,6 @@ pub struct RatatuiUiHost {
     factories: FactoryMap,
     error_reporter: Arc<dyn ErrorReporter>,
     mouse: bool,
-    close_keys: Vec<(KeyCode, KeyModifiers)>,
 }
 
 impl RatatuiUiHost {
@@ -349,7 +343,6 @@ impl RatatuiUiHost {
             factories: FactoryMap::default(),
             error_reporter,
             mouse: true,
-            close_keys: vec![(KeyCode::Char('c'), KeyModifiers::CONTROL)],
         };
         host.register(
             "container",
@@ -385,12 +378,6 @@ impl RatatuiUiHost {
         self.factories.insert(iface, style, Arc::new(factory));
     }
 
-    /// Add a key press that closes the app, and so exits the application.  Ctrl+C
-    /// does from the start.
-    pub fn close_on(&mut self, code: KeyCode, modifiers: KeyModifiers) {
-        self.close_keys.push((code, modifiers));
-    }
-
     /// Enable or disable mouse input (enabled by default).
     pub fn set_mouse(&mut self, enabled: bool) {
         self.mouse = enabled;
@@ -410,7 +397,6 @@ impl RatatuiUiHost {
             handler,
             self.factories.clone(),
             self.error_reporter.clone(),
-            self.close_keys.clone(),
         )
     }
 
@@ -443,6 +429,15 @@ impl RatatuiUiHost {
                 }
             })
         };
+        let mut title = None;
+        let mut show_title = |session: &AppSession<_>| {
+            let current = session.title();
+            if current != title {
+                let _ = execute!(io::stdout(), SetTitle(current.as_deref().unwrap_or("")));
+                title = current;
+            }
+        };
+        show_title(&session);
         session.draw()?;
         while !session.is_closed() {
             let Ok(message) = receiver.recv() else {
@@ -454,6 +449,7 @@ impl RatatuiUiHost {
                 session.handle(message);
             }
             if !session.is_closed() {
+                show_title(&session);
                 session.draw()?;
             }
         }

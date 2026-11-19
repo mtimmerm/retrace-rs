@@ -276,7 +276,7 @@ pub trait WindowControl: DisplayControl {
     /// Like other input, a message is only sent when it is listened for, so calling
     /// this is also what enables the messages: see [`MSG_KEY`](crate::MSG_KEY), for
     /// example.  A message with another name is left in place.
-    fn take_message(&self, names: &[&'static str]) -> Option<(String, PropValue<'static>)>;
+    fn take_message(&self, names: &[&'static str]) -> Option<(&'static str, PropValue<'static>)>;
 }
 
 /// Every [`DelegateProvider`] whose delegate target is a `WindowControl` is a
@@ -302,7 +302,7 @@ where
     }
 
     #[inline]
-    fn take_message(&self, names: &[&'static str]) -> Option<(String, PropValue<'static>)> {
+    fn take_message(&self, names: &[&'static str]) -> Option<(&'static str, PropValue<'static>)> {
         self.delegate_ref().take_message(names)
     }
 }
@@ -324,7 +324,7 @@ impl WindowControl for StandardNullControl {
     }
 
     #[inline]
-    fn take_message(&self, names: &[&'static str]) -> Option<(String, PropValue<'static>)> {
+    fn take_message(&self, names: &[&'static str]) -> Option<(&'static str, PropValue<'static>)> {
         let _ = names;
         None
     }

@@ -324,7 +324,7 @@ impl ContainerComponent for ElementContainerComponent {
 #[delegate_trait(ElementNodeImplDelegate)]
 struct WindowNode {
     base: ElementNodeBase,
-    input_message: Mutex<Option<(String, PropValue<'static>)>>,
+    input_message: Mutex<Option<(&'static str, PropValue<'static>)>>,
 }
 
 impl ElementNodeImpl for WindowNode {
@@ -332,8 +332,9 @@ impl ElementNodeImpl for WindowNode {
         &self.base
     }
     fn handle_input_message(&self, name: &str, value: &PropValue<'_>) {
-        self.base().input_received(name);
-        *self.input_message.lock() = Some((name.to_owned(), value.clone_static()));
+        if let Some(found) = self.base().input_received(name) {
+            *self.input_message.lock() = Some((found, value.clone_static()));
+        }
     }
     fn complete_impl(&self, cx: &mut dyn CompletionContext) -> bool {
         let ret = self.base().complete(cx);
@@ -352,14 +353,14 @@ impl WindowControl for WindowNode {
     fn close_requested(&self) -> bool {
         self.base.has_event(INPUT_REMOVE)
     }
-    fn take_message(&self, names: &[&'static str]) -> Option<(String, PropValue<'static>)> {
+    fn take_message(&self, names: &[&'static str]) -> Option<(&'static str, PropValue<'static>)> {
         for name in names {
             self.base.has_event(name);
         }
         let mut message = self.input_message.lock();
         if message
             .as_ref()
-            .is_some_and(|(name, _)| names.contains(&name.as_str()))
+            .is_some_and(|(name, _)| names.contains(name))
         {
             message.take()
         } else {

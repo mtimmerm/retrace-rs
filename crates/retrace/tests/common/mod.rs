@@ -102,10 +102,21 @@ pub struct Harness {
 }
 
 impl Harness {
+    /// A harness whose app's root window holds `root`.
     pub fn new(root: impl EncapsulatedComponent + 'static) -> Self {
+        Self::with_renderer(move |window: &dyn WindowControl| {
+            root.at(window.content());
+            true
+        })
+    }
+
+    /// A harness whose app's root is rendered by `renderer`.
+    pub fn with_renderer(
+        renderer: impl Fn(&dyn WindowControl) -> bool + Send + Sync + 'static,
+    ) -> Self {
         let errors = Arc::new(Errors::default());
         Self {
-            handler: RetraceElementAppHandler::new(Arc::new(root), errors.clone()),
+            handler: RetraceElementAppHandler::new(Arc::new(renderer), errors.clone()),
             connection: Arc::new(FakeConnection::default()),
             errors,
             sink: RecordingSink::default(),
@@ -183,10 +194,8 @@ impl Harness {
 /// A shareable build procedure.
 pub type BuildProc = Arc<dyn Fn(&dyn ChildPosition) + Send + Sync>;
 
-/// A component that runs a closure as its build procedure.  A build procedure placed
-/// at the app root directly is only run once (a root refresh re-completes the tree
-/// without re-running the root component), so tests that need rebuilds put their
-/// procedure inside one of these.
+/// A component that runs a closure as its build procedure, so that it is rebuilt when
+/// what it read changes, by itself rather than with the whole root.
 #[delegate_trait(ComponentImplDelegate)]
 pub struct Procedure {
     base: ComponentBase,
@@ -208,11 +217,19 @@ pub fn procedure_root(
     build: impl Fn(&dyn ChildPosition) + Send + Sync + 'static,
 ) -> impl EncapsulatedComponent + 'static {
     let build: BuildProc = Arc::new(build);
+    // The root's renderer runs whenever the root is refreshed, so the procedure is
+    // reused, keeping what it built.
     move |site: &dyn ChildPosition| {
-        site.set(Procedure {
-            base: ComponentBase::new(site.context().clone()),
-            build: build.clone(),
-        });
+        site.reuse_or_set(
+            |old: &Procedure| {
+                old.base().reset();
+                true
+            },
+            |ctx| Procedure {
+                base: ComponentBase::new(ctx.clone()),
+                build: build.clone(),
+            },
+        );
     }
 }
 

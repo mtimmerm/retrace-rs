@@ -84,11 +84,11 @@
 //! [Dioxus]: https://dioxuslabs.com
 
 mod app_root;
+#[cfg(feature = "desktop")]
+mod desktop;
 mod element;
 mod host;
 mod index;
-#[cfg(feature = "desktop")]
-mod popup_window;
 mod renderer;
 mod session;
 mod standard_containers;

@@ -18,7 +18,7 @@ pub(crate) fn title(element: &ElementRef) -> String {
 
 /// Report a click that the window's contents let through, if the application listens
 /// for it.
-fn clicked(element: &ElementRef, event: MouseEvent) {
+pub(crate) fn clicked(element: &ElementRef, event: MouseEvent) {
     if element.listens_for(INPUT_CLICK) {
         event.stop_propagation();
         element.send_event(INPUT_CLICK);
@@ -27,7 +27,7 @@ fn clicked(element: &ElementRef, event: MouseEvent) {
 
 /// Report a key press that the window's contents let through as a [`MSG_KEY`]
 /// message, if the application listens for it.
-fn key_pressed(element: &ElementRef, event: KeyboardEvent) {
+pub(crate) fn key_pressed(element: &ElementRef, event: KeyboardEvent) {
     if element.listens_for(MSG_KEY)
         && let Some(name) = key_name(&event.key(), event.modifiers())
     {
@@ -150,7 +150,7 @@ pub const PROP_SIZE: &str = "size";
 pub fn render_popup(iface: &str, style: &str, element: ReadSignal<ElementRef>) -> Element {
     #[cfg(feature = "desktop")]
     if try_consume_context::<dioxus::desktop::DesktopContext>().is_some() {
-        return crate::popup_window::render_popup_window(element);
+        return crate::desktop::render_popup_window(element);
     }
     render_layer(iface, style, element)
 }

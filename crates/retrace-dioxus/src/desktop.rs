@@ -1,4 +1,5 @@
-//! Popups as windows of their own, on the desktop platform.
+//! What only the desktop platform does: popups as windows of their own, and the
+//! user's attempts to close a window reported to the app.
 //!
 //! See [`render_popup`](crate::render_popup).
 //!
@@ -150,4 +151,43 @@ pub(crate) fn render_popup_window(element: ReadSignal<ElementRef>) -> Element {
     use_drop(move || closing.close());
     window.update(&element);
     rsx! {}
+}
+
+/// Report the user's attempts to close the app's window as requests to close the root
+/// ([`INPUT_REMOVE`]), when the app's renderer listens for them: the window is then set
+/// to hide rather than close, and is shown again.  Otherwise, the window closes, and
+/// with it the app.
+pub(crate) fn use_close_requests(element: ReadSignal<ElementRef>) {
+    let desktop = dioxus::desktop::window();
+    let listening = element.peek().listens_for(INPUT_REMOVE);
+    desktop.set_close_behavior(if listening {
+        WindowCloseBehaviour::WindowHides
+    } else {
+        WindowCloseBehaviour::WindowCloses
+    });
+    use_wry_event_handler(move |event, _| {
+        if let Event::WindowEvent {
+            event: WindowEvent::CloseRequested,
+            window_id,
+            ..
+        } = event
+            && *window_id == desktop.window.id()
+        {
+            let element = element.peek();
+            if element.listens_for(INPUT_REMOVE) {
+                element.send_event(INPUT_REMOVE);
+                // The window hides after this handler runs: show it again after that.
+                let desktop = desktop.clone();
+                spawn(async move { desktop.window.set_visible(true) });
+            }
+        }
+    });
+}
+
+/// Close the app's window, once the app is closed.
+pub(crate) fn close_window() {
+    if let Some(desktop) = try_consume_context::<DesktopContext>() {
+        desktop.set_close_behavior(WindowCloseBehaviour::WindowCloses);
+        desktop.close();
+    }
 }

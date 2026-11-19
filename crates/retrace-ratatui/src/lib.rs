@@ -54,10 +54,14 @@
 //! widget consumes is turned into a focus change where it is one: Tab and Shift+Tab
 //! move the focus forward and back in tab order, and the arrow keys move it in their
 //! direction, towards the element best aligned with the current focus center.  A move
-//! that runs off the end starts again from the beginning.  Ctrl+C (and any other key registered with
-//! [`RatatuiUiHost::close_on`]) closes the app.  What an element does with input is
-//! up to its widget; the input the widgets generate in response (such as
+//! that runs off the end starts again from the beginning.  What an element does with
+//! input is up to its widget; the input the widgets generate in response (such as
 //! [`INPUT_CLICK`](retrace::INPUT_CLICK)) is delivered to the application.
+//!
+//! The root takes the input that its windows don't consume, like any window (see
+//! [`Window`](default_widgets::Window)): an app's renderer listens for clicks and key
+//! messages on its root, and closes the app, by returning `false`, on whatever keys
+//! it chooses.  Nothing closes an app otherwise.
 //!
 //! # Element widgets
 //!

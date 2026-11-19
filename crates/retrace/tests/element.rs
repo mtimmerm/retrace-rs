@@ -338,7 +338,7 @@ fn refresh_listener_from_another_thread_pings_once_and_rebuilds_on_pong() {
 }
 
 #[test]
-fn root_refresh_recompletes_the_tree_without_rerunning_the_root_component() {
+fn root_refresh_runs_the_renderer_again_which_reuses_the_root_component() {
     #[delegate_trait(ComponentImplDelegate)]
     struct Counter(ComponentBase, Arc<AtomicUsize>);
     impl ComponentImpl for Counter {
@@ -366,8 +366,8 @@ fn root_refresh_recompletes_the_tree_without_rerunning_the_root_component() {
     assert_eq!(h.pong(), ["slot #0 \"\" = [\"build 2\"]"]);
     assert_eq!(
         at_runs.load(Ordering::SeqCst),
-        1,
-        "`at` runs only at creation"
+        2,
+        "the renderer places the component again"
     );
     assert_eq!(builds.load(Ordering::SeqCst), 2);
 }
@@ -717,18 +717,16 @@ fn refresh_listeners_disconnect_when_their_element_id_is_freed() {
 
 #[test]
 fn every_build_context_in_the_app_shares_the_apps_layout_context() {
-    /// The layout area of each context that the card was built in: the root's, and its
-    /// body slot's.
-    type Areas = Arc<Mutex<Vec<(Arc<dyn Observable<LayoutArea>>, LayoutArea)>>>;
+    /// The layout area of each context that the card was built in, the root's and its
+    /// body slot's, and the address of the observable it came from.
+    type Areas = Arc<Mutex<Vec<(usize, LayoutArea)>>>;
     let areas: Areas = Arc::default();
     let record = |areas: &Areas, site: &dyn ChildPosition| {
         let layout = InterfaceKey::<SizedLayoutContext>::get(site.context())
             .expect("an app's build contexts have a layout context");
-        let area = *layout.layout_area.lock_read(None);
-        areas
-            .lock()
-            .unwrap()
-            .push((layout.layout_area.clone(), area));
+        let area = *layout.lock_read(None);
+        let address = std::ptr::from_ref(layout).cast::<()>() as usize;
+        areas.lock().unwrap().push((address, area));
     };
     let a = areas.clone();
     let mut h = Harness::new(move |site: &dyn ChildPosition| {
@@ -746,7 +744,7 @@ fn every_build_context_in_the_app_shares_the_apps_layout_context() {
 
     let areas = areas.lock().unwrap();
     assert_eq!(areas.len(), 2);
-    assert!(Arc::ptr_eq(&areas[0].0, &areas[1].0));
+    assert_eq!(areas[0].0, areas[1].0);
     assert_eq!(areas[0].1, Harness::INITIAL_AREA);
 }
 
@@ -758,7 +756,7 @@ fn resizing_the_root_rebuilds_what_observed_the_layout_area() {
         b.fetch_add(1, Ordering::Relaxed);
         let ctx = site.context();
         let layout = InterfaceKey::<SizedLayoutContext>::get(ctx).unwrap();
-        let area = *layout.layout_area.lock_read(Some(&ctx.refresh_listener()));
+        let area = layout.lock_read(Some(&ctx.refresh_listener()));
         // A responsive breakpoint.
         site.text(if area.width < 60.0 { "narrow" } else { "wide" });
     });
@@ -867,4 +865,50 @@ fn messages_follow_the_properties_and_are_never_replaced() {
             "slot #0 \"\" = [#1]",
         ]
     );
+}
+
+#[test]
+fn the_renderer_sets_the_roots_properties_and_takes_the_input_the_windows_let_through() {
+    let seen: Arc<Mutex<Vec<String>>> = Arc::default();
+    let s = seen.clone();
+    let mut h = Harness::with_renderer(move |window: &dyn WindowControl| {
+        window.set_prop(PROP_TITLE, "App".into());
+        window.content().text("hi");
+        let mut seen = s.lock().unwrap();
+        if window.is_clicked() {
+            seen.push("click".into());
+        }
+        if window.close_requested() {
+            seen.push("close".into());
+        }
+        if let Some((_, key)) = window.take_message(&[MSG_KEY]) {
+            let key = key.as_str().unwrap_or_default().to_owned();
+            seen.push(key.clone());
+            // Returning false closes the app.
+            return key != "Control+q";
+        }
+        true
+    });
+    // The root's properties and listeners are sent, then its content.
+    assert_eq!(
+        h.create(),
+        [
+            "prop #0 title=String(\"App\")",
+            "listeners #0 c,x,key",
+            "slot #0 \"\" = [\"hi\"]",
+        ]
+    );
+
+    // Input to the root reaches the renderer, which runs again.
+    assert_eq!(
+        h.input_event(TARGET_ID_ROOT, INPUT_CLICK),
+        ["prop #0 title=String(\"App\")"]
+    );
+    h.input_event(TARGET_ID_ROOT, INPUT_REMOVE);
+    h.input_message(TARGET_ID_ROOT, MSG_KEY, "a");
+    assert_eq!(h.connection.closed.load(Ordering::SeqCst), 0);
+    h.input_message(TARGET_ID_ROOT, MSG_KEY, "Control+q");
+    assert_eq!(*seen.lock().unwrap(), ["click", "close", "a", "Control+q"]);
+    assert_eq!(h.connection.closed.load(Ordering::SeqCst), 1);
+    assert!(h.errors().is_empty());
 }

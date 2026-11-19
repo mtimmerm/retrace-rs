@@ -39,11 +39,10 @@ use std::sync::Arc;
 use delegate_trait::delegate_trait;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
-use ratatui::crossterm::event::{KeyCode, KeyModifiers};
 use retrace::{
     BuildResult, ChildPosition, ComponentBase, ComponentImpl, ComponentImplDelegate,
-    DisplayControlExt, ElementUiHost, EncapsulatedComponent, ErrorReporter,
-    RetraceElementAppHandler, StandardDS,
+    DisplayControlExt, ElementUiHost, EncapsulatedComponent, ErrorReporter, MSG_KEY, PROP_TITLE,
+    RetraceElementAppHandler, StandardDS, WindowControl,
 };
 use retrace_ratatui::RatatuiUiHost;
 use retrace_ratatui::default_widgets::register_default_widgets;
@@ -185,16 +184,32 @@ impl ComponentImpl for Gallery {
     }
 }
 
-/// The root component: a [`Gallery`] showing demo number `initial` first.
-fn gallery(initial: usize) -> impl Fn(&dyn ChildPosition) + Send + Sync {
-    move |site: &dyn ChildPosition| {
-        let ds = Arc::new(GalleryDS::new());
-        site.set(Gallery {
-            base: ComponentBase::new(site.context().clone()),
-            demos: demos(&ds),
-            ds,
-            initial,
-        });
+/// The app's root renderer: a [`Gallery`] showing demo number `initial` first, as the
+/// root's content, its only window.  It runs whenever the root is refreshed, so the
+/// gallery is reused, keeping its state.  Escape or Ctrl+C, which nothing in the
+/// gallery consumes, closes the app.
+fn gallery(initial: usize) -> impl Fn(&dyn WindowControl) -> bool + Send + Sync {
+    move |root: &dyn WindowControl| {
+        root.set_prop(PROP_TITLE, "Retrace gallery".into());
+        root.content().reuse_or_set(
+            |old: &Gallery| {
+                old.base().reset();
+                true
+            },
+            |ctx| {
+                let ds = Arc::new(GalleryDS::new());
+                Gallery {
+                    base: ComponentBase::new(ctx.clone()),
+                    demos: demos(&ds),
+                    ds,
+                    initial,
+                }
+            },
+        );
+        let quit = root
+            .take_message(&[MSG_KEY])
+            .is_some_and(|(_, key)| matches!(key.as_str(), Some("Escape" | "Control+c")));
+        !quit
     }
 }
 
@@ -203,13 +218,11 @@ fn main() {
         Arc::new(|context: &str, error: &dyn Error| eprintln!("{context}: {error}"));
     let mut host = RatatuiUiHost::new(errors.clone());
     register_default_widgets(&mut host);
-    host.close_on(KeyCode::Esc, KeyModifiers::NONE);
 
     if std::env::args().any(|arg| arg == "--screenshot") {
         screenshots(&host, &errors);
         return;
     }
-    // The gallery's content goes in the main slot of the app's root: its windows.
     let handler = RetraceElementAppHandler::new(Arc::new(gallery(0)), errors);
     host.run(Box::new(handler));
 }
