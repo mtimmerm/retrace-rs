@@ -709,3 +709,28 @@ fn the_root_is_a_window_that_the_apps_renderer_controls() {
     assert_eq!(clicks.load(Ordering::Relaxed), 1);
     assert!(errors.0.lock().unwrap().is_empty());
 }
+
+#[test]
+fn only_the_windows_under_the_top_one_are_inert() {
+    let ds = StandardElementDS::new();
+    let mut f = Fixture::with_host(
+        Arc::new(move |site: &dyn ChildPosition| {
+            let windows = site.fragment();
+            ds.container(windows.next(), "col").content().text("under");
+            ds.container(windows.next(), "col").content().text("top");
+        }),
+        false,
+        |_| {},
+    );
+    let html = f.html();
+    // The attribute is a string, which the browser interpreter sets as it is; a `false`
+    // would be set too, as "false", making the top window inert.
+    let window = |text: &str| {
+        let end = html.find(&format!(">{text}<")).unwrap();
+        let start = html[..end].rfind("class=\"retrace-window\"").unwrap();
+        html[start..end].to_owned()
+    };
+    assert!(window("under").contains("inert=\"true\""), "{html}");
+    assert!(!window("top").contains("inert"), "{html}");
+    assert!(f.errors().is_empty(), "{:?}", f.errors());
+}

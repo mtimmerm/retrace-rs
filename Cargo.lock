@@ -4223,6 +4223,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "retrace-dioxus-webawesome"
+version = "0.1.0"
+dependencies = [
+ "dioxus",
+ "dioxus-ssr",
+ "retrace",
+ "retrace-dioxus",
+]
+
+[[package]]
 name = "retrace-ratatui"
 version = "0.1.0"
 dependencies = [

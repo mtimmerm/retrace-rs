@@ -61,7 +61,10 @@ pub(crate) fn render_app_root(
                     key: "{window.key.as_deref().unwrap_or_default()}",
                     class: "retrace-window",
                     style: LAYER_STYLE,
-                    inert: index != top,
+                    // Present on every layer but the top one, and absent on that one:
+                    // Dioxus's browser interpreter doesn't know that `inert` is a boolean
+                    // attribute, so `false` would set it, as "false", which still counts.
+                    inert: (index != top).then_some("true"),
                     {window}
                 }
             }

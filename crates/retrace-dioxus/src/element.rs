@@ -99,6 +99,12 @@ impl Renderable for TextItem {
 pub struct Slot(Rc<[Rc<dyn Renderable>]>);
 
 impl Slot {
+    /// Whether the slot has no items: for a renderer that leaves out what would hold
+    /// them.
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
     /// Render every item in place, keyed.
     pub fn render(&self) -> Element {
         rsx! {

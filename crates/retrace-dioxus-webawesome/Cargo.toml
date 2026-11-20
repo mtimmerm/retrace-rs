@@ -1,0 +1,27 @@
+[package]
+name = "retrace-dioxus-webawesome"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Web Awesome widgets for the Retrace Dioxus presenter"
+keywords = ["ui", "gui", "dioxus", "webawesome", "retrace"]
+categories = ["gui"]
+
+[features]
+# Run on the desktop platform: needed by the examples, which open a desktop window.
+desktop = ["dioxus/desktop", "retrace-dioxus/desktop"]
+
+[dependencies]
+retrace.workspace = true
+retrace-dioxus.workspace = true
+dioxus.workspace = true
+
+[dev-dependencies]
+dioxus-ssr.workspace = true
+
+[[example]]
+name = "hello_world"
+required-features = ["desktop"]
+
+[lints]
+workspace = true

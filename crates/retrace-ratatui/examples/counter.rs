@@ -57,7 +57,7 @@ pub(crate) struct CounterDS {
 
 impl StandardDSProvider for CounterDS {
     fn standard_components(&self) -> &StandardDSComponents {
-        &self.elements.components()
+        self.elements.components()
     }
 }
 
