@@ -752,7 +752,7 @@ impl ElementContentProvider for SiteContent<'_> {
 /// It runs again whenever something it read changes, like any build procedure.
 ///
 /// It returns whether the app should keep running: `false` closes it.
-pub type WindowRenderer = dyn Fn(&dyn WindowControl) -> bool + Send + Sync;
+pub type WindowRenderer = dyn Fn(&dyn BuildContext, &dyn WindowControl) -> bool + Send + Sync;
 
 /// An [`ElementAppHandler`] implementation that presents an app built by a
 /// [`WindowRenderer`].  This can be sent to
@@ -788,7 +788,7 @@ impl AppWindow {
     fn render(&self, renderer: &WindowRenderer, sink: &mut dyn ElementAppUpdateSink, force: bool) {
         // Last iteration's input becomes what `has_event` reports.
         self.ctx.root_state.lock().reset();
-        let keep_running = renderer(self);
+        let keep_running = renderer(&*self.ctx, self);
         // A message that the renderer didn't take is dropped, like an element's.
         self.ctx.input_message.lock().take();
         self.ctx.is_new.store(false, Ordering::Release);

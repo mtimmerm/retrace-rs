@@ -298,8 +298,9 @@ impl ComponentBase {
 
     /// Reuse the instance in a new iteration of the UI.  A component's `at` method calls
     /// this when it reuses an existing instance.
-    pub fn reset(&self) {
+    pub fn reset(&self) -> bool {
         self.building.store(true, Ordering::Release);
+        true
     }
 
     /// Is the instance in the BUILDING state, i.e. new or reset since it was last

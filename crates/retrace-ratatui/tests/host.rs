@@ -16,7 +16,7 @@ use ratatui::crossterm::event::{
 use ratatui::layout::Rect;
 use ratatui::widgets::{Paragraph, Widget};
 use retrace::{
-    BuildResult, ChildPosition, ComponentBase, ComponentImpl, ComponentImplDelegate,
+    BuildContext, BuildResult, ChildPosition, ComponentBase, ComponentImpl, ComponentImplDelegate,
     DisplayControlExt, DisplayOnlyElementNode, ElementControl, ElementId, ElementNodeImpl,
     EncapsulatedComponent, ErrorReporter, INPUT_BLUR, INPUT_CLICK, INPUT_FOCUS, InterfaceKey,
     Listener, PropValue, RetraceElementAppHandler, SLOT_LABEL, SLOT_MAIN, SizedLayoutContext,
@@ -104,7 +104,7 @@ fn procedure_at_root(
 /// The renderer of an app whose root holds just `root`, which it places again, reusing
 /// it, whenever the root is refreshed.
 fn renderer(root: impl EncapsulatedComponent + 'static) -> Arc<WindowRenderer> {
-    Arc::new(move |window: &dyn WindowControl| {
+    Arc::new(move |_ctx: &dyn BuildContext, window: &dyn WindowControl| {
         root.at(window.content());
         true
     })
@@ -389,7 +389,7 @@ fn the_app_takes_what_its_windows_dont_and_closes_itself() {
     // and closes the app on Ctrl+C.
     let clicks = Arc::new(AtomicUsize::new(0));
     let c = clicks.clone();
-    let renderer = move |root: &dyn WindowControl| {
+    let renderer = move |_ctx: &dyn BuildContext, root: &dyn WindowControl| {
         root.set_prop(retrace::PROP_TITLE, "Title".into());
         root.content().text("x");
         if root.is_clicked() {

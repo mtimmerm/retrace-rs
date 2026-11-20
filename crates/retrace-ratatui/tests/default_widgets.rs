@@ -13,7 +13,7 @@ use ratatui::crossterm::event::{
 use ratatui::layout::Position;
 use ratatui::style::Modifier;
 use retrace::{
-    BuildResult, ChildPosition, ComponentBase, ComponentImpl, ComponentImplDelegate,
+    BuildContext, BuildResult, ChildPosition, ComponentBase, ComponentImpl, ComponentImplDelegate,
     DisplayControlExt, DisplayOnlyElementNode, ElementControl, ElementNodeImpl,
     EncapsulatedComponent, ErrorReporter, MSG_KEY, RetraceElementAppHandler, SLOT_MAIN,
     SelectionControlExt, StandardDS, StandardElementDS, WindowControl, WindowRenderer,
@@ -80,7 +80,7 @@ fn procedure_root(
 /// The renderer of an app whose root holds just `root`, which it places again, reusing
 /// it, whenever the root is refreshed.
 fn renderer(root: impl EncapsulatedComponent + 'static) -> Arc<WindowRenderer> {
-    Arc::new(move |window: &dyn WindowControl| {
+    Arc::new(move |_ctx: &dyn BuildContext, window: &dyn WindowControl| {
         root.at(window.content());
         true
     })

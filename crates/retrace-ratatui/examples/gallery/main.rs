@@ -40,7 +40,7 @@ use delegate_trait::delegate_trait;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use retrace::{
-    BuildResult, ChildPosition, ComponentBase, ComponentImpl, ComponentImplDelegate,
+    BuildContext, BuildResult, ChildPosition, ComponentBase, ComponentImpl, ComponentImplDelegate,
     DisplayControlExt, ElementUiHost, EncapsulatedComponent, ErrorReporter, MSG_KEY, PROP_TITLE,
     RetraceElementAppHandler, StandardDS, WindowControl,
 };
@@ -188,8 +188,8 @@ impl ComponentImpl for Gallery {
 /// root's content, its only window.  It runs whenever the root is refreshed, so the
 /// gallery is reused, keeping its state.  Escape or Ctrl+C, which nothing in the
 /// gallery consumes, closes the app.
-fn gallery(initial: usize) -> impl Fn(&dyn WindowControl) -> bool + Send + Sync {
-    move |root: &dyn WindowControl| {
+fn gallery(initial: usize) -> impl Fn(&dyn BuildContext, &dyn WindowControl) -> bool + Send + Sync {
+    move |_ctx: &dyn BuildContext, root: &dyn WindowControl| {
         root.set_prop(PROP_TITLE, "Retrace gallery".into());
         root.content().reuse_or_set(
             |old: &Gallery| {
