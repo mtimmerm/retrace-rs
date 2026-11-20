@@ -4,9 +4,14 @@
 //! in the sidebar to see its styles, change their properties with the controls below
 //! them, and try the input controls for real.  Tab and Shift+Tab move the focus,
 //! Enter and Space activate, the arrow keys move within a control and otherwise between
-//! controls, the mouse works too, and Escape quits.
+//! controls, the mouse works too, and Escape or Ctrl+C quits.
 //!
-//! The source is organized by interface: the demo for `button` is in `button/mod.rs`,
+//! The gallery is put together like any Retrace app (the `counter` example is the
+//! smallest): a design system, which holds the app's state and offers its components;
+//! the app's component; and the entry point, which runs the app.  This file walks
+//! through them.
+//!
+//! The demos are organized by interface: the demo for `button` is in `button/mod.rs`,
 //! and so on.  Each is a small, self-contained example of using that interface through
 //! the standard design system.  `common.rs` has what they share, and explains the
 //! *immediate input* style they are written in: read the controls, then build what
@@ -41,13 +46,22 @@ use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use retrace::{
     BuildContext, BuildResult, ChildPosition, ComponentBase, ComponentImpl, ComponentImplDelegate,
-    DisplayControlExt, ElementUiHost, EncapsulatedComponent, ErrorReporter, MSG_KEY, PROP_TITLE,
-    RetraceElementAppHandler, StandardDS, WindowControl,
+    DisplayControlExt, ElementUiHost, EncapsulatedComponent, ErrorReporter, MSG_KEY, Observable,
+    PROP_TITLE, RetraceElementAppHandler, StandardDS, WindowControl,
 };
 use retrace_ratatui::RatatuiUiHost;
 use retrace_ratatui::default_widgets::register_default_widgets;
 
 use crate::common::GalleryDS;
+
+//== STEP 1 ===========================================================================
+// The design system: `GalleryDS`, in `common.rs`.  It holds the app's state, and the
+// components the app builds with, including the app's own component function,
+// `GalleryDS::app`, which places the component below.
+
+//== STEP 2 ===========================================================================
+// The app's component: an *instance*, holding the app's state that belongs to it, and
+// its build procedure, which builds the app's window.
 
 /// The demos, in sidebar order, each built with the design system `ds`.  Components
 /// are objects so that they can be given what they need, like the design system, when
@@ -96,10 +110,18 @@ fn demos(ds: &Arc<GalleryDS>) -> Vec<(&'static str, Arc<dyn EncapsulatedComponen
     ]
 }
 
-/// The gallery: a sidebar of demos, the selected demo, and a line of key hints.
+/// An instance of the gallery app: a sidebar of demos, the selected demo, and a line of
+/// key hints.  [`GalleryDS::app`] places it.
+///
+/// `#[delegate_trait(ComponentImplDelegate)]` is a promise to implement
+/// [`ComponentImpl`], whose [`base`](ComponentImpl::base) is the [`ComponentBase`] that
+/// does the hard part of being a node, and in return the instance is a node: it can be
+/// placed at a site, and is built again when what it read changes.
 #[delegate_trait(ComponentImplDelegate)]
-struct Gallery {
+struct GalleryAppInstance {
     base: ComponentBase,
+    /// The design system, which the instance builds with.  Most of an app's component
+    /// instances hold it, and through it, the app's state.
     ds: Arc<GalleryDS>,
     /// The demos: each one's name, shown in the sidebar, and the component that builds
     /// it.
@@ -109,7 +131,7 @@ struct Gallery {
     initial: usize,
 }
 
-impl ComponentImpl for Gallery {
+impl ComponentImpl for GalleryAppInstance {
     fn base(&self) -> &ComponentBase {
         &self.base
     }
@@ -117,8 +139,9 @@ impl ComponentImpl for Gallery {
     fn build(&self, target: &dyn ChildPosition) -> BuildResult {
         let ds = &*self.ds;
 
-        // What the gallery puts at its site is the app's windows: it has one, a column
-        // that fills the terminal.  A dialog would be a second window, on top of it.
+        // The gallery is the root's content, so what it puts at its site is the app's
+        // windows: it has one, a column that fills the terminal.  A dialog would be a
+        // second window, on top of it.
         // Layout properties that never change only need setting when an element is
         // created, hence `init_*`.
         let window = ds.container(target, "col");
@@ -178,44 +201,52 @@ impl ComponentImpl for Gallery {
         ds.string_formatter(
             column.next(),
             "dim",
-            "Tab / Shift+Tab: move focus · Enter / Space: activate · Esc: quit",
+            "Tab / Shift+Tab: move focus · Enter / Space: activate · Esc / Ctrl+C: quit",
         );
         Ok(())
     }
 }
 
-/// The app's root renderer: a [`Gallery`] showing demo number `initial` first, as the
-/// root's content, its only window.  It runs whenever the root is refreshed, so the
-/// gallery is reused, keeping its state.  Escape or Ctrl+C, which nothing in the
-/// gallery consumes, closes the app.
-fn gallery(initial: usize) -> impl Fn(&dyn BuildContext, &dyn WindowControl) -> bool + Send + Sync {
-    move |_ctx: &dyn BuildContext, root: &dyn WindowControl| {
-        root.set_prop(PROP_TITLE, "Retrace gallery".into());
-        root.content().reuse_or_set(
-            |old: &Gallery| {
-                old.base().reset();
-                true
-            },
-            |ctx| {
-                let ds = Arc::new(GalleryDS::new());
-                Gallery {
-                    base: ComponentBase::new(ctx.clone()),
-                    demos: demos(&ds),
-                    ds,
-                    initial,
-                }
-            },
-        );
-        let quit = root
-            .take_message(&[MSG_KEY])
-            .is_some_and(|(_, key)| matches!(key.as_str(), Some("Escape" | "Control+c")));
-        !quit
+//== STEP 3 ===========================================================================
+// The entry point: make the design system, and with it the app's state; describe the
+// app's root with a renderer; and run it on a presenter.
+
+/// The app's root renderer, which builds the app's root, a [`WindowControl`], with the
+/// gallery showing demo number `initial` first.  It is the build procedure of the root,
+/// so it runs whenever something it read changes.
+fn renderer(
+    ds: Arc<GalleryDS>,
+    initial: usize,
+) -> impl Fn(&dyn BuildContext, &dyn WindowControl) -> bool + Send + Sync {
+    move |ctx: &dyn BuildContext, root: &dyn WindowControl| {
+        // The title never changes, so it only needs setting when the root is new.
+        root.init_prop(PROP_TITLE, "Retrace gallery".into());
+
+        // The root's content is the app's windows, which the gallery makes.  This runs
+        // every time the root is built, and the gallery instance is reused each time.
+        ds.app(root.content(), initial);
+
+        // The root gets the input that nothing in its windows consumes.  Asking for key
+        // messages is also what makes the presenter send them ("Asking is listening",
+        // in `common.rs`).  Escape and Ctrl+C close the app, through the app state,
+        // which any component could set too.
+        let key = root.take_message(&[MSG_KEY]);
+        if key.is_some_and(|(_, key)| matches!(key.as_str(), Some("Escape" | "Control+c"))) {
+            *ds.shutdown.lock_change() = true;
+        }
+
+        // Returning false closes the app.  Reading the state with the root's refresh
+        // listener builds the root again when it changes, wherever it is changed from.
+        !*ds.shutdown.lock_read(Some(&ctx.refresh_listener()))
     }
 }
 
 fn main() {
     let errors: Arc<dyn ErrorReporter> =
         Arc::new(|context: &str, error: &dyn Error| eprintln!("{context}: {error}"));
+
+    // The presenter: here, the terminal, with the widgets that ship with
+    // `retrace-ratatui` for the standard elements.
     let mut host = RatatuiUiHost::new(errors.clone());
     register_default_widgets(&mut host);
 
@@ -223,18 +254,25 @@ fn main() {
         screenshots(&host, &errors);
         return;
     }
-    let handler = RetraceElementAppHandler::new(Arc::new(gallery(0)), errors);
+
+    // The element protocol is separate from the Retrace framework itself:
+    // `RetraceElementAppHandler` makes the renderer an app that any presenter of the
+    // protocol can run, and the presenter runs it until it closes.
+    let ds = GalleryDS::new();
+    let handler = RetraceElementAppHandler::new(Arc::new(renderer(ds, 0)), errors);
     host.run(Box::new(handler));
 }
 
-/// Draw each demo on an in-memory terminal and print it.
+/// Draw each demo on an in-memory terminal and print it.  Each is a new app, with its
+/// own design system and state.
 fn screenshots(host: &RatatuiUiHost, errors: &Arc<dyn ErrorReporter>) {
-    let names: Vec<&str> = demos(&Arc::new(GalleryDS::new()))
+    let names: Vec<&str> = demos(&GalleryDS::new())
         .iter()
         .map(|(name, _)| *name)
         .collect();
     for (i, name) in names.iter().enumerate() {
-        let handler = RetraceElementAppHandler::new(Arc::new(gallery(i)), errors.clone());
+        let renderer = renderer(GalleryDS::new(), i);
+        let handler = RetraceElementAppHandler::new(Arc::new(renderer), errors.clone());
         let terminal = Terminal::new(TestBackend::new(100, 36)).expect("a test terminal");
         let (mut session, _receiver) = host.session(terminal, Box::new(handler));
         session.draw().expect("drawing on a test terminal");

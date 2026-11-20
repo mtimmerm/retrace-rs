@@ -104,7 +104,7 @@ pub struct Harness {
 impl Harness {
     /// A harness whose app's root window holds `root`.
     pub fn new(root: impl EncapsulatedComponent + 'static) -> Self {
-        Self::with_renderer(move |window: &dyn WindowControl| {
+        Self::with_renderer(move |_: &dyn BuildContext, window: &dyn WindowControl| {
             root.at(window.content());
             true
         })
@@ -112,7 +112,7 @@ impl Harness {
 
     /// A harness whose app's root is rendered by `renderer`.
     pub fn with_renderer(
-        renderer: impl Fn(&dyn WindowControl) -> bool + Send + Sync + 'static,
+        renderer: impl Fn(&dyn BuildContext, &dyn WindowControl) -> bool + Send + Sync + 'static,
     ) -> Self {
         let errors = Arc::new(Errors::default());
         Self {

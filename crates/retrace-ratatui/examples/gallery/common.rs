@@ -1,5 +1,13 @@
-//! What every demo shares: [`GalleryDS`], the design system together with helpers for
-//! the controls the demos use over and over.
+//! What every part of the gallery shares: [`GalleryDS`], its design system.
+//!
+//! A Retrace app is put together the same way whatever its size (the `counter`
+//! example is the smallest), and the design system is where it starts.  It is the
+//! app's *composition root*: it holds the app's state, and everything the app's
+//! components need, and components are given it when they are made, so the app needs
+//! no globals.  It offers the components the app builds with: the standard ones, which
+//! it gets from the standard element design system, and the app's own, as *component
+//! functions* like [`app`](GalleryDS::app), and helpers for the controls the demos use
+//! over and over.
 //!
 //! Each demo is a component: a struct implementing
 //! [`EncapsulatedComponent`](retrace::EncapsulatedComponent), made with the
@@ -61,7 +69,10 @@
 //!   like a count of clicks, belongs to a component *instance* (see above), in a
 //!   `Mutex` locked with [`refresh_lock`](retrace::refresh_lock).
 //!   Changing it through the lock asks for another build, which is only needed because
-//!   whatever was built from it earlier in this build is out of date.
+//!   whatever was built from it earlier in this build is out of date.  State that the
+//!   whole app shares, like [`GalleryDS::shutdown`], belongs to the design system, as
+//!   an [`Observable`](retrace::Observable): a build procedure that reads it with its
+//!   context's refresh listener is built again when it changes.
 //! - **Properties are sent, not compared.**  `set_prop` (or `set_str`, and so on)
 //!   sends its value on every build; `init_prop` only when the element is created.  Use
 //!   `init_*` for properties that never change.
@@ -78,21 +89,39 @@
 //!
 //! [`container`]: crate::container
 
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use retrace::{
-    ButtonControl, ChildPosition, DisplayControlExt, Fragment, InputControl, SelectionControl,
-    StandardDS, StandardDSComponents, StandardDSProvider, StandardDSProviderDelegate,
-    StandardElementDS, StringControl,
+    ButtonControl, ChildPosition, ComponentBase, ComponentImpl, DisplayControlExt, Fragment,
+    InputControl, RwObservable, SelectionControl, StandardDS, StandardDSComponents,
+    StandardDSProvider, StandardDSProviderDelegate, StandardElementDS, StringControl,
 };
 
-/// The design system the gallery is built with: the standard element design system,
-/// plus helpers.
+use crate::{GalleryAppInstance, demos};
+
+/// The design system the gallery is built with: the app's state, and its components.
+///
+/// `#[delegate_trait(StandardDSProviderDelegate)]` is a promise to implement
+/// [`StandardDSProvider`], which just hands over the standard components, and in return
+/// `GalleryDS` is a [`StandardDS`], with every standard component as a method:
+/// `ds.button(..)`, `ds.container(..)`, and so on.
 #[delegate_trait::delegate_trait(StandardDSProviderDelegate)]
 pub struct GalleryDS {
     /// The standard element design system, whose components this one provides: its
-    /// elements are shown by the ratatui presenter's default widgets.
+    /// elements are shown by the ratatui presenter's default widgets.  An app usually
+    /// includes it, for whatever its own components don't cover.
     elements: StandardElementDS,
+
+    /// Whether the app should close.  App state is usually kept in observables, like
+    /// this, so that the UI built from it is built again when it changes.  Any
+    /// component can set it; the app's root renderer, in `main.rs`, reads it, and
+    /// closes the app when it is set.
+    pub shutdown: Arc<RwObservable<bool>>,
+
+    /// The design system itself, for the component instances that its component
+    /// functions make, which hold on to it.  It is owned by the `Arc` that
+    /// [`new`](Self::new) makes.
+    this: Weak<GalleryDS>,
 }
 
 impl StandardDSProvider for GalleryDS {
@@ -102,10 +131,41 @@ impl StandardDSProvider for GalleryDS {
 }
 
 impl GalleryDS {
-    pub fn new() -> Self {
-        Self {
+    /// Make the design system, and with it the app's state.  This is where everything
+    /// the app needs is made and wired together: its composition root.
+    /// `Arc::new_cyclic` lets the design system keep a reference to itself.
+    pub fn new() -> Arc<Self> {
+        Arc::new_cyclic(|this| Self {
             elements: StandardElementDS::new(),
-        }
+            shutdown: RwObservable::new(false),
+            this: this.clone(),
+        })
+    }
+
+    // ---- The app's components ------------------------------------------------------
+    //
+    // A component *function* of the design system does what a component object's `at`
+    // method does: it places an instance of the component at a site, reusing the
+    // instance already there.  The component's dependencies are the design system's.
+
+    /// The gallery app, showing demo number `initial` when it starts.
+    pub fn app(&self, site: &dyn ChildPosition, initial: usize) {
+        // The instance already at the site is reused, keeping its state, and reset so
+        // that it is built again; otherwise a new one is made.  This is how a
+        // component's state carries over from one build of its parent to the next.
+        site.reuse_or_set(
+            |old: &GalleryAppInstance| old.base().reset(),
+            |ctx| {
+                // The design system is alive: this is one of its methods.
+                let ds = self.this.upgrade().expect("the design system is alive");
+                GalleryAppInstance {
+                    base: ComponentBase::new(ctx.clone()),
+                    demos: demos(&ds),
+                    ds,
+                    initial,
+                }
+            },
+        );
     }
 
     // ---- Layout -----------------------------------------------------------------

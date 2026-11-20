@@ -871,7 +871,7 @@ fn messages_follow_the_properties_and_are_never_replaced() {
 fn the_renderer_sets_the_roots_properties_and_takes_the_input_the_windows_let_through() {
     let seen: Arc<Mutex<Vec<String>>> = Arc::default();
     let s = seen.clone();
-    let mut h = Harness::with_renderer(move |window: &dyn WindowControl| {
+    let mut h = Harness::with_renderer(move |_: &dyn BuildContext, window: &dyn WindowControl| {
         window.set_prop(PROP_TITLE, "App".into());
         window.content().text("hi");
         let mut seen = s.lock().unwrap();

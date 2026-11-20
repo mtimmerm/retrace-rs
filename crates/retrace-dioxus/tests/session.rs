@@ -10,7 +10,7 @@ use delegate_trait::delegate_trait;
 use dioxus::core::NoOpMutations;
 use dioxus::prelude::*;
 use retrace::{
-    BuildResult, ChildPosition, ComponentBase, ComponentImpl, ComponentImplDelegate,
+    BuildContext, BuildResult, ChildPosition, ComponentBase, ComponentImpl, ComponentImplDelegate,
     EncapsulatedComponent, ErrorReporter, INPUT_CLICK, LayoutArea, Listener,
     RetraceElementAppHandler, SLOT_LABEL, StandardDS, StandardElementDS, TARGET_ID_ROOT,
     WindowControl,
@@ -157,7 +157,7 @@ impl Fixture {
         host.register("icon", "echo", Arc::new(render_echo));
         configure(&mut host);
         let root = procedure_root(build, in_window);
-        let renderer = move |window: &dyn WindowControl| {
+        let renderer = move |_: &dyn BuildContext, window: &dyn WindowControl| {
             root.at(window.content());
             true
         };
@@ -675,7 +675,7 @@ fn windows_are_panels_layers_and_popups() {
 fn the_root_is_a_window_that_the_apps_renderer_controls() {
     let clicks = Arc::new(AtomicUsize::new(0));
     let c = clicks.clone();
-    let renderer = move |root: &dyn WindowControl| {
+    let renderer = move |_: &dyn BuildContext, root: &dyn WindowControl| {
         root.set_prop(retrace::PROP_TITLE, "App".into());
         root.content().text("window");
         if root.is_clicked() {
