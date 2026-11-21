@@ -46,19 +46,19 @@
 //!
 //! ## Ownership, locking, and threads
 //!
-//! An active node is owned by its [`NodeSite`], and a node exists in at most one site at
-//! a time.  The site holds it as an `Arc<dyn Node>` because there may be other
+//! An active node is owned by its [`ChildPosition`], and a node exists in at most one
+//! position at a time.  The position holds it as an `Arc<dyn Node>` because there may be other
 //! *references* to the node as well, which are used to access or modify its state
 //! rather than to place it in the UI: the control handle returned to a build procedure,
 //! a presenter's input registry, or a component that lets its caller fill a child node.
-//! Such references may outlive the site's ownership; the node's memory is released when
+//! Such references may outlive the position's ownership; the node's memory is released when
 //! the last of them goes away.  Consequently every lifecycle and building method takes
 //! `&self`, and nodes keep their mutable state behind atomics or
 //! [`parking_lot::Mutex`]es.
 //!
-//! Sites are plain values owned by the node that contains them (a site that stands on
-//! its own, such as the root of a UI, is wrapped in a [`RootSite`]), and the tree of
-//! sites and nodes is a strict hierarchy.  A parent therefore holds its lock while it recurses
+//! The usual positions are [`NodeSite`]s: plain values owned by the node that contains
+//! them (a site that stands on its own, such as the root of a UI, is wrapped in a
+//! [`RootSite`]), and the tree of sites and nodes is a strict hierarchy.  A parent therefore holds its lock while it recurses
 //! into its children, and locks are only ever taken parent-first, so the standard nodes
 //! cannot deadlock against each other.  A container never lends out a reference to one
 //! of its sites; instead it hands a build procedure a [`ChildPosition`] view of itself
@@ -219,9 +219,9 @@
 //!
 //! The pieces are:
 //!
-//! - [`RetraceElementAppHandler`]: an [`ElementAppHandler`] that presents an
-//!   [`EncapsulatedComponent`] as an app: the component's content is the app's
-//!   windows.  It owns the root [`NodeSite`] and the app context, and turns presenter
+//! - [`RetraceElementAppHandler`]: an [`ElementAppHandler`] that presents a
+//!   [`WindowRenderer`] as an app: the renderer builds the app's root window, whose
+//!   content is the app's windows.  It owns the root [`ChildPosition`] and the app context, and turns presenter
 //!   callbacks into node
 //!   lifecycle calls.
 //! - [`ElementAppContext`]: the interface that every build context in an

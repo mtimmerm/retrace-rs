@@ -47,7 +47,7 @@ use ratatui::backend::TestBackend;
 use retrace::{
     BuildContext, BuildResult, ChildPosition, ComponentBase, ComponentImpl, ComponentImplDelegate,
     DisplayControlExt, ElementUiHost, EncapsulatedComponent, ErrorReporter, MSG_KEY, Observable,
-    PROP_TITLE, RetraceElementAppHandler, StandardDS, WindowControl,
+    PROP_TITLE, RetraceElementAppHandler, SLOT_TITLE, StandardDS, WindowControl,
 };
 use retrace_ratatui::RatatuiUiHost;
 use retrace_ratatui::default_widgets::register_default_widgets;
@@ -159,7 +159,7 @@ impl ComponentImpl for GalleryAppInstance {
         // The sidebar: a radio group of the demos.  The group keeps track of which
         // demo is picked; the initial one starts selected.
         let sidebar = ds.container(cells.next(), "box");
-        sidebar.title().text("Gallery");
+        sidebar.slot(SLOT_TITLE).text("Gallery");
         sidebar.init_number("width", 24.0);
         sidebar.init_str("height", ",");
         sidebar.init_str("padding", "0,1");
@@ -183,7 +183,7 @@ impl ComponentImpl for GalleryAppInstance {
             let option = nav.add_option(name, i == self.initial);
             option.label().text(name);
             if option.value() && !did_select {
-                panel.title().text(name);
+                panel.slot(SLOT_TITLE).text(name);
                 // `select` shows the site for this demo, and keeps the sites of the
                 // others, with their state, for when they are shown again ("Hidden
                 // isn't unmounted").
@@ -194,7 +194,7 @@ impl ComponentImpl for GalleryAppInstance {
         if !did_select {
             // Nothing is chosen.  The user can't turn a radio button off, but an
             // application could: show nothing, but keep the demos' state.
-            panel.title().blank();
+            panel.slot(SLOT_TITLE).blank();
             panel.content().select("");
         }
 

@@ -336,7 +336,7 @@ impl ElementControl for dyn ElementNodeImplDelegate {
 /// This interface allows all the properties of the element to be set (through
 /// [`DisplayControl`]), all the slots to be filled, and its events to be read.
 pub trait ElementControl: DisplayControl {
-    /// Get the [`NodeSite`] corresponding to a slot of the element.  Use [`SLOT_MAIN`]
+    /// Get the [`ChildPosition`] corresponding to a slot of the element.  Use [`SLOT_MAIN`]
     /// (the empty string) for the default/main slot.
     ///
     /// If you add nodes to a slot that the element doesn't use, they simply won't be

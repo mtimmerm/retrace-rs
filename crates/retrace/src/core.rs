@@ -135,9 +135,9 @@ pub trait TextContentSink {
 /// A Retrace UI is a tree of *nodes*.  Each node maintains the state for a component of
 /// the user interface.
 ///
-/// An active node is owned by the [`NodeSite`] it occupies, and exists in at most one
-/// site at a time.  It is held as an `Arc<dyn Node>` because other references to it may
-/// exist, and may outlive its time in the site; those references are used to access or
+/// An active node is owned by the [`ChildPosition`] it occupies, and exists in at most one
+/// position at a time.  It is held as an `Arc<dyn Node>` because other references to it may
+/// exist, and may outlive its time in that position; those references are used to access or
 /// modify the node's state, not to place it in the UI.  All of a node's methods take
 /// `&self`; a node keeps its mutable state behind atomics or mutexes, and holds its
 /// locks while it recurses into its children (see the [crate documentation](crate)).
@@ -151,7 +151,7 @@ pub trait TextContentSink {
 /// These are the primary states of the node and allowable transitions:
 ///
 /// - **BUILDING**: A node is building when it is newly created during a UI-building
-///   procedure and is definitely being added to a [`NodeSite`], intended to be part of
+///   procedure and is definitely being added to a [`ChildPosition`], intended to be part of
 ///   the UI, or if it was previously in the UI and is being reused by a build procedure
 ///   in a new UI iteration.
 ///   - The build procedure that created or reset the node may set properties or
@@ -175,7 +175,7 @@ pub trait TextContentSink {
 ///   is done and it is ready to be rendered.  A node enters this state from the BUILDING
 ///   state when `complete` is called.
 ///   - A call to `reset` means that the node is being reused in the next iteration of
-///     the UI, in the same or equivalent [`NodeSite`] with the same build context.  It
+///     the UI, in the same or equivalent [`ChildPosition`] with the same build context.  It
 ///     transitions to the BUILDING state.
 ///   - `complete` may be called at any time if the representation of the node in the UI
 ///     may need to change.  A call to `complete` in the COMPLETE state is a "refresh",
@@ -286,8 +286,8 @@ impl dyn Node {
 /// works with: it is the type passed to a component's `at` method, and the type returned
 /// when a container is asked for a child position.
 ///
-/// [`NodeSite`] is the value that actually owns a node, and [`RootSite`] is the position
-/// for a site that stands on its own.  Container nodes provide positions for their
+/// Common implementations are [`NodeSite`], which owns a child node, and [`RootSite`],
+/// which owns root nodes that stand on their own.  Container nodes provide positions for their
 /// children without exposing anything else: the position a container returns from
 /// [`Fragment::next`], [`MappedFragment::next`], or an element's slot accessor is a
 /// [`CurrentChildPosition`] view of the container, whose methods delegate to the child
@@ -305,6 +305,8 @@ pub trait ChildPosition: Send + Sync {
     /// The build context of this position.  The context does not change during the
     /// lifetime of the position.
     fn context(&self) -> &Arc<dyn BuildContext>;
+
+    // TODO should not be inspectable, so inert implementations are free
 
     /// Get the child node that is currently at this position, or `None` if there isn't
     /// one.

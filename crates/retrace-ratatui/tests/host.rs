@@ -19,8 +19,8 @@ use retrace::{
     BuildContext, BuildResult, ChildPosition, ComponentBase, ComponentImpl, ComponentImplDelegate,
     DisplayControlExt, DisplayOnlyElementNode, ElementControl, ElementId, ElementNodeImpl,
     EncapsulatedComponent, ErrorReporter, INPUT_BLUR, INPUT_CLICK, INPUT_FOCUS, InterfaceKey,
-    Listener, PropValue, RetraceElementAppHandler, SLOT_LABEL, SLOT_MAIN, SizedLayoutContext,
-    StandardDS, StandardElementDS, WindowControl, WindowRenderer,
+    Listener, PropValue, RetraceElementAppHandler, SLOT_LABEL, SLOT_MAIN, SLOT_TITLE,
+    SizedLayoutContext, StandardDS, StandardElementDS, WindowControl, WindowRenderer,
 };
 use retrace_ratatui::default_widgets::register_default_widgets;
 use retrace_ratatui::{
@@ -294,7 +294,7 @@ fn content_is_drawn_as_a_vertical_stack() {
         let list = site.fragment();
         list.next().text("Hello");
         let card = ds.container(list.next(), "col");
-        card.title().text("Card");
+        card.slot(SLOT_TITLE).text("Card");
         card.content().text("inside");
         list.next().text("Bye");
     });

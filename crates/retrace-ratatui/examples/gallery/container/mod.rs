@@ -10,7 +10,8 @@
 use std::sync::Arc;
 
 use retrace::{
-    ChildPosition, DisplayControlExt, EncapsulatedComponent, SelectionControlExt, StandardDS,
+    ChildPosition, DisplayControlExt, EncapsulatedComponent, SLOT_TITLE, SelectionControlExt,
+    StandardDS,
 };
 
 use crate::common::GalleryDS;
@@ -82,7 +83,7 @@ impl EncapsulatedComponent for ContainerDemo {
         // Choosing another style replaces the container, and so its children: a
         // standard control is only reused at its site if its style is the same.
         let container = ds.container(frame.content(), style);
-        title.with_value(&mut |title| container.title().text(title));
+        title.with_value(&mut |title| container.slot(SLOT_TITLE).text(title));
         container.init_str("width", ","); // Fill the frame, so that the
         container.init_str("height", ","); // properties have space to work in.
         container.set_number("gap", gap.value());

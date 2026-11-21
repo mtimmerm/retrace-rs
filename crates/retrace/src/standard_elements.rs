@@ -83,10 +83,10 @@ pub const PROP_PAGE_COUNT: &str = "pageCount";
 pub const PROP_PAGE_NUMBER: &str = "pageNumber";
 /// Property: whether an expander's content is shown.
 pub const PROP_EXPANDED: &str = "expanded";
-/// Property: a window title (containers with titles use SLOT_TITLE)
+/// Property: a window's title.  Containers with titles use [`SLOT_TITLE`] instead.
 pub const PROP_TITLE: &str = "title";
 
-/// Slot: a container's title.
+/// Slot: the title for content.
 pub const SLOT_TITLE: &str = "title";
 /// Slot: a description for assistive technologies, captions, and tool tips.
 pub const SLOT_DESCRIPTION: &str = "description";
@@ -283,16 +283,17 @@ impl ElementNodeImpl for ContainerNode {
 }
 
 impl ContainerControl for ContainerNode {
-    fn title(&self) -> &dyn ChildPosition {
-        self.base.slot(SLOT_TITLE)
+    fn slot(&self, name: &'static str) -> &dyn ChildPosition {
+        self.base.slot(name)
     }
     fn content(&self) -> &dyn ChildPosition {
         self.base.slot(SLOT_MAIN)
     }
 }
 
-/// The standard [`ContainerComponent`]: a [`container`](IFACE_CONTAINER) element with
-/// a `title` slot and the main slot for its content.
+/// The standard [`ContainerComponent`]: a [`container`](IFACE_CONTAINER) element, whose
+/// content is its main slot, and whose [`slot`](ContainerControl::slot)s are its other
+/// slots, like [`SLOT_TITLE`].
 pub struct ElementContainerComponent;
 
 impl ContainerComponent for ElementContainerComponent {

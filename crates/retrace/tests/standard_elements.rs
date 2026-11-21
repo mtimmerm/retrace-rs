@@ -75,7 +75,7 @@ fn display_only_components_reuse_or_replace_nodes() {
 fn container_and_list_fill_their_slots() {
     let mut h = Harness::with_procedure(|site: &dyn ChildPosition| {
         let container = ElementContainerComponent.at(site, "card");
-        container.title().text("Title");
+        container.slot(SLOT_TITLE).text("Title");
         let items = ElementListComponent.at(container.content(), "bullets");
         items.next().text("one");
         items.next().text("two");

@@ -553,12 +553,12 @@ fn slot_positions_stay_valid_and_can_be_held_together() {
                 },
                 |ctx| DisplayOnlyElementNode::new(ctx.clone(), "card", "plain"),
             );
-            let title = card.slot("title");
+            let title = card.slot(SLOT_TITLE);
             let body = card.slot("body");
             title.text("Title");
             body.text("Body");
             // Asking again yields the same slot, not a new one.
-            card.slot("title").text("Title!");
+            card.slot(SLOT_TITLE).text("Title!");
             Ok(())
         }
     }

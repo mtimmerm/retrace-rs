@@ -373,11 +373,32 @@ impl WindowComponent for () {
 
 /// The control interface for a simple container component that displays its children.
 pub trait ContainerControl: DisplayControl {
-    /// Get the site of the container title.  Not all containers will display this.
-    fn title(&self) -> &dyn ChildPosition;
-
-    /// Get the site of the container contents.
+    /// Get the position of the container's contents.
+    ///
+    /// This may be an alias for one of the [slots](ContainerControl::slot), often the
+    /// one named "" ([`SLOT_MAIN`](crate::SLOT_MAIN)), which is the convention used by
+    /// the [element protocol](crate#the-element-protocol).
+    ///
+    /// The returned reference should be used immediately.  When another method is called that
+    /// returns `&dyn ChildPosition`, it may return the same reference and just change the slot
+    /// it refers to.
     fn content(&self) -> &dyn ChildPosition;
+
+    /// Get a named [`ChildPosition`].
+    ///
+    /// Containers may have more than one place to put content, and this method provides access
+    /// to all of the places that aren't [`ContainerControl::content`], like the title
+    /// ([`SLOT_TITLE`](crate::SLOT_TITLE)).  You can put content in any slot you like, but a
+    /// container will only render content in the slots that it knows about.  The UI
+    /// developer is expected to know the capabilities of the presenter they are using, but
+    /// the intermediate machinery is agnostic to those kinds of details.
+    ///
+    /// Presenters should generally export `&'static str` constants for slots that they support.
+    ///
+    /// The returned reference should be used immediately.  When another method is called that
+    /// returns `&dyn ChildPosition`, it may return the same reference and just change the slot
+    /// it refers to.
+    fn slot(&self, name: &'static str) -> &dyn ChildPosition;
 }
 
 /// Every [`DelegateProvider`] whose delegate target is a `ContainerControl` is a `ContainerControl`
@@ -388,8 +409,8 @@ where
     T::Target: ContainerControl,
 {
     #[inline]
-    fn title(&self) -> &dyn ChildPosition {
-        self.delegate_ref().title()
+    fn slot(&self, name: &'static str) -> &dyn ChildPosition {
+        self.delegate_ref().slot(name)
     }
 
     #[inline]
@@ -399,7 +420,7 @@ where
 }
 
 impl ContainerControl for StandardNullControl {
-    fn title(&self) -> &dyn ChildPosition {
+    fn slot(&self, _name: &'static str) -> &dyn ChildPosition {
         &()
     }
     fn content(&self) -> &dyn ChildPosition {

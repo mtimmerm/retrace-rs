@@ -15,7 +15,7 @@ use ratatui::style::Modifier;
 use retrace::{
     BuildContext, BuildResult, ChildPosition, ComponentBase, ComponentImpl, ComponentImplDelegate,
     DisplayControlExt, DisplayOnlyElementNode, ElementControl, ElementNodeImpl,
-    EncapsulatedComponent, ErrorReporter, MSG_KEY, RetraceElementAppHandler, SLOT_MAIN,
+    EncapsulatedComponent, ErrorReporter, MSG_KEY, RetraceElementAppHandler, SLOT_MAIN, SLOT_TITLE,
     SelectionControlExt, StandardDS, StandardElementDS, WindowControl, WindowRenderer,
     refresh_lock,
 };
@@ -444,7 +444,7 @@ fn boxes_panels_lists_and_expanders_lay_out_their_content() {
     let (mut session, errors) = session(20, 8, move |site| {
         let col = site.fragment();
         let info = ds.container(col.next(), "box");
-        info.title().text("Info");
+        info.slot(SLOT_TITLE).text("Info");
         info.content().text("hi");
         let items = ds.list(col.next(), "numbered");
         items.next().text("one");

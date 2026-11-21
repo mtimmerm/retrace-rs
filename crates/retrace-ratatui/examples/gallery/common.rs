@@ -93,7 +93,7 @@ use std::sync::{Arc, Weak};
 
 use retrace::{
     ButtonControl, ChildPosition, ComponentBase, ComponentImpl, DisplayControlExt, Fragment,
-    InputControl, RwObservable, SelectionControl, StandardDS, StandardDSComponents,
+    InputControl, RwObservable, SLOT_TITLE, SelectionControl, StandardDS, StandardDSComponents,
     StandardDSProvider, StandardDSProviderDelegate, StandardElementDS, StringControl,
 };
 
@@ -175,7 +175,7 @@ impl GalleryDS {
     /// build.
     pub fn section(&self, site: &dyn ChildPosition, title: &str) -> Arc<dyn Fragment> {
         let container = self.container(site, "box");
-        container.title().text(title);
+        container.slot(SLOT_TITLE).text(title);
         // These never change, so they only need setting when the box is created.
         container.init_str("padding", "0,1");
         container.init_number("gap", 1.0);
