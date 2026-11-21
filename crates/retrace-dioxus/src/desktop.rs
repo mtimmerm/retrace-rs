@@ -22,7 +22,7 @@ use dioxus::prelude::*;
 use retrace::INPUT_REMOVE;
 
 use crate::app_root::{APP_ROOT_CLASS, AppRoot};
-use crate::assets::AssetsRef;
+use crate::assets::{APP_CLASS, APP_STYLE, AssetsRef};
 use crate::element::ElementRef;
 use crate::host::{WindowedApp, WindowedAppProps};
 use crate::session::AppSession;
@@ -73,7 +73,7 @@ struct PopupWindow {
 impl PopupWindow {
     /// Open the window for `element`, whose content its own virtual DOM renders, in an
     /// element of the app root's `class`.
-    fn open(element: &ElementRef, class: String, assets: Option<AssetsRef>) -> Rc<Self> {
+    fn open(element: &ElementRef, class: String, assets: AssetsRef) -> Rc<Self> {
         let title = title(element);
         let window = Rc::new(Self {
             context: RefCell::new(None),
@@ -157,7 +157,7 @@ impl PartialEq for WindowRef {
 /// When the user tries to close the window, it hides, as it is set to; this reports the
 /// request, if the application listens for it, and shows the window again.
 #[component]
-fn PopupContent(element: ElementRef, window: WindowRef, assets: Option<AssetsRef>) -> Element {
+fn PopupContent(element: ElementRef, window: WindowRef, assets: AssetsRef) -> Element {
     use_hook(|| *window.0.refresh.borrow_mut() = Some(dioxus::core::schedule_update()));
     let desktop = dioxus::desktop::window();
     let requests = element.clone();
@@ -178,15 +178,15 @@ fn PopupContent(element: ElementRef, window: WindowRef, assets: Option<AssetsRef
         }
     });
     // The window is a document of its own, which needs the assets installed in the
-    // host too.
+    // host too, and is hidden until they have loaded, like the app's.
     rsx! {
-        if let Some(assets) = assets {
-            {assets.0.render()}
-        }
-        div {
-            class: window.0.class.borrow().clone(),
-            style: "position: absolute; inset: 0; display: flex;",
-            {layer(&element)}
+        {assets.0.render()}
+        div { class: APP_CLASS, style: APP_STYLE,
+            div {
+                class: window.0.class.borrow().clone(),
+                style: "position: absolute; inset: 0; display: flex;",
+                {layer(&element)}
+            }
         }
     }
 }
@@ -205,7 +205,8 @@ pub(crate) fn render_popup_window(element: ReadSignal<ElementRef>) -> Element {
     let window = use_hook(|| {
         // The host's installed assets, which `AppView` provides: the popup's window
         // needs them too.
-        PopupWindow::open(&element, class.clone(), try_consume_context::<AssetsRef>())
+        let assets = try_consume_context::<AssetsRef>().unwrap_or_default();
+        PopupWindow::open(&element, class.clone(), assets)
     });
     let closing = window.clone();
     use_drop(move || closing.close());

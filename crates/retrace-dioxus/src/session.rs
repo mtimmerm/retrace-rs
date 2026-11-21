@@ -17,7 +17,7 @@ use retrace::{
     INPUT_PONG, LayoutArea, TARGET_ID_ROOT,
 };
 
-use crate::assets::{AssetsRef, InstalledAssets};
+use crate::assets::{APP_CLASS, APP_STYLE, AssetsRef, InstalledAssets};
 use crate::element::{ElementRef, InputRouter, RetraceElement};
 use crate::index::{ElementIndex, IndexUpdater, RendererMap};
 
@@ -244,7 +244,7 @@ impl AppSession {
 /// The app is created once the size of the area is known, in pixels, and told whenever
 /// it changes; the messages from the application's connection are handled as they
 /// arrive.  The stylesheets and scripts installed in the host are put in the
-/// document's head.
+/// document's head, and the app is hidden until they have loaded (but classic scripts).
 #[component]
 pub fn AppView(session: AppSession) -> Element {
     // The installed assets, for this document and any other the app opens.
@@ -264,8 +264,8 @@ pub fn AppView(session: AppSession) -> Element {
     rsx! {
         {assets.0.render()}
         div {
-            class: "retrace-app",
-            style: "position: absolute; inset: 0; overflow: hidden;",
+            class: APP_CLASS,
+            style: APP_STYLE,
             onresize: move |event: Event<ResizeData>| {
                 if let Ok(size) = event.data().get_content_box_size() {
                     resized

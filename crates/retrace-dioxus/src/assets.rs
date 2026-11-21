@@ -6,6 +6,17 @@ use std::sync::Arc;
 
 use dioxus::prelude::*;
 
+use crate::app_root::APP_ROOT_CLASS;
+
+/// The class of the element that an app is rendered in, in each of its documents: it is
+/// hidden until the installed stylesheets and modules have loaded.
+pub(crate) const APP_CLASS: &str = "retrace-app";
+
+/// The style of an [`APP_CLASS`] element, which fills its container: hidden, until the
+/// assets have loaded.
+pub(crate) const APP_STYLE: &str =
+    "position: absolute; inset: 0; overflow: hidden; visibility: hidden;";
+
 /// The stylesheets and scripts installed in a host, in the order they were installed.
 #[derive(Clone, Default, PartialEq)]
 pub(crate) struct InstalledAssets {
@@ -29,7 +40,9 @@ impl InstalledAssets {
         }
     }
 
-    /// Put the stylesheets and scripts in the document's head.
+    /// Put the stylesheets and scripts in the document's head, followed by a script that
+    /// reveals the document's apps once they have loaded: every
+    /// [`APP_CLASS`] element, which is hidden until then, so that nothing shows unstyled.
     pub(crate) fn render(&self) -> Element {
         rsx! {
             for href in self.stylesheets.iter() {
@@ -42,14 +55,39 @@ impl InstalledAssets {
                     r#type: module.then(|| "module".to_owned()),
                 }
             }
+            document::Script { r#type: "module", {self.reveal_script()} }
         }
+    }
+
+    /// The module that reveals the apps: it waits for the installed modules, by
+    /// importing them (which doesn't run them again), and for the document's stylesheets
+    /// (a link has its `sheet` once its stylesheet has loaded), then makes the apps
+    /// visible.  A module or stylesheet that fails to load doesn't keep them hidden;
+    /// classic scripts aren't waited for.  It gives the app root the focus, which it
+    /// couldn't take while it was hidden, in the next frame, once it is visible.
+    fn reveal_script(&self) -> String {
+        let modules: Vec<String> = self
+            .scripts
+            .iter()
+            .filter(|(_, module)| *module)
+            .map(|(src, _)| format!("{src:?}"))
+            .collect();
+        format!(
+            r#"await Promise.all([{modules}].map((src) =>
+  import(new URL(src, document.baseURI)).catch(() => {{}})));
+await Promise.all([...document.querySelectorAll("link[rel=stylesheet]")].map((link) =>
+  link.sheet || new Promise((done) => {{ link.onload = link.onerror = done; }})));
+for (const app of document.querySelectorAll(".{APP_CLASS}")) app.style.visibility = "";
+requestAnimationFrame(() => document.querySelector(".{APP_ROOT_CLASS}")?.focus());"#,
+            modules = modules.join(", "),
+        )
     }
 }
 
 /// A shared reference to a host's [`InstalledAssets`], which [`AppView`](crate::AppView)
 /// provides as context, for the other documents an app opens, like desktop popups'.
 /// References are equal when they refer to the same assets.
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub(crate) struct AssetsRef(pub(crate) Arc<InstalledAssets>);
 
 impl PartialEq for AssetsRef {

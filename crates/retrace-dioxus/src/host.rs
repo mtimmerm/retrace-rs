@@ -92,8 +92,9 @@ pub trait DioxusAppRegistration {
     fn register(&mut self, iface: &str, style: &str, renderer: DioxusRetraceRenderer);
 
     /// Install the stylesheet at `href` in every app: it is put in the head of the app's
-    /// document, and of any other document the app opens, like a desktop popup's.
-    /// Installing a stylesheet twice installs it once.
+    /// document, and of any other document the app opens, like a desktop popup's.  The
+    /// app is hidden until the installed stylesheets and ES modules have loaded, so that
+    /// nothing shows unstyled.  Installing a stylesheet twice installs it once.
     fn install_stylesheet(&mut self, href: &str);
 
     /// Install the script at `src` in every app, like

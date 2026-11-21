@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use dioxus::core::NoOpMutations;
 use dioxus::prelude::*;
 use retrace::{
-    BuildContext, ChildPosition, ErrorReporter, LayoutArea, RetraceElementAppHandler, StandardDS,
+    BuildContext, ChildPosition, ErrorReporter, RetraceElementAppHandler, StandardDS,
     StandardElementDS, WindowControl,
 };
 use retrace_dioxus::{AppSession, DioxusAppUiHost, PROP_CLASS, RetraceElement};
