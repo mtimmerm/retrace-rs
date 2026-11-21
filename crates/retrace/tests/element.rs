@@ -726,7 +726,7 @@ fn every_build_context_in_the_app_shares_the_apps_layout_context() {
             .expect("an app's build contexts have a layout context");
         let area = *layout.lock_read(None);
         let address = std::ptr::from_ref(layout).cast::<()>() as usize;
-        areas.lock().unwrap().push((address, area));
+        areas.lock().unwrap().push((address, area.unwrap()));
     };
     let a = areas.clone();
     let mut h = Harness::new(move |site: &dyn ChildPosition| {
@@ -756,7 +756,7 @@ fn resizing_the_root_rebuilds_what_observed_the_layout_area() {
         b.fetch_add(1, Ordering::Relaxed);
         let ctx = site.context();
         let layout = InterfaceKey::<SizedLayoutContext>::get(ctx).unwrap();
-        let area = layout.lock_read(Some(&ctx.refresh_listener()));
+        let area = layout.lock_read(Some(&ctx.refresh_listener())).unwrap();
         // A responsive breakpoint.
         site.text(if area.width < 60.0 { "narrow" } else { "wide" });
     });
@@ -772,10 +772,10 @@ fn resizing_the_root_rebuilds_what_observed_the_layout_area() {
     h.handler.handle_resize(
         1,
         &mut h.sink,
-        &LayoutArea {
+        &Some(LayoutArea {
             width: 100.0,
             height: 25.0,
-        },
+        }),
     );
     assert!(h.take_log().is_empty());
     assert_eq!(built.load(Ordering::Relaxed), 2);

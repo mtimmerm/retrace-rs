@@ -124,8 +124,11 @@ impl Harness {
     }
 
     pub fn create(&mut self) -> Vec<String> {
-        self.handler
-            .handle_create(self.connection.clone(), &mut self.sink, &Self::INITIAL_AREA);
+        self.handler.handle_create(
+            self.connection.clone(),
+            &mut self.sink,
+            &Some(Self::INITIAL_AREA),
+        );
         self.take_log()
     }
 
@@ -139,7 +142,7 @@ impl Harness {
         self.handler.handle_resize(
             TARGET_ID_ROOT,
             &mut self.sink,
-            &LayoutArea { width, height },
+            &Some(LayoutArea { width, height }),
         );
         self.take_log()
     }

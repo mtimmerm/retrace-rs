@@ -44,7 +44,7 @@ fn render(build: impl Fn(&dyn ChildPosition) + Send + Sync + 'static) -> (String
     };
     let handler = RetraceElementAppHandler::new(Arc::new(renderer), errors.clone());
     let session = host.session(Box::new(handler));
-    session.create(LayoutArea::default());
+    session.create(None);
     let mut dom = VirtualDom::new_with_props(TestRoot, TestRootProps { session });
     dom.rebuild_in_place();
     dom.render_immediate(&mut NoOpMutations);

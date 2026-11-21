@@ -975,7 +975,7 @@ fn the_root_element_is_the_presenters() {
             &mut self,
             _connection: Arc<dyn retrace::ElementAppConnection>,
             update_sink: &mut dyn retrace::ElementAppUpdateSink,
-            _layout_area: &retrace::LayoutArea,
+            _layout_area: &Option<retrace::LayoutArea>,
         ) {
             update_sink.create_element(retrace::TARGET_ID_ROOT, "container", "col");
         }
@@ -997,7 +997,7 @@ fn the_terminal_size_is_the_apps_layout_area() {
     let (mut session, _, errors) = session(move |site| {
         let ctx = site.context();
         let layout = InterfaceKey::<SizedLayoutContext>::get(ctx).unwrap();
-        let area = *layout.lock_read(Some(&ctx.refresh_listener()));
+        let area = (*layout.lock_read(Some(&ctx.refresh_listener()))).unwrap();
         let col = ds.container(site, "col");
         col.content()
             .text(&format!("{}x{}", area.width, area.height));

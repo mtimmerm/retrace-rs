@@ -133,7 +133,9 @@ pub(crate) fn layer(element: &ElementRef) -> Element {
 }
 
 /// The property for the initial size of a popup's content area, as
-/// [`Coords`](PropValue::Coords): its width and height, in pixels.
+/// [`Coords`](PropValue::Coords): its width and height, in pixels.  On the desktop, the
+/// root's, as it is first rendered, is the initial size of the main window's content
+/// area, when the host [runs](retrace::ElementUiHost::run) the app.
 pub const PROP_SIZE: &str = "size";
 
 /// Renders a popup.

@@ -905,7 +905,7 @@ impl ElementAppHandler for RetraceElementAppHandler {
         &mut self,
         connection: Arc<dyn ElementAppConnection>,
         update_sink: &mut dyn ElementAppUpdateSink,
-        layout_area: &LayoutArea,
+        layout_area: &Option<LayoutArea>,
     ) {
         let ctx = AppContext::new(connection, self.error_reporter.clone(), *layout_area);
         ctx.set_refresh_pending();
@@ -966,7 +966,7 @@ impl ElementAppHandler for RetraceElementAppHandler {
         &mut self,
         target_id: ElementId,
         update_sink: &mut dyn ElementAppUpdateSink,
-        layout_area: &LayoutArea,
+        layout_area: &Option<LayoutArea>,
     ) {
         let Some(app) = &self.app else {
             self.error_reporter.report(
@@ -1120,7 +1120,7 @@ struct AppContext {
     root_state: Mutex<ElementState>,
     input_message: Mutex<Option<(&'static str, PropValue<'static>)>>,
     /// The layout context of the whole app, whose area is the size of its root element.
-    layout: Arc<RwObservable<LayoutArea>>,
+    layout: Arc<RwObservable<Option<LayoutArea>>>,
     is_new: AtomicBool,
     /// This context, for the refresh listeners it makes.
     this: Weak<AppContext>,
@@ -1130,7 +1130,7 @@ impl AppContext {
     fn new(
         connection: Arc<dyn ElementAppConnection>,
         error_reporter: Arc<dyn ErrorReporter>,
-        layout_area: LayoutArea,
+        layout_area: Option<LayoutArea>,
     ) -> Arc<Self> {
         Arc::new_cyclic(|weak: &Weak<AppContext>| AppContext {
             connection,

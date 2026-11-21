@@ -8,10 +8,10 @@ use std::error::Error;
 use std::sync::Arc;
 
 use retrace::{
-    BuildContext, DisplayControlExt, ElementUiHost, ErrorReporter, PROP_TITLE,
+    BuildContext, DisplayControlExt, ElementUiHost, ErrorReporter, PROP_TITLE, PropValue,
     RetraceElementAppHandler, StandardDS, StandardElementDS, WindowControl,
 };
-use retrace_dioxus::{DioxusAppUiHost, PROP_CLASS};
+use retrace_dioxus::{DioxusAppUiHost, PROP_CLASS, PROP_SIZE};
 use retrace_dioxus_webawesome::{BUTTON_STYLE_BRAND_M, register_widgets};
 
 fn main() {
@@ -35,6 +35,7 @@ fn main() {
         // app in its dark mode.
         root.init_prop(PROP_TITLE, "Hello, world".into());
         root.init_prop(PROP_CLASS, "wa-dark".into());
+        root.init_prop(PROP_SIZE, PropValue::Coords((400.0, 300.0)));
 
         // The root's content is the app's windows.  This app has one: a column, with
         // its content in the middle.

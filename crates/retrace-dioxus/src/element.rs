@@ -465,7 +465,7 @@ mod tests {
             &mut self,
             _connection: Arc<dyn ElementAppConnection>,
             sink: &mut dyn ElementAppUpdateSink,
-            _layout_area: &LayoutArea,
+            _layout_area: &Option<LayoutArea>,
         ) {
             sink.create_element(1, "button", "plain");
             sink.set_element_slot(TARGET_ID_ROOT, SLOT_MAIN, &mut Content(true));
@@ -507,7 +507,7 @@ mod tests {
         let mut host = DioxusAppUiHost::new(Arc::new(Ignore));
         host.register("button", "plain", Arc::new(render_button));
         let session = host.session(Box::new(Replacer));
-        session.create(LayoutArea::default());
+        session.create(None);
         let mut dom = VirtualDom::new_with_props(
             Root,
             RootProps {

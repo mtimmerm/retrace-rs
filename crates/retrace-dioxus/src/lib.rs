@@ -35,7 +35,9 @@
 //! windows in its main slot.  They are stacked in the app's area, the last on top, each
 //! centered in a layer of its own; the layers under the top one are `inert`, so only the
 //! top window takes input.  The root's [`class`](PROP_CLASS) property adds classes to
-//! its HTML element, for styles of the whole app.
+//! its HTML element, for styles of the whole app.  On the desktop, the app is created
+//! before its window opens, so the root's initial [`size`](PROP_SIZE) sets the size of
+//! the window's content area, and its title is the window's from the start.
 //!
 //! # Renderers
 //!

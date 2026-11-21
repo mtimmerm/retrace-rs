@@ -174,7 +174,7 @@ impl AppSession {
 
     /// Create the app, with its root `layout_area`: the application renders its initial
     /// UI.  Once the app is created, this reports a resize instead.
-    pub fn create(&self, layout_area: LayoutArea) {
+    pub fn create(&self, layout_area: Option<LayoutArea>) {
         if self.0.created.replace(true) {
             self.resize(layout_area);
             return;
@@ -186,7 +186,7 @@ impl AppSession {
     }
 
     /// Report a new size of the root.
-    pub fn resize(&self, layout_area: LayoutArea) {
+    pub fn resize(&self, layout_area: Option<LayoutArea>) {
         self.0.with_handler("Resizing the app", |handler, sink| {
             handler.handle_resize(TARGET_ID_ROOT, sink, &layout_area)
         });
@@ -269,10 +269,10 @@ pub fn AppView(session: AppSession) -> Element {
             onresize: move |event: Event<ResizeData>| {
                 if let Ok(size) = event.data().get_content_box_size() {
                     resized
-                        .create(LayoutArea {
+                        .create(Some(LayoutArea {
                             width: size.width,
                             height: size.height,
-                        });
+                        }));
                 }
             },
             RetraceElement { element: session.root() }

@@ -166,10 +166,10 @@ impl Fixture {
         };
         let handler = RetraceElementAppHandler::new(Arc::new(renderer), errors.clone());
         let session = host.session(Box::new(handler));
-        session.create(LayoutArea {
+        session.create(Some(LayoutArea {
             width: 800.0,
             height: 600.0,
-        });
+        }));
         let mut dom = VirtualDom::new_with_props(
             TestRoot,
             TestRootProps {
@@ -367,7 +367,7 @@ fn an_element_whose_id_is_reused_stays_in_place_and_its_input_is_dropped() {
             &mut self,
             _connection: Arc<dyn retrace::ElementAppConnection>,
             sink: &mut dyn retrace::ElementAppUpdateSink,
-            _layout_area: &LayoutArea,
+            _layout_area: &Option<LayoutArea>,
         ) {
             struct One;
             impl retrace::ElementContentProvider for One {
@@ -415,7 +415,7 @@ fn an_element_whose_id_is_reused_stays_in_place_and_its_input_is_dropped() {
     let mut host = DioxusAppUiHost::new(errors.clone());
     host.register("button", "plain", Arc::new(render_recording));
     let session = host.session(Box::new(Reuser(clicks.clone())));
-    session.create(LayoutArea::default());
+    session.create(None);
 
     let mut dom = VirtualDom::new_with_props(
         TestRoot,
@@ -725,7 +725,7 @@ fn the_root_is_a_window_that_the_apps_renderer_controls() {
     let session = DioxusAppUiHost::new(errors.clone()).session(Box::new(
         RetraceElementAppHandler::new(Arc::new(renderer), errors.clone()),
     ));
-    session.create(LayoutArea::default());
+    session.create(None);
     let mut dom = VirtualDom::new_with_props(
         TestRoot,
         TestRootProps {

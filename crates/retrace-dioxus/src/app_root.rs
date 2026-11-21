@@ -38,7 +38,9 @@ const LAYER_STYLE: &str = "position: absolute; inset: 0; display: flex; \
 /// its HTML element, and of desktop popups' windows.  On the desktop, with this crate's `desktop` feature,
 /// the user's attempt to close the window is a request to close the root
 /// ([`INPUT_REMOVE`](retrace::INPUT_REMOVE)) when the renderer listens for it; the app
-/// closes when the renderer says so.
+/// closes when the renderer says so.  There, when the host [runs](retrace::ElementUiHost::run)
+/// the app, its initial [`size`](crate::PROP_SIZE), if it has one, is the initial size of
+/// the window's content area.
 pub(crate) fn render_app_root(
     _iface: &str,
     _style: &str,

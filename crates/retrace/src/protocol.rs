@@ -92,14 +92,14 @@ pub trait ElementAppHandler: Send {
     ///   used asynchronously.
     /// * `update_sink` should be used to render the app's UI.  It is only valid for the
     ///   duration of this call.
-    /// * `layout_area` is the initial size of the app's root element: the area that the
+    /// * `layout_area` is the initial size of the app's root element, if known: the area that the
     ///   app's windows are laid out in.  Changes are reported to
     ///   [`handle_resize`](Self::handle_resize) for [`TARGET_ID_ROOT`].
     fn handle_create(
         &mut self,
         connection: Arc<dyn ElementAppConnection>,
         update_sink: &mut dyn ElementAppUpdateSink,
-        layout_area: &LayoutArea,
+        layout_area: &Option<LayoutArea>,
     );
 
     /// Called when the app is closed.
@@ -164,7 +164,7 @@ pub trait ElementAppHandler: Send {
         &mut self,
         target_id: ElementId,
         update_sink: &mut dyn ElementAppUpdateSink,
-        layout_area: &LayoutArea,
+        layout_area: &Option<LayoutArea>,
     ) {
         let _ = (target_id, update_sink, layout_area);
     }

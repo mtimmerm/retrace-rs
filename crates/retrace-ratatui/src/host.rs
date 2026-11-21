@@ -114,7 +114,7 @@ impl<B: Backend> AppSession<B> {
                 factories: &factories,
                 error_reporter: &error_reporter,
             },
-            &metrics.layout_area(),
+            &Some(metrics.layout_area()),
         );
         let session = Self {
             terminal,
@@ -299,8 +299,11 @@ impl<B: Backend> AppSession<B> {
             factories: &self.factories,
             error_reporter: &self.error_reporter,
         };
-        self.handler
-            .handle_resize(TARGET_ID_ROOT, &mut updater, &self.metrics.layout_area());
+        self.handler.handle_resize(
+            TARGET_ID_ROOT,
+            &mut updater,
+            &Some(self.metrics.layout_area()),
+        );
     }
 
     fn send_event(&mut self, target_id: ElementId, name: &str) {

@@ -7,7 +7,7 @@ use crate::observables::Observable;
 /// The size of a user-determined layout area, in the presenter's units.
 ///
 /// See [`SizedLayoutContext`] for what the area is, and what it is for.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LayoutArea {
     /// The width of the area.
     pub width: f64,
@@ -33,4 +33,4 @@ pub struct LayoutArea {
 /// reads it, registering its build context's
 /// [refresh listener](crate::BuildContext::refresh_listener) so that it is built again
 /// when the area changes, and chooses what to build accordingly.
-pub type SizedLayoutContext = dyn Observable<LayoutArea>;
+pub type SizedLayoutContext = dyn Observable<Option<LayoutArea>>;

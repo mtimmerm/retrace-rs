@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use dioxus::prelude::*;
+#[cfg(not(feature = "desktop"))]
 use parking_lot::Mutex;
 use retrace::{ElementAppHandler, ElementUiHost, ErrorReporter, IFACE_CONTAINER, IFACE_WINDOW};
 
@@ -116,32 +117,48 @@ impl DioxusAppRegistration for DioxusAppUiHost {
     }
 }
 
+impl ElementUiHost for DioxusAppUiHost {
+    /// Launch Dioxus, with the app filling the window.  Whether this returns depends on
+    /// the platform.
+    ///
+    /// On the desktop, with this crate's `desktop` feature, the app is created before
+    /// its window opens, so that the root's initial properties can configure the window:
+    /// its [`title`](retrace::PROP_TITLE) is the window's from the start, and its
+    /// [`size`](crate::PROP_SIZE), if it has one, is the initial size of the window's
+    /// content area.  Until the window opens, the app's root
+    /// [`LayoutArea`](retrace::LayoutArea) is 800 by 600 pixels; it is resized as soon
+    /// as the real size is known.  Dioxus's `logger` isn't initialized, as Dioxus's own
+    /// launch would: an app that uses it initializes it first.
+    fn run(&self, app_handler: Box<dyn ElementAppHandler>) {
+        #[cfg(feature = "desktop")]
+        crate::desktop::launch(self.session(app_handler));
+        #[cfg(not(feature = "desktop"))]
+        {
+            let launch = Launch {
+                host: Arc::new(self.clone()),
+                handler: Arc::new(Mutex::new(Some(app_handler))),
+            };
+            // `new` is deprecated where no renderer is enabled, as it is in this crate:
+            // the application's binary enables one.
+            #[allow(deprecated)]
+            let builder = LaunchBuilder::new();
+            builder.with_context(launch).launch(LaunchedApp);
+        }
+    }
+}
+
 /// What [`DioxusAppUiHost::run`] gives the app it launches: the host, and the handler
 /// for its one session.
+#[cfg(not(feature = "desktop"))]
 #[derive(Clone)]
 struct Launch {
     host: Arc<DioxusAppUiHost>,
     handler: Arc<Mutex<Option<Box<dyn ElementAppHandler>>>>,
 }
 
-impl ElementUiHost for DioxusAppUiHost {
-    /// Launch Dioxus, with the app filling the window.  Whether this returns depends on
-    /// the platform.
-    fn run(&self, app_handler: Box<dyn ElementAppHandler>) {
-        let launch = Launch {
-            host: Arc::new(self.clone()),
-            handler: Arc::new(Mutex::new(Some(app_handler))),
-        };
-        // `new` is deprecated where no renderer is enabled, as it is in this crate: the
-        // application's binary enables one.
-        #[allow(deprecated)]
-        let builder = LaunchBuilder::new();
-        builder.with_context(launch).launch(LaunchedApp);
-    }
-}
-
-/// The root component of an app launched by [`DioxusAppUiHost::run`]: the app's view,
-/// filling the window.
+/// The root component of an app launched by [`DioxusAppUiHost::run`], where Dioxus
+/// launches it: the session, made once the app is launched, in its window.
+#[cfg(not(feature = "desktop"))]
 #[allow(non_snake_case)]
 fn LaunchedApp() -> Element {
     let launch = use_context::<Launch>();
@@ -153,6 +170,14 @@ fn LaunchedApp() -> Element {
             .expect("the app is launched once");
         launch.host.session(handler)
     });
+    rsx! {
+        WindowedApp { session }
+    }
+}
+
+/// An app's view, filling its window.
+#[component]
+pub(crate) fn WindowedApp(session: AppSession) -> Element {
     rsx! {
         div { style: "position: fixed; inset: 0;",
             AppView { session }

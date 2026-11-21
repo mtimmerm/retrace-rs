@@ -1,5 +1,6 @@
-//! What only the desktop platform does: popups as windows of their own, and the
-//! user's attempts to close a window reported to the app.
+//! What only the desktop platform does: launching the app with its main window
+//! configured by the root, popups as windows of their own, and the user's attempts to
+//! close a window reported to the app.
 //!
 //! See [`render_popup`](crate::render_popup).
 //!
@@ -23,7 +24,36 @@ use retrace::INPUT_REMOVE;
 use crate::app_root::{APP_ROOT_CLASS, AppRoot};
 use crate::assets::AssetsRef;
 use crate::element::ElementRef;
+use crate::host::{WindowedApp, WindowedAppProps};
+use crate::session::AppSession;
 use crate::windows::{PROP_SIZE, layer, title};
+
+/// Launch `session`'s app in the main window, which runs until the app exits.
+///
+/// The app is created first, with [`INITIAL_LAYOUT_AREA`], so that the root's initial
+/// properties configure the window: its title is the window's from the start, and its
+/// [`size`](PROP_SIZE), if it has one, is the initial size of the window's content area.
+/// The app's view reports the real size as soon as the window opens.
+pub(crate) fn launch(session: AppSession) -> ! {
+    session.create(None);
+    let root = session.root();
+    // What Dioxus's default configuration gives the window, but the root's title, and
+    // its size.  Without a size, Dioxus gives the window its default size, or, in debug
+    // builds, the size it had when the app was last closed.
+    let title = Some(title(&root))
+        .filter(|title| !title.is_empty())
+        .or_else(dioxus::cli_config::app_title)
+        .unwrap_or_else(|| "Untitled".to_owned());
+    let mut window = WindowBuilder::new().with_title(title);
+    if cfg!(debug_assertions) {
+        window = window.with_always_on_top(dioxus::cli_config::always_on_top().unwrap_or(true));
+    }
+    if let Some((width, height)) = root.prop(PROP_SIZE).as_coords() {
+        window = window.with_inner_size(LogicalSize::new(width, height));
+    }
+    let dom = VirtualDom::new_with_props(WindowedApp, WindowedAppProps { session });
+    dioxus::desktop::launch::launch_virtual_dom(dom, Config::new().with_window(window))
+}
 
 /// A popup's window: opened when the popup is first rendered, closed when its component
 /// is dropped.
