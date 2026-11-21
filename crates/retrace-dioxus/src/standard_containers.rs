@@ -47,7 +47,7 @@ fn flex_style(element: &ElementRef, direction: &str) -> String {
 pub fn render_row(_iface: &str, _style: &str, element: ReadSignal<ElementRef>) -> Element {
     let element = element();
     rsx! {
-        div { class: "retrace-container retrace-row", style: flex_style(&element, "row"),
+        div { class: element.classes("retrace-container retrace-row"), style: flex_style(&element, "row"),
             {element.slot(SLOT_MAIN).render()}
         }
     }
@@ -59,7 +59,7 @@ pub fn render_col(_iface: &str, _style: &str, element: ReadSignal<ElementRef>) -
     let element = element();
     rsx! {
         div {
-            class: "retrace-container retrace-col",
+            class: element.classes("retrace-container retrace-col"),
             style: flex_style(&element, "column"),
             {element.slot(SLOT_MAIN).render()}
         }
@@ -81,7 +81,7 @@ pub fn render_stack(_iface: &str, _style: &str, element: ReadSignal<ElementRef>)
         .iter_keyed()
         .collect::<Result<Vec<_>, _>>()?;
     rsx! {
-        div { class: "retrace-container retrace-stack", style,
+        div { class: element.classes("retrace-container retrace-stack"), style,
             for item in items {
                 div {
                     key: "{item.key.as_deref().unwrap_or_default()}",

@@ -1,29 +1,73 @@
-//! Loading Web Awesome: its stylesheet and the script that defines its components.
+//! Loading Web Awesome, from the copy of it that comes with the crate: the theme, and
+//! the module of each component that a widget uses; and the crate's own stylesheet,
+//! which gives the app the theme's look.
 //!
 //! See the crate documentation for an overview.
 
 use dioxus::prelude::*;
+use retrace_dioxus::DioxusAppRegistration;
 
-/// The version of Web Awesome that the widgets are written against, and load.
+/// The version of Web Awesome that the widgets are written against, and that comes with
+/// the crate.
 pub const WEBAWESOME_VERSION: &str = "3.15.0";
 
-/// The default theme's stylesheet, from Web Awesome's CDN.
-pub const WEBAWESOME_THEME_URL: &str =
-    "https://ka-f.webawesome.com/webawesome@3.15.0/styles/themes/default.css";
-
-/// The autoloader, from Web Awesome's CDN: it defines each Web Awesome component the
-/// first time the page uses it.
-pub const WEBAWESOME_LOADER_URL: &str =
-    "https://ka-f.webawesome.com/webawesome@3.15.0/webawesome.loader.js";
-
-/// Web Awesome's stylesheet and autoloader, in the document's head.
+/// The files of Web Awesome's browser build that the widgets use, vendored in the crate
+/// by the `update_webawesome` example, as a folder asset.  The folder is served as it
+/// is: each module finds the modules it imports beside it, by their relative paths.
 ///
-/// Every widget renders this along with itself, so that whatever uses a widget has Web
-/// Awesome loaded, however the app was launched.  Dioxus puts each stylesheet and
-/// script in the head once, however many widgets render it.
-pub fn webawesome_assets() -> Element {
-    rsx! {
-        document::Stylesheet { href: WEBAWESOME_THEME_URL }
-        document::Script { r#type: "module", src: WEBAWESOME_LOADER_URL }
+/// An app built with the Dioxus CLI (`dx serve`, `dx bundle`) gets the folder in its
+/// bundle, on any platform.  An app run with `cargo run`, on the desktop, gets it from
+/// the crate's own directory.
+const WEBAWESOME: Asset = asset!("/vendor/webawesome", AssetOptions::folder());
+
+/// The crate's own stylesheet, which isn't Web Awesome's: it styles the app's root
+/// element, and desktop popups' windows, with the theme's surface, text, and font, and
+/// layers with the same surface.
+const APP_STYLESHEET: Asset = asset!("/assets/app.css");
+
+/// The URL of the folder that Web Awesome's files are served from, as the widgets
+/// install them: each file's URL is its path in Web Awesome's browser build, appended
+/// to this.  When the app is run with `cargo run`, it is the path of the folder in the
+/// crate's directory.
+pub fn webawesome_base_url() -> String {
+    WEBAWESOME.to_string()
+}
+
+/// Install the stylesheet at `path` in Web Awesome's browser build.
+fn install_stylesheet(registration: &mut dyn DioxusAppRegistration, path: &str) {
+    registration.install_stylesheet(&format!("{WEBAWESOME}/{path}"));
+}
+
+/// Install the ES module at `path` in Web Awesome's browser build.
+fn install_module(registration: &mut dyn DioxusAppRegistration, path: &str) {
+    registration.install_script(&format!("{WEBAWESOME}/{path}"), true);
+}
+
+/// Install Web Awesome's default theme, which every widget is styled with, and the
+/// crate's stylesheet, which gives the app the theme's look around the widgets.
+pub(crate) fn install_theme(registration: &mut dyn DioxusAppRegistration) {
+    install_stylesheet(registration, "styles/themes/default.css");
+    registration.install_stylesheet(&APP_STYLESHEET.to_string());
+}
+
+/// Install the module of the Web Awesome component `name`, which defines its element,
+/// `<wa-name>`: a widget made of the component installs it as it registers.
+pub(crate) fn install_component(registration: &mut dyn DioxusAppRegistration, name: &str) {
+    install_module(registration, &format!("components/{name}/{name}.js"));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Without the Dioxus CLI, the folder is the vendored one in the crate's directory.
+    #[test]
+    fn the_folder_is_the_vendored_one() {
+        let folder = std::path::PathBuf::from(webawesome_base_url());
+        assert!(folder.ends_with("vendor/webawesome"), "{folder:?}");
+        assert!(
+            folder.join("styles/themes/default.css").is_file(),
+            "{folder:?}"
+        );
     }
 }

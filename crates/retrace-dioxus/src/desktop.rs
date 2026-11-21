@@ -20,6 +20,8 @@ use dioxus::desktop::{
 use dioxus::prelude::*;
 use retrace::INPUT_REMOVE;
 
+use crate::app_root::{APP_ROOT_CLASS, AppRoot};
+use crate::assets::AssetsRef;
 use crate::element::ElementRef;
 use crate::windows::{PROP_SIZE, layer, title};
 
@@ -32,18 +34,22 @@ struct PopupWindow {
     refresh: RefCell<Option<Arc<dyn Fn() + Send + Sync>>>,
     /// The title the window was last given.
     title: RefCell<String>,
+    /// The class of the element around the window's content: the app root's.
+    class: RefCell<String>,
     /// Whether the popup is gone, so that a window that opens after it is closed.
     closed: Cell<bool>,
 }
 
 impl PopupWindow {
-    /// Open the window for `element`, whose content its own virtual DOM renders.
-    fn open(element: &ElementRef) -> Rc<Self> {
+    /// Open the window for `element`, whose content its own virtual DOM renders, in an
+    /// element of the app root's `class`.
+    fn open(element: &ElementRef, class: String, assets: Option<AssetsRef>) -> Rc<Self> {
         let title = title(element);
         let window = Rc::new(Self {
             context: RefCell::new(None),
             refresh: RefCell::new(None),
             title: RefCell::new(title.clone()),
+            class: RefCell::new(class),
             closed: Cell::new(false),
         });
         let mut builder = WindowBuilder::new().with_title(title);
@@ -55,6 +61,7 @@ impl PopupWindow {
             PopupContentProps {
                 element: element.clone(),
                 window: WindowRef(window.clone()),
+                assets,
             },
         );
         let config = Config::new()
@@ -77,9 +84,9 @@ impl PopupWindow {
         window
     }
 
-    /// Bring the window up to date with `element`, which has changed: its title, and
-    /// its content.
-    fn update(&self, element: &ElementRef) {
+    /// Bring the window up to date with `element`, or the app root's `class`, which may
+    /// have changed: its title, and its content.
+    fn update(&self, element: &ElementRef, class: String) {
         let title = title(element);
         if *self.title.borrow() != title {
             if let Some(context) = &*self.context.borrow() {
@@ -87,6 +94,7 @@ impl PopupWindow {
             }
             *self.title.borrow_mut() = title;
         }
+        *self.class.borrow_mut() = class;
         if let Some(refresh) = &*self.refresh.borrow() {
             refresh();
         }
@@ -114,12 +122,12 @@ impl PartialEq for WindowRef {
 }
 
 /// The root of a popup window's virtual DOM: the popup's content, as a layer filling the
-/// window.  The popup's own component renders it again whenever the popup changes.
+/// window, in an element of the app root's class, as the app's windows are.  The popup's own component renders it again whenever the popup changes.
 ///
 /// When the user tries to close the window, it hides, as it is set to; this reports the
 /// request, if the application listens for it, and shows the window again.
 #[component]
-fn PopupContent(element: ElementRef, window: WindowRef) -> Element {
+fn PopupContent(element: ElementRef, window: WindowRef, assets: Option<AssetsRef>) -> Element {
     use_hook(|| *window.0.refresh.borrow_mut() = Some(dioxus::core::schedule_update()));
     let desktop = dioxus::desktop::window();
     let requests = element.clone();
@@ -139,17 +147,39 @@ fn PopupContent(element: ElementRef, window: WindowRef) -> Element {
             spawn(async move { desktop.window.set_visible(true) });
         }
     });
-    layer(&element)
+    // The window is a document of its own, which needs the assets installed in the
+    // host too.
+    rsx! {
+        if let Some(assets) = assets {
+            {assets.0.render()}
+        }
+        div {
+            class: window.0.class.borrow().clone(),
+            style: "position: absolute; inset: 0; display: flex;",
+            {layer(&element)}
+        }
+    }
 }
 
 /// The popup's component in its parent's window renders nothing there, but keeps the
 /// popup's own window open, and up to date, for as long as it is mounted.
 pub(crate) fn render_popup_window(element: ReadSignal<ElementRef>) -> Element {
     let element = element();
-    let window = use_hook(|| PopupWindow::open(&element));
+    // The app root's class, which its window gets too.  Reading the root's signal
+    // renders this again when the root changes, so the class stays up to date.
+    let root = use_hook(try_consume_context::<AppRoot>);
+    let class = root.map_or_else(
+        || APP_ROOT_CLASS.to_owned(),
+        |root| root.0().classes(APP_ROOT_CLASS),
+    );
+    let window = use_hook(|| {
+        // The host's installed assets, which `AppView` provides: the popup's window
+        // needs them too.
+        PopupWindow::open(&element, class.clone(), try_consume_context::<AssetsRef>())
+    });
     let closing = window.clone();
     use_drop(move || closing.close());
-    window.update(&element);
+    window.update(&element, class);
     rsx! {}
 }
 

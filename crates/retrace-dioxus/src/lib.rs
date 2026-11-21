@@ -34,7 +34,8 @@
 //! The root of the element tree is the presenter's, and the application puts its
 //! windows in its main slot.  They are stacked in the app's area, the last on top, each
 //! centered in a layer of its own; the layers under the top one are `inert`, so only the
-//! top window takes input.
+//! top window takes input.  The root's [`class`](PROP_CLASS) property adds classes to
+//! its HTML element, for styles of the whole app.
 //!
 //! # Renderers
 //!
@@ -53,6 +54,11 @@
 //! [`take_messages`](DioxusElement::take_messages), and reports the user's input to the
 //! application with [`send_event`](DioxusElement::send_event) and
 //! [`send_value`](DioxusElement::send_value).
+//!
+//! Every element's [`class`](PROP_CLASS) property adds CSS classes to the outermost HTML
+//! element that its renderer renders, after the renderer's own: the renderers of this
+//! crate do that with [`classes`](DioxusElement::classes), and so should those of widget
+//! libraries.
 //!
 //! An element's component is keyed by the element, not its ID, and slots hold the
 //! elements themselves: an element whose ID the application reuses for a new one stays
@@ -75,7 +81,8 @@
 //!
 //! The `window` elements are registered from the start too: [`render_panel`] embeds a
 //! window in its layout, sized to its content, with its title above it;
-//! [`render_layer`] fills the space it's offered, hiding what's behind it; and
+//! [`render_layer`] fills the space it's offered, and hides what's behind it when the
+//! app's CSS gives it a background (it has the class `retrace-layer`); and
 //! [`render_popup`] opens a window of its own on the desktop platform, with the
 //! crate's `desktop` feature, and is rendered exactly like a layer elsewhere.  A click or key press that a window's content lets through is the
 //! window's: it reports the click, and the key as a `key` message named by
@@ -84,6 +91,7 @@
 //! [Dioxus]: https://dioxuslabs.com
 
 mod app_root;
+mod assets;
 #[cfg(feature = "desktop")]
 mod desktop;
 mod element;

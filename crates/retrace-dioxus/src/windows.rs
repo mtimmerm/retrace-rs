@@ -90,7 +90,7 @@ pub fn render_panel(_iface: &str, _style: &str, element: ReadSignal<ElementRef>)
     let (clicks, keys) = (element.clone(), element.clone());
     rsx! {
         div {
-            class: "retrace-window retrace-panel",
+            class: element.classes("retrace-window retrace-panel"),
             style: "display: inline-flex; flex-direction: column; border: 1px solid; border-radius: 4px;",
             title: "{title}",
             tabindex: "0",
@@ -106,8 +106,9 @@ pub fn render_panel(_iface: &str, _style: &str, element: ReadSignal<ElementRef>)
     }
 }
 
-/// Renders a layer: a window that takes all the space it's offered, and hides whatever
-/// is behind it.  Its title isn't shown, but is its tooltip.  Input is handled like a
+/// Renders a layer: a window that takes all the space it's offered.  It has no
+/// background of its own: to hide whatever is behind it, the app's CSS gives the class
+/// `retrace-layer` one.  Its title isn't shown, but is its tooltip.  Input is handled like a
 /// [panel's](render_panel).
 pub fn render_layer(_iface: &str, _style: &str, element: ReadSignal<ElementRef>) -> Element {
     layer(&element())
@@ -119,9 +120,9 @@ pub(crate) fn layer(element: &ElementRef) -> Element {
     let (clicks, keys) = (element.clone(), element.clone());
     rsx! {
         div {
-            class: "retrace-window retrace-layer",
+            class: element.classes("retrace-window retrace-layer"),
             style: "display: flex; flex-direction: column; flex: 1 1 auto; align-self: stretch; \
-                width: 100%; height: 100%; box-sizing: border-box; background: Canvas;",
+                width: 100%; height: 100%; box-sizing: border-box;",
             title: "{title}",
             tabindex: "0",
             onclick: move |event| clicked(&clicks, event),

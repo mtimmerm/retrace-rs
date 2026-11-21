@@ -15,7 +15,10 @@ use retrace::{
     RetraceElementAppHandler, SLOT_LABEL, StandardDS, StandardElementDS, TARGET_ID_ROOT,
     WindowControl,
 };
-use retrace_dioxus::{AppSession, DioxusAppUiHost, ElementRef, Message, RetraceElement};
+use retrace_dioxus::{
+    AppSession, DioxusAppRegistration, DioxusAppUiHost, ElementRef, Message, PROP_CLASS,
+    RetraceElement,
+};
 
 // ---------------------------------------------------------------------------
 // A Retrace application made of a closure
@@ -672,11 +675,46 @@ fn windows_are_panels_layers_and_popups() {
 }
 
 #[test]
+fn every_element_adds_its_class_property_to_its_renderers_classes() {
+    let ds = StandardElementDS::new();
+    let mut f = Fixture::new(move |site| {
+        let list = site.fragment();
+        for style in ["row", "col", "stack"] {
+            let container = ds.container(list.next(), style);
+            container.set_prop(PROP_CLASS, format!(" app-{style} ").as_str().into());
+        }
+        for style in ["panel", "layer", "popup"] {
+            let window = ds.window(list.next(), style, style);
+            window.set_prop(PROP_CLASS, format!("app-{style} big").as_str().into());
+        }
+        // An empty class adds nothing.
+        ds.container(list.next(), "row")
+            .set_prop(PROP_CLASS, "".into());
+    });
+    let html = f.html();
+    for style in ["row", "col", "stack"] {
+        let class = format!("class=\"retrace-container retrace-{style} app-{style}\"");
+        assert!(html.contains(&class), "{class} in {html}");
+    }
+    // Off the desktop, a popup is rendered like a layer.
+    for (style, base) in [("panel", "panel"), ("layer", "layer"), ("popup", "layer")] {
+        let class = format!("class=\"retrace-window retrace-{base} app-{style} big\"");
+        assert!(html.contains(&class), "{class} in {html}");
+    }
+    assert!(
+        html.contains("class=\"retrace-container retrace-row\""),
+        "{html}"
+    );
+    assert!(f.errors().is_empty(), "{:?}", f.errors());
+}
+
+#[test]
 fn the_root_is_a_window_that_the_apps_renderer_controls() {
     let clicks = Arc::new(AtomicUsize::new(0));
     let c = clicks.clone();
     let renderer = move |_: &dyn BuildContext, root: &dyn WindowControl| {
         root.set_prop(retrace::PROP_TITLE, "App".into());
+        root.set_prop(PROP_CLASS, " wa-dark ".into());
         root.content().text("window");
         if root.is_clicked() {
             c.fetch_add(1, Ordering::Relaxed);
@@ -696,7 +734,10 @@ fn the_root_is_a_window_that_the_apps_renderer_controls() {
     );
     dom.rebuild_in_place();
     let html = dioxus_ssr::render(&dom);
-    assert!(html.contains("class=\"retrace-app-root\""), "{html}");
+    assert!(
+        html.contains("class=\"retrace-app-root wa-dark\""),
+        "{html}"
+    );
     assert!(html.contains("window"), "{html}");
 
     // The root has the properties the renderer set, and listens for what it asked for.

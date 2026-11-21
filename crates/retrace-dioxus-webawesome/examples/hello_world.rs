@@ -11,7 +11,7 @@ use retrace::{
     BuildContext, DisplayControlExt, ElementUiHost, ErrorReporter, PROP_TITLE,
     RetraceElementAppHandler, StandardDS, StandardElementDS, WindowControl,
 };
-use retrace_dioxus::DioxusAppUiHost;
+use retrace_dioxus::{DioxusAppUiHost, PROP_CLASS};
 use retrace_dioxus_webawesome::{BUTTON_STYLE_BRAND_M, register_widgets};
 
 fn main() {
@@ -30,8 +30,11 @@ fn main() {
     // whenever something it read changes, or input arrives for something it built.
     // Returning false closes the app.
     let renderer = move |_ctx: &dyn BuildContext, root: &dyn WindowControl| {
-        // The window's title never changes, so it is only set when the root is new.
+        // The window's title and the app's classes never change, so they are only set
+        // when the root is new.  Web Awesome's `wa-dark` class puts everything in the
+        // app in its dark mode.
         root.init_prop(PROP_TITLE, "Hello, world".into());
+        root.init_prop(PROP_CLASS, "wa-dark".into());
 
         // The root's content is the app's windows.  This app has one: a column, with
         // its content in the middle.

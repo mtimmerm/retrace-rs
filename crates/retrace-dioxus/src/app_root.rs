@@ -8,6 +8,18 @@ use retrace::SLOT_MAIN;
 use crate::element::ElementRef;
 use crate::windows::{clicked, key_pressed, title};
 
+/// The class of the root's HTML element, which the root's [`class`](crate::PROP_CLASS)
+/// property adds to.  A desktop popup's window has an element with the same classes
+/// around its content, so that what styles the app styles it too.
+pub(crate) const APP_ROOT_CLASS: &str = "retrace-app-root";
+
+/// The root element, which its renderer provides as context to everything in the app,
+/// for what reads its properties outside of its own element, like desktop popups'
+/// windows.
+#[derive(Clone, Copy)]
+#[cfg_attr(not(feature = "desktop"), expect(dead_code))]
+pub(crate) struct AppRoot(pub(crate) ReadSignal<ElementRef>);
+
 /// The style of each window's layer: the whole app area, with the window centered in
 /// it.
 const LAYER_STYLE: &str = "position: absolute; inset: 0; display: flex; \
@@ -22,7 +34,8 @@ const LAYER_STYLE: &str = "position: absolute; inset: 0; display: flex; \
 /// presses reach it, and the clicks and key presses that its windows let through are
 /// its own: it reports them like a [panel](crate::render_panel), when the app's renderer
 /// listens for them.  Its [`title`](retrace::PROP_TITLE) is the document's title, which
-/// on the desktop is the window's.  On the desktop, with this crate's `desktop` feature,
+/// on the desktop is the window's.  Its [`class`](crate::PROP_CLASS) is added to the classes of
+/// its HTML element, and of desktop popups' windows.  On the desktop, with this crate's `desktop` feature,
 /// the user's attempt to close the window is a request to close the root
 /// ([`INPUT_REMOVE`](retrace::INPUT_REMOVE)) when the renderer listens for it; the app
 /// closes when the renderer says so.
@@ -35,8 +48,10 @@ pub(crate) fn render_app_root(
     if try_consume_context::<dioxus::desktop::DesktopContext>().is_some() {
         crate::desktop::use_close_requests(element);
     }
+    use_context_provider(|| AppRoot(element));
     let element = element();
     let title = title(&element);
+    let class = element.classes(APP_ROOT_CLASS);
     let windows = element
         .slot(SLOT_MAIN)
         .iter_keyed()
@@ -48,7 +63,7 @@ pub(crate) fn render_app_root(
             document::Title { "{title}" }
         }
         div {
-            class: "retrace-app-root",
+            class,
             style: "position: absolute; inset: 0; outline: none;",
             tabindex: "0",
             onmounted: move |event| async move {

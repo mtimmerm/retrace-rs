@@ -17,6 +17,7 @@ use retrace::{
     INPUT_PONG, LayoutArea, TARGET_ID_ROOT,
 };
 
+use crate::assets::{AssetsRef, InstalledAssets};
 use crate::element::{ElementRef, InputRouter, RetraceElement};
 use crate::index::{ElementIndex, IndexUpdater, RendererMap};
 
@@ -59,6 +60,8 @@ struct SessionShared {
     index: RefCell<ElementIndex>,
     error_reporter: Arc<dyn ErrorReporter>,
     on_close: Option<Arc<dyn Fn() + Send + Sync>>,
+    /// The stylesheets and scripts that [`AppView`] installs.
+    assets: AssetsRef,
     sender: UnboundedSender<Message>,
     /// The receiving end of the connection's messages, until [`AppView`] takes it.
     receiver: RefCell<Option<UnboundedReceiver<Message>>>,
@@ -129,6 +132,7 @@ impl AppSession {
         renderers: Arc<RendererMap>,
         error_reporter: Arc<dyn ErrorReporter>,
         on_close: Option<Arc<dyn Fn() + Send + Sync>>,
+        assets: Arc<InstalledAssets>,
     ) -> Self {
         let (sender, receiver) = unbounded();
         Self(Rc::new_cyclic(|session: &Weak<SessionShared>| {
@@ -138,6 +142,7 @@ impl AppSession {
                 index: RefCell::new(ElementIndex::new(renderers, error_reporter.clone(), router)),
                 error_reporter,
                 on_close,
+                assets: AssetsRef(assets),
                 sender,
                 receiver: RefCell::new(Some(receiver)),
                 created: Cell::new(false),
@@ -238,9 +243,12 @@ impl AppSession {
 ///
 /// The app is created once the size of the area is known, in pixels, and told whenever
 /// it changes; the messages from the application's connection are handled as they
-/// arrive.
+/// arrive.  The stylesheets and scripts installed in the host are put in the
+/// document's head.
 #[component]
 pub fn AppView(session: AppSession) -> Element {
+    // The installed assets, for this document and any other the app opens.
+    let assets = use_context_provider(|| session.0.assets.clone());
     use_hook(|| {
         if let Some(receiver) = session.0.receiver.borrow_mut().take() {
             let session = session.clone();
@@ -254,6 +262,7 @@ pub fn AppView(session: AppSession) -> Element {
     });
     let resized = session.clone();
     rsx! {
+        {assets.0.render()}
         div {
             class: "retrace-app",
             style: "position: absolute; inset: 0; overflow: hidden;",

@@ -15,6 +15,14 @@ use retrace::{ElementAppHandler, ElementAppUpdateSink, ElementId, ErrorReporter,
 
 use crate::renderer::Registration;
 
+/// The property for CSS classes of an element's HTML element, in addition to its
+/// renderer's own: a space-separated list, like an HTML `class` attribute.  Every
+/// renderer of this crate puts them on the outermost HTML element it renders, as
+/// [`classes`](DioxusElement::classes) makes them, and so should those of widget
+/// libraries.  On the root, they are for styles of the whole app, like a theme's dark
+/// mode.
+pub const PROP_CLASS: &str = "class";
+
 //=============================================================================
 // Input routing
 //=============================================================================
@@ -196,6 +204,21 @@ impl DioxusElement {
             .iter()
             .find(|(n, _)| **n == *name)
             .map_or(PropValue::Null, |(_, v)| v.clone())
+    }
+
+    /// The classes of the element's outermost HTML element: `base`, its renderer's own
+    /// (a space-separated list, possibly empty), followed by the element's
+    /// [`class`](PROP_CLASS) property, if it has one.
+    pub fn classes(&self, base: &str) -> String {
+        let class = self.prop(PROP_CLASS);
+        let class = class.as_str().map_or("", str::trim);
+        if class.is_empty() {
+            base.to_owned()
+        } else if base.is_empty() {
+            class.to_owned()
+        } else {
+            format!("{base} {class}")
+        }
     }
 
     /// Whether the application listens for the event or value `name`.
@@ -416,7 +439,7 @@ pub fn RetraceElement(element: ElementRef) -> Element {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{AppSession, DioxusAppUiHost};
+    use crate::{AppSession, DioxusAppRegistration, DioxusAppUiHost};
     use dioxus::core::NoOpMutations;
     use retrace::{
         ElementAppConnection, ElementContentProvider, ElementContentSink, LayoutArea, SLOT_MAIN,

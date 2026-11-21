@@ -9,7 +9,7 @@ use retrace::{
     BuildContext, ChildPosition, ErrorReporter, LayoutArea, RetraceElementAppHandler, StandardDS,
     StandardElementDS, WindowControl,
 };
-use retrace_dioxus::{AppSession, DioxusAppUiHost, RetraceElement};
+use retrace_dioxus::{AppSession, DioxusAppUiHost, PROP_CLASS, RetraceElement};
 use retrace_dioxus_webawesome::{BUTTON_STYLES, register_widgets};
 
 #[derive(Default)]
@@ -67,6 +67,22 @@ fn a_button_is_a_wa_button_of_its_variant_and_size() {
         html.contains(
             "<wa-button variant=\"brand\" size=\"l\" appearance=\"outlined\" pill=\"\">OK</wa-button>"
         ),
+        "{html}"
+    );
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn a_buttons_class_property_is_its_class() {
+    let ds = StandardElementDS::new();
+    let (html, errors) = render(move |site| {
+        let button = ds.button(site, "brand-m", "ok");
+        button.label().text("OK");
+        button.set_prop(PROP_CLASS, "wide".into());
+        button.is_clicked();
+    });
+    assert!(
+        html.contains("<wa-button class=\"wide\" variant=\"brand\" size=\"m\">OK</wa-button>"),
         "{html}"
     );
     assert!(errors.is_empty(), "{errors:?}");

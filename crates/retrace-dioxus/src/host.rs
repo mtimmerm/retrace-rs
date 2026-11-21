@@ -8,6 +8,7 @@ use dioxus::prelude::*;
 use parking_lot::Mutex;
 use retrace::{ElementAppHandler, ElementUiHost, ErrorReporter, IFACE_CONTAINER, IFACE_WINDOW};
 
+use crate::assets::InstalledAssets;
 use crate::index::RendererMap;
 use crate::renderer::DioxusRetraceRenderer;
 use crate::session::{AppSession, AppView};
@@ -18,7 +19,7 @@ use crate::windows::{render_layer, render_panel, render_popup};
 /// platform the application enables in its `dioxus` dependency (`desktop`, `web`, and
 /// so on).
 ///
-/// Before running, [`register`](Self::register) a renderer for each exact
+/// Before running, [`register`](DioxusAppRegistration::register) a renderer for each exact
 /// `iface`/`style` combination that the application uses, beyond the standard
 /// containers (`container/row`, `container/col`, and `container/stack`; see
 /// [the standard containers](crate#the-standard-containers)), which are registered
@@ -35,6 +36,9 @@ pub struct DioxusAppUiHost {
     renderers: Arc<RendererMap>,
     error_reporter: Arc<dyn ErrorReporter>,
     on_close: Option<Arc<dyn Fn() + Send + Sync>>,
+    /// The stylesheets and scripts installed in every app, shared with the sessions
+    /// like the renderers.
+    assets: Arc<InstalledAssets>,
 }
 
 impl DioxusAppUiHost {
@@ -45,6 +49,7 @@ impl DioxusAppUiHost {
             renderers: Arc::default(),
             error_reporter,
             on_close: None,
+            assets: Arc::default(),
         };
         host.register(IFACE_CONTAINER, "row", Arc::new(render_row));
         host.register(IFACE_CONTAINER, "col", Arc::new(render_col));
@@ -53,12 +58,6 @@ impl DioxusAppUiHost {
         host.register(IFACE_WINDOW, "layer", Arc::new(render_layer));
         host.register(IFACE_WINDOW, "popup", Arc::new(render_popup));
         host
-    }
-
-    /// Register the renderer of elements with the given `iface` and `style`, replacing
-    /// any registered before.
-    pub fn register(&mut self, iface: &str, style: &str, renderer: DioxusRetraceRenderer) {
-        Arc::make_mut(&mut self.renderers).insert(iface, style, renderer);
     }
 
     /// Call `on_close` when the application closes the app, after its handler is
@@ -75,7 +74,45 @@ impl DioxusAppUiHost {
             self.renderers.clone(),
             self.error_reporter.clone(),
             self.on_close.clone(),
+            self.assets.clone(),
         )
+    }
+}
+
+/// What a widget library registers in a host: the renderers of the elements it
+/// supports, and the stylesheets and scripts they need.
+///
+/// [`DioxusAppUiHost`] implements it.  A widget library's registration function takes
+/// a `&mut dyn DioxusAppRegistration`, so that other implementations can collect what
+/// it registers: the stylesheets and scripts it needs, to vendor them, say.
+pub trait DioxusAppRegistration {
+    /// Register the renderer of elements with the given `iface` and `style`, replacing
+    /// any registered before.
+    fn register(&mut self, iface: &str, style: &str, renderer: DioxusRetraceRenderer);
+
+    /// Install the stylesheet at `href` in every app: it is put in the head of the app's
+    /// document, and of any other document the app opens, like a desktop popup's.
+    /// Installing a stylesheet twice installs it once.
+    fn install_stylesheet(&mut self, href: &str);
+
+    /// Install the script at `src` in every app, like
+    /// [`install_stylesheet`](Self::install_stylesheet): as an ES module (with
+    /// `type="module"`) if `module`, and otherwise as a classic script.  Installing a
+    /// script twice installs it once.
+    fn install_script(&mut self, src: &str, module: bool);
+}
+
+impl DioxusAppRegistration for DioxusAppUiHost {
+    fn register(&mut self, iface: &str, style: &str, renderer: DioxusRetraceRenderer) {
+        Arc::make_mut(&mut self.renderers).insert(iface, style, renderer);
+    }
+
+    fn install_stylesheet(&mut self, href: &str) {
+        Arc::make_mut(&mut self.assets).add_stylesheet(href);
+    }
+
+    fn install_script(&mut self, src: &str, module: bool) {
+        Arc::make_mut(&mut self.assets).add_script(src, module);
     }
 }
 

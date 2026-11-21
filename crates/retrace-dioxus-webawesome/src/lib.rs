@@ -20,9 +20,25 @@
 //! The crate's `desktop` feature turns on Dioxus's desktop platform, which the examples
 //! need; an app enables its own platform instead.
 //!
-//! Each widget loads Web Awesome as it renders (see [`webawesome_assets`]): its default
-//! theme and the autoloader that defines its components, version
-//! [`WEBAWESOME_VERSION`], from Web Awesome's CDN.
+//! [`register_widgets`] also installs the parts of Web Awesome that the widgets use in
+//! the host, which puts them in every app the host presents: its default theme, and the
+//! module of each Web Awesome component that a widget is made of.  With them, it
+//! installs a stylesheet of the crate's own, which gives the app's root element (and
+//! desktop popups' windows) the theme's surface, text color, and font, and gives layers
+//! the same surface, to hide what's behind them, so the whole app has Web Awesome's
+//! look.  Web Awesome's classes for the whole page, like `wa-dark` for
+//! its dark mode, go in the root's [`class`](retrace_dioxus::PROP_CLASS) property.
+//!
+//! Those files come with
+//! the crate (Web Awesome version [`WEBAWESOME_VERSION`], under its MIT license), as a
+//! Dioxus asset, so apps don't load anything from the web.  An app built with the
+//! Dioxus CLI bundles them, on any platform; one run with `cargo run`, on the desktop,
+//! loads them from the crate's directory.
+//!
+//! The `update_webawesome` example vendors them: it collects what [`register_widgets`]
+//! installs, and copies those files, and every file they import, from Web Awesome's
+//! package.  A widget that needs another component installs it as it registers, and
+//! running the example again vendors it.
 //!
 //! # The widgets
 //!
@@ -43,9 +59,13 @@ mod button;
 pub use assets::*;
 pub use button::*;
 
-use retrace_dioxus::DioxusAppUiHost;
+use retrace_dioxus::DioxusAppRegistration;
 
-/// Register every widget in the crate with `host`, for all of its styles.
-pub fn register_widgets(host: &mut DioxusAppUiHost) {
-    button::register(host);
+/// Register every widget in the crate, for all of its styles, with `registration` (a
+/// [`DioxusAppUiHost`](retrace_dioxus::DioxusAppUiHost), say), and install the parts of
+/// Web Awesome that they use: its theme, and each widget's component, with the crate's
+/// stylesheet for the app around them.
+pub fn register_widgets(registration: &mut dyn DioxusAppRegistration) {
+    assets::install_theme(registration);
+    button::register(registration);
 }

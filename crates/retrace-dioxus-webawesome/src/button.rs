@@ -9,9 +9,9 @@ use retrace::{
     IFACE_BUTTON, INPUT_BLUR, INPUT_CLICK, INPUT_FOCUS, PROP_ENABLED, SLOT_BADGE, SLOT_ICON,
     SLOT_LABEL,
 };
-use retrace_dioxus::{DioxusAppUiHost, ElementRef};
+use retrace_dioxus::{DioxusAppRegistration, ElementRef};
 
-use crate::assets::webawesome_assets;
+use crate::assets::install_component;
 
 /// The button variants, which are the first part of a button's style: its color, and
 /// what it means.
@@ -75,7 +75,8 @@ pub const PROP_PILL: &str = "pill";
 /// ([`BUTTON_STYLE_BRAND_M`]): see [`BUTTON_STYLES`].  The button's label slot is its
 /// content, its icon slot is before the label (`wa-button`'s `start` slot), and its
 /// badge slot is after it (the `end` slot).  Its [`appearance`](PROP_APPEARANCE) and
-/// [`pill`](PROP_PILL) properties are passed on when they are set.
+/// [`pill`](PROP_PILL) properties are passed on when they are set, and its
+/// [`class`](retrace_dioxus::PROP_CLASS) is the `wa-button`'s.
 ///
 /// The button is disabled when its element isn't enabled, or when the application
 /// doesn't listen for its clicks.  It reports clicks, and the focus coming and going,
@@ -88,14 +89,15 @@ pub fn render_button(_iface: &str, style: &str, element: ReadSignal<ElementRef>)
     let appearance = element.prop(PROP_APPEARANCE).as_str().map(str::to_owned);
     let pill = element.prop(PROP_PILL).as_bool().unwrap_or(false);
     let (icon, badge) = (element.slot(SLOT_ICON), element.slot(SLOT_BADGE));
+    let class = Some(element.classes("")).filter(|class| !class.is_empty());
     // A boolean attribute is on whenever it is present, whatever its value.  Dioxus
     // knows HTML's own, like `disabled`, and sets or removes them for a `bool`.  A web
     // component's own, like `pill`, are left out when they are off.
     let on = |on: bool| on.then_some("");
     let (clicks, focuses, blurs) = (element.clone(), element.clone(), element.clone());
     rsx! {
-        {webawesome_assets()}
         wa-button {
+            class,
             variant,
             size,
             appearance,
@@ -130,10 +132,12 @@ pub fn render_button(_iface: &str, style: &str, element: ReadSignal<ElementRef>)
     }
 }
 
-/// Register a button for every style in [`BUTTON_STYLES`].
-pub(crate) fn register(host: &mut DioxusAppUiHost) {
+/// Register a button for every style in [`BUTTON_STYLES`], and install the module of
+/// `<wa-button>`, which they are made of.
+pub(crate) fn register(registration: &mut dyn DioxusAppRegistration) {
+    install_component(registration, "button");
     for style in BUTTON_STYLES {
-        host.register(IFACE_BUTTON, style, Arc::new(render_button));
+        registration.register(IFACE_BUTTON, style, Arc::new(render_button));
     }
 }
 
