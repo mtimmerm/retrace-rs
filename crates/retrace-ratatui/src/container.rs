@@ -214,6 +214,16 @@ impl Children {
         changed
     }
 
+    /// Make `child` the focused child, because it took the focus, for itself or for
+    /// something in it ([`CHANGE_FOCUS`](crate::CHANGE_FOCUS)).  The child that had the
+    /// focus, if it is another, is blurred, and the blur isn't reported to the
+    /// application.  A container calls this from its
+    /// [`child_layout_changed`](ElementWidget::child_layout_changed) when it lets the
+    /// child have the focus.
+    pub fn focus_taken(&self, child: &Arc<dyn ElementWidget>) {
+        self.focus_on(child, &mut Vec::new());
+    }
+
     /// Whether `child` is the focused child.
     fn is_focused_child(&self, child: &Arc<dyn ElementWidget>) -> bool {
         self.focused

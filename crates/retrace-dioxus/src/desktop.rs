@@ -19,11 +19,12 @@ use dioxus::desktop::{
     use_wry_event_handler,
 };
 use dioxus::prelude::*;
-use retrace::INPUT_REMOVE;
+use retrace::{ElementId, INPUT_REMOVE, MSG_FOCUS};
 
 use crate::app_root::{APP_ROOT_CLASS, AppRoot};
 use crate::assets::{APP_CLASS, APP_STYLE, AssetsRef};
 use crate::element::ElementRef;
+use crate::focus::focus_request_script;
 use crate::host::{WindowedApp, WindowedAppProps};
 use crate::session::AppSession;
 use crate::windows::{PROP_SIZE, layer, title};
@@ -68,6 +69,9 @@ struct PopupWindow {
     class: RefCell<String>,
     /// Whether the popup is gone, so that a window that opens after it is closed.
     closed: Cell<bool>,
+    /// The script that takes the focus into the window's content, when the application
+    /// asked for the focus before the window opened.
+    focus: RefCell<Option<String>>,
 }
 
 impl PopupWindow {
@@ -81,6 +85,7 @@ impl PopupWindow {
             title: RefCell::new(title.clone()),
             class: RefCell::new(class),
             closed: Cell::new(false),
+            focus: RefCell::new(None),
         });
         let mut builder = WindowBuilder::new().with_title(title);
         if let Some((width, height)) = element.prop(PROP_SIZE).as_coords() {
@@ -108,10 +113,26 @@ impl PopupWindow {
                 context.set_close_behavior(WindowCloseBehaviour::WindowCloses);
                 context.close();
             } else {
+                if let Some(script) = opening.focus.take() {
+                    take_focus(&context, &script);
+                }
                 *opening.context.borrow_mut() = Some(context);
             }
         });
         window
+    }
+
+    /// Take the focus into the window's content, the HTML element of element `id`:
+    /// activate the window, now or as soon as it opens, and make the content the
+    /// window's focus target (see [`take_focus_on_request`](crate::take_focus_on_request)),
+    /// which gives the focus to the appropriate control in it once the window's app is
+    /// visible.
+    fn take_focus(&self, id: ElementId) {
+        let script = focus_request_script(id);
+        match &*self.context.borrow() {
+            Some(context) => take_focus(context, &script),
+            None => *self.focus.borrow_mut() = Some(script),
+        }
     }
 
     /// Bring the window up to date with `element`, or the app root's `class`, which may
@@ -152,7 +173,8 @@ impl PartialEq for WindowRef {
 }
 
 /// The root of a popup window's virtual DOM: the popup's content, as a layer filling the
-/// window, in an element of the app root's class, as the app's windows are.  The popup's own component renders it again whenever the popup changes.
+/// window, in an element of the app root's class, as the app's windows are.  The
+/// popup's own component renders it again whenever the popup changes.
 ///
 /// When the user tries to close the window, it hides, as it is set to; this reports the
 /// request, if the application listens for it, and shows the window again.
@@ -178,7 +200,11 @@ fn PopupContent(element: ElementRef, window: WindowRef, assets: AssetsRef) -> El
         }
     });
     // The window is a document of its own, which needs the assets installed in the
-    // host too, and is hidden until they have loaded, like the app's.
+    // host too: the widgets in it are styled by the installed stylesheets, and custom
+    // elements, like a widget library's, are only defined in a document that loads
+    // their modules.  It is hidden until they have loaded, like the app's, and the
+    // script that reveals it defines the function that takes the focus as the
+    // application asks.
     rsx! {
         {assets.0.render()}
         div { class: APP_CLASS, style: APP_STYLE,
@@ -211,7 +237,17 @@ pub(crate) fn render_popup_window(element: ReadSignal<ElementRef>) -> Element {
     let closing = window.clone();
     use_drop(move || closing.close());
     window.update(&element, class);
+    if !element.take_messages_named(MSG_FOCUS).is_empty() {
+        window.take_focus(element.id());
+    }
     rsx! {}
+}
+
+/// Activate the window of `context`, and run `script` in it, to give the focus to the
+/// appropriate control.
+fn take_focus(context: &DesktopContext, script: &str) {
+    context.window.set_focus();
+    let _ = context.webview.evaluate_script(script);
 }
 
 /// Report the user's attempts to close the app's window as requests to close the root

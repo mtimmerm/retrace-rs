@@ -204,6 +204,24 @@ impl<E> WidgetEvent<E> {
 }
 
 //=============================================================================
+// Changes
+//=============================================================================
+
+/// A change to an element that its parent is told about (see
+/// [`ElementWidget::child_layout_changed`]): its layout constraints were invalidated.
+/// A parent whose own constraints this invalidates passes it on to its parent.
+pub const CHANGE_REFRESH: &str = "refresh";
+
+/// A change to an element that its parent is told about (see
+/// [`ElementWidget::child_layout_changed`]): the element took the keyboard focus, for
+/// itself or for something inside it, as the application asked with a
+/// [`MSG_FOCUS`](retrace::MSG_FOCUS) message.  A container that lets the child have the
+/// focus makes it the child with the focus, blurs the one that had it, and passes the
+/// change on, so that the focus path reaches the root.  Focus moved this way isn't
+/// reported to the application.
+pub const CHANGE_FOCUS: &str = "focus";
+
+//=============================================================================
 // The ElementWidget trait
 //=============================================================================
 
@@ -218,7 +236,9 @@ impl<E> WidgetEvent<E> {
 /// Every method that can change the element's layout returns `true` when it invalidates
 /// the element's layout constraints (see [layout passes](crate#layout-passes)).  For a protocol
 /// update the host then calls [`child_layout_changed`](Self::child_layout_changed) on
-/// the parent; for input, the parent made the call and sees the result itself.
+/// the parent, with [`CHANGE_REFRESH`]; for input, the parent made the call and sees the
+/// result itself.  A control message can make other kinds of change, which the parent
+/// is told about the same way, like [`CHANGE_FOCUS`].
 ///
 /// Implement this trait through [`ElementWidgetImpl`] (or another implementation trait) rather
 /// than directly.
@@ -241,8 +261,10 @@ pub trait ElementWidget: Send + Sync {
 
     /// Handle an ad-hoc message.  See
     /// [`ElementAppUpdateSink::send_element_message`](retrace::ElementAppUpdateSink::send_element_message).
-    /// Returns `true` if this invalidated the element's layout constraints.
-    fn handle_control_message(&self, name: &str, value: &PropValue<'_>) -> bool;
+    /// Returns the kind of change this made, for the host to tell the parent about, if
+    /// any: [`CHANGE_REFRESH`] if this invalidated the element's layout constraints, or
+    /// [`CHANGE_FOCUS`] if the element took the focus, for example.
+    fn handle_control_message(&self, name: &str, value: &PropValue<'_>) -> Option<&'static str>;
 
     /// Set the complete set of events the element listens for.  See
     /// [`ElementAppUpdateSink::set_element_listeners`](retrace::ElementAppUpdateSink::set_element_listeners).
@@ -254,10 +276,16 @@ pub trait ElementWidget: Send + Sync {
     /// constraints.
     fn set_slot(&self, name: &str, items: Vec<SlotItem>) -> bool;
 
-    /// Called when a protocol update to a child element invalidated the child's layout
-    /// constraints.  Returns `true` if this invalidated the element's own, in which case
-    /// the host tells its parent.
-    fn child_layout_changed(&self) -> bool;
+    /// Called when a protocol update made a `change` to `child`: [`CHANGE_REFRESH`] when
+    /// it invalidated the child's layout constraints, [`CHANGE_FOCUS`] when the child
+    /// took the focus, or any other kind.  Returns the kind of change this made in turn,
+    /// for the host to tell the element's parent about, if any.  A change of an unknown
+    /// kind is handled like a refresh, and passed on.
+    fn child_layout_changed(
+        &self,
+        child: &Arc<dyn ElementWidget>,
+        change: &'static str,
+    ) -> Option<&'static str>;
 
     // ---- Layout and rendering --------------------------------------------------
 
@@ -358,7 +386,7 @@ where
     fn set_prop(&self, name: &str, value: &PropValue<'_>) -> bool {
         self.delegate_ref().set_prop(name, value)
     }
-    fn handle_control_message(&self, name: &str, value: &PropValue<'_>) -> bool {
+    fn handle_control_message(&self, name: &str, value: &PropValue<'_>) -> Option<&'static str> {
         self.delegate_ref().handle_control_message(name, value)
     }
     fn set_listeners(&self, events: &[&str]) -> bool {
@@ -367,8 +395,12 @@ where
     fn set_slot(&self, name: &str, items: Vec<SlotItem>) -> bool {
         self.delegate_ref().set_slot(name, items)
     }
-    fn child_layout_changed(&self) -> bool {
-        self.delegate_ref().child_layout_changed()
+    fn child_layout_changed(
+        &self,
+        child: &Arc<dyn ElementWidget>,
+        change: &'static str,
+    ) -> Option<&'static str> {
+        self.delegate_ref().child_layout_changed(child, change)
     }
     fn layout_width(&self, metrics: &TerminalMetrics) -> SizeConstraint {
         self.delegate_ref().layout_width(metrics)
@@ -709,6 +741,16 @@ impl ElementWidgetBase {
         state.width.is_none() || state.height.is_none()
     }
 
+    /// Handle a change to a child the way most elements do (see
+    /// [`ElementWidget::child_layout_changed`]): invalidate the element's layout
+    /// constraints, since a container's size usually depends on its children's, and
+    /// pass a [refresh](CHANGE_REFRESH) on if that invalidated them, and any other
+    /// change on as it is.
+    pub fn child_changed(&self, change: &'static str) -> Option<&'static str> {
+        let invalidated = self.invalidate_constraints();
+        (invalidated || change != CHANGE_REFRESH).then_some(change)
+    }
+
     /// Invalidate the element's layout constraints: both will be calculated again.
     /// Returns `true` if either was determined, which is what the `ElementWidget`
     /// methods report.
@@ -822,9 +864,9 @@ pub trait ElementWidgetImpl: Send + Sync {
     }
 
     /// See [`ElementWidget::handle_control_message`].  The default ignores the message.
-    fn handle_control_message(&self, name: &str, value: &PropValue<'_>) -> bool {
+    fn handle_control_message(&self, name: &str, value: &PropValue<'_>) -> Option<&'static str> {
         let _ = (name, value);
-        false
+        None
     }
 
     /// See [`ElementWidget::set_listeners`].  The default is
@@ -838,11 +880,17 @@ pub trait ElementWidgetImpl: Send + Sync {
         self.base().set_slot(name, items)
     }
 
-    /// See [`ElementWidget::child_layout_changed`].  The default invalidates the
-    /// element's constraints, since a container's size usually depends on its
-    /// children's.
-    fn child_layout_changed(&self) -> bool {
-        self.base().invalidate_constraints()
+    /// See [`ElementWidget::child_layout_changed`].  The default is
+    /// [`ElementWidgetBase::child_changed`].  A container that keeps track of the focus
+    /// handles [`CHANGE_FOCUS`] first, with
+    /// [`Children::focus_taken`](crate::Children::focus_taken).
+    fn child_layout_changed(
+        &self,
+        child: &Arc<dyn ElementWidget>,
+        change: &'static str,
+    ) -> Option<&'static str> {
+        let _ = child;
+        self.base().child_changed(change)
     }
 
     /// See [`ElementWidget::layout_width`].  Calculate the constraint through
@@ -914,7 +962,7 @@ impl ElementWidget for dyn ElementWidgetImplDelegate {
         ElementWidgetImpl::set_prop(self, name, value)
     }
     #[inline]
-    fn handle_control_message(&self, name: &str, value: &PropValue<'_>) -> bool {
+    fn handle_control_message(&self, name: &str, value: &PropValue<'_>) -> Option<&'static str> {
         ElementWidgetImpl::handle_control_message(self, name, value)
     }
     #[inline]
@@ -926,8 +974,12 @@ impl ElementWidget for dyn ElementWidgetImplDelegate {
         ElementWidgetImpl::set_slot(self, name, items)
     }
     #[inline]
-    fn child_layout_changed(&self) -> bool {
-        ElementWidgetImpl::child_layout_changed(self)
+    fn child_layout_changed(
+        &self,
+        child: &Arc<dyn ElementWidget>,
+        change: &'static str,
+    ) -> Option<&'static str> {
+        ElementWidgetImpl::child_layout_changed(self, child, change)
     }
     #[inline]
     fn layout_width(&self, metrics: &TerminalMetrics) -> SizeConstraint {

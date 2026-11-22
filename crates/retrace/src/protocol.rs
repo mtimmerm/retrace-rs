@@ -235,7 +235,9 @@ pub trait ElementAppUpdateSink {
 
     /// Send an ad-hoc message to the element at `target_id`.  Unlike a property, a
     /// message sets no state, and a later message with the same name doesn't replace
-    /// it: each one is delivered.
+    /// it: each one is delivered.  Retrace's element nodes send an element's messages
+    /// after its properties, listeners, and slot content in the same update, so that a
+    /// message acts on the element as the update leaves it.
     fn send_element_message(&mut self, target_id: ElementId, name: &str, value: &PropValue<'_>);
 
     /// Update the content of the element at `target_id`.  Use [`TARGET_ID_ROOT`] and

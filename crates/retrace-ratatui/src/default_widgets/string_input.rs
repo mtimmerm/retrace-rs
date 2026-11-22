@@ -238,6 +238,12 @@ impl ElementWidgetImpl for StringInput {
         false
     }
 
+    fn handle_control_message(&self, name: &str, value: &PropValue<'_>) -> Option<&'static str> {
+        let _ = value;
+        self.control
+            .handle_control_message(is_focusable(&self.base), name)
+    }
+
     fn handle_focus(&self, event: &mut WidgetEvent<FocusEvent>) -> bool {
         self.control
             .handle_focus(&self.base, is_focusable(&self.base), event);

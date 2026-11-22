@@ -65,7 +65,7 @@ fn a_button_is_a_wa_button_of_its_variant_and_size() {
     });
     assert!(
         html.contains(
-            "<wa-button variant=\"brand\" size=\"l\" appearance=\"outlined\" pill=\"\">OK</wa-button>"
+            "<wa-button data-retrace-id=\"1\" variant=\"brand\" size=\"l\" appearance=\"outlined\" pill=\"\">OK</wa-button>"
         ),
         "{html}"
     );
@@ -82,7 +82,7 @@ fn a_buttons_class_property_is_its_class() {
         button.is_clicked();
     });
     assert!(
-        html.contains("<wa-button class=\"wide\" variant=\"brand\" size=\"m\">OK</wa-button>"),
+        html.contains("<wa-button class=\"wide\" data-retrace-id=\"1\" variant=\"brand\" size=\"m\">OK</wa-button>"),
         "{html}"
     );
     assert!(errors.is_empty(), "{errors:?}");

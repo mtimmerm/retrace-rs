@@ -1034,10 +1034,14 @@ fn messages_reach_the_widget() {
         fn render(&self, area: Rect, buf: &mut Buffer) {
             Paragraph::new(self.heard.lock().as_str()).render(area, buf);
         }
-        fn handle_control_message(&self, name: &str, value: &PropValue<'_>) -> bool {
+        fn handle_control_message(
+            &self,
+            name: &str,
+            value: &PropValue<'_>,
+        ) -> Option<&'static str> {
             let number = value.as_number().unwrap_or_default();
             self.heard.lock().push_str(&format!("{name}{number} "));
-            false
+            None
         }
     }
 

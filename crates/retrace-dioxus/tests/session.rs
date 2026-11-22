@@ -629,6 +629,26 @@ fn the_host_and_renderers_can_be_shared_between_threads() {
 }
 
 #[test]
+fn a_window_takes_the_focus_requests_it_is_sent() {
+    let ds = StandardElementDS::new();
+    let mut f = Fixture::new(move |site| {
+        let window = ds.window(site, "panel", "Panel");
+        window.content().text("in a panel");
+        if window.is_new() {
+            window.take_focus();
+        }
+    });
+    let html = f.html();
+    // The panel is element 2: its HTML element is identified for the focus script.
+    assert!(html.contains("data-retrace-id=\"2\""), "{html}");
+    // Rendering the panel took the request, and left nothing.
+    let panel = f.session.element(2).unwrap();
+    assert!(panel.take_messages_named(retrace::MSG_FOCUS).is_empty());
+    assert!(panel.take_messages().is_empty());
+    assert!(f.errors().is_empty(), "{:?}", f.errors());
+}
+
+#[test]
 fn windows_are_panels_layers_and_popups() {
     let ds = StandardElementDS::new();
     let mut f = Fixture::new(move |site| {
@@ -664,11 +684,13 @@ fn windows_are_panels_layers_and_popups() {
         "{layer}"
     );
     assert!(!layer.contains(">Layer"), "{layer}");
+    // The popup is element 4, and the layer 3.
     let popup = window("Popup");
     assert_eq!(
         popup
             .replace("Popup", "Layer")
-            .replace("in a popup", "in a layer"),
+            .replace("in a popup", "in a layer")
+            .replace("data-retrace-id=\"4\"", "data-retrace-id=\"3\""),
         layer
     );
     assert!(f.errors().is_empty(), "{:?}", f.errors());

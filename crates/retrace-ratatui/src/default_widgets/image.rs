@@ -19,8 +19,8 @@ use crate::standard_containers::{
     ItemConstraints, LinearLayoutOptions, child_elements, render_linear,
 };
 use crate::widget::{
-    ElementWidget, ElementWidgetBase, ElementWidgetImpl, ElementWidgetImplDelegate, FocusEvent,
-    SlotItem, TerminalMetrics, WidgetEvent, rect_center,
+    CHANGE_FOCUS, ElementWidget, ElementWidgetBase, ElementWidgetImpl, ElementWidgetImplDelegate,
+    FocusEvent, SlotItem, TerminalMetrics, WidgetEvent, rect_center,
 };
 
 /// An image, shown as the content of its [`alt`](SLOT_ALT) slot laid out as a column,
@@ -57,13 +57,25 @@ impl Image {
     }
 
     fn after_routing(&self, child_changed: bool) -> bool {
-        child_changed && ElementWidgetImpl::child_layout_changed(self)
+        child_changed && self.base().invalidate_constraints()
     }
 }
 
 impl ElementWidgetImpl for Image {
     fn base(&self) -> &ElementWidgetBase {
         &self.base
+    }
+
+    /// A child that takes the focus becomes the focused child.
+    fn child_layout_changed(
+        &self,
+        child: &Arc<dyn ElementWidget>,
+        change: &'static str,
+    ) -> Option<&'static str> {
+        if change == CHANGE_FOCUS {
+            self.children.focus_taken(child);
+        }
+        self.base.child_changed(change)
     }
 
     fn set_slot(&self, name: &str, items: Vec<SlotItem>) -> bool {

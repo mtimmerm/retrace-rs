@@ -15,7 +15,7 @@ use retrace::{
 
 use crate::app_root::AppRoot;
 use crate::widget::{
-    ElementWidget, ElementWidgetBase, ElementWidgetFactory, ElementWidgetImpl,
+    CHANGE_REFRESH, ElementWidget, ElementWidgetBase, ElementWidgetFactory, ElementWidgetImpl,
     ElementWidgetImplDelegate, SizeConstraint, SlotItem, TerminalMetrics,
 };
 
@@ -113,8 +113,12 @@ impl ElementWidgetImpl for UnsupportedWidget {
         false
     }
 
-    fn child_layout_changed(&self) -> bool {
-        false
+    fn child_layout_changed(
+        &self,
+        _child: &Arc<dyn ElementWidget>,
+        _change: &'static str,
+    ) -> Option<&'static str> {
+        None
     }
 
     fn layout_width(&self, _metrics: &TerminalMetrics) -> SizeConstraint {
@@ -165,6 +169,10 @@ pub(crate) struct ElementTree {
     root: Arc<dyn ElementWidget>,
     /// The root again, as what it is.
     app_root: Arc<AppRoot>,
+    /// Changes other than refreshes to elements that weren't in a slot yet, such as a
+    /// new control taking the focus: each is passed on to the element's parent when the
+    /// element is placed in one.
+    unplaced_changes: HashMap<ElementId, &'static str>,
 }
 
 impl ElementTree {
@@ -176,22 +184,31 @@ impl ElementTree {
             parents: HashMap::new(),
             root: app_root.clone(),
             app_root,
+            unplaced_changes: HashMap::new(),
         }
     }
 
-    /// An update invalidated element `id`'s layout constraints: tell its parent, and
-    /// keep going up while the change invalidates each ancestor's too.
-    pub(crate) fn layout_changed(&self, mut id: ElementId) {
+    /// An update made a `change` to element `id`, such as invalidating its layout
+    /// constraints ([`CHANGE_REFRESH`]): tell its parent, and keep going up while each
+    /// ancestor passes a change on.  An element that isn't in a slot yet keeps a change
+    /// other than a refresh until it is placed in one (a refresh doesn't matter: placing
+    /// it changes the parent's layout anyway).
+    pub(crate) fn layout_changed(&mut self, mut id: ElementId, mut change: &'static str) {
         // The map can't form a cycle through live elements, but a stale entry could;
         // bound the walk by the map's size.
         for _ in 0..=self.parents.len() {
             let Some(&parent) = self.parents.get(&id) else {
+                if id != TARGET_ID_ROOT && change != CHANGE_REFRESH {
+                    self.unplaced_changes.insert(id, change);
+                }
                 return;
             };
-            if !self.get(parent).is_some_and(|e| e.child_layout_changed())
-                || parent == TARGET_ID_ROOT
-            {
+            let (Some(child), Some(element)) = (self.get(id), self.get(parent)) else {
                 return;
+            };
+            match element.child_layout_changed(child, change) {
+                Some(next) if parent != TARGET_ID_ROOT => change = next,
+                _ => return,
             }
             id = parent;
         }
@@ -256,13 +273,14 @@ impl ElementAppUpdateSink for TreeUpdater<'_> {
         };
         // IDs are reused once freed: whatever was there is simply replaced.
         self.tree.elements.insert(target_id, widget);
+        self.tree.unplaced_changes.remove(&target_id);
     }
 
     fn set_element_listeners(&mut self, target_id: ElementId, events: &[&str]) {
         if let Some(element) = self.tree.get(target_id)
             && element.set_listeners(events)
         {
-            self.tree.layout_changed(target_id);
+            self.tree.layout_changed(target_id, CHANGE_REFRESH);
         }
     }
 
@@ -270,15 +288,15 @@ impl ElementAppUpdateSink for TreeUpdater<'_> {
         if let Some(element) = self.tree.get(target_id)
             && element.set_prop(name, value)
         {
-            self.tree.layout_changed(target_id);
+            self.tree.layout_changed(target_id, CHANGE_REFRESH);
         }
     }
 
     fn send_element_message(&mut self, target_id: ElementId, name: &str, value: &PropValue<'_>) {
         if let Some(element) = self.tree.get(target_id)
-            && element.handle_control_message(name, value)
+            && let Some(change) = element.handle_control_message(name, value)
         {
-            self.tree.layout_changed(target_id);
+            self.tree.layout_changed(target_id, change);
         }
     }
 
@@ -302,8 +320,22 @@ impl ElementAppUpdateSink for TreeUpdater<'_> {
                 self.tree.parents.insert(child.id(), target_id);
             }
         }
+        // TODO revisit unplaced_changes mechanism and this unnecessary vector
+        let placed: Vec<ElementId> = items
+            .iter()
+            .filter_map(|item| match item {
+                SlotItem::Element(child) => Some(child.id()),
+                SlotItem::Text(_) => None,
+            })
+            .collect();
         if element.set_slot(slot_name, items) {
-            self.tree.layout_changed(target_id);
+            self.tree.layout_changed(target_id, CHANGE_REFRESH);
+        }
+        // Pass on what happened to the children before they had a parent.
+        for child in placed {
+            if let Some(change) = self.tree.unplaced_changes.remove(&child) {
+                self.tree.layout_changed(child, change);
+            }
         }
     }
 }

@@ -9,7 +9,7 @@ use retrace::{
     IFACE_BUTTON, INPUT_BLUR, INPUT_CLICK, INPUT_FOCUS, PROP_ENABLED, SLOT_BADGE, SLOT_ICON,
     SLOT_LABEL,
 };
-use retrace_dioxus::{DioxusAppRegistration, ElementRef};
+use retrace_dioxus::{DioxusAppRegistration, ElementRef, take_focus_on_request};
 
 use crate::assets::install_component;
 
@@ -80,9 +80,11 @@ pub const PROP_PILL: &str = "pill";
 ///
 /// The button is disabled when its element isn't enabled, or when the application
 /// doesn't listen for its clicks.  It reports clicks, and the focus coming and going,
-/// when the application listens for them.
+/// when the application listens for them, and takes the focus when the application asks
+/// it to.
 pub fn render_button(_iface: &str, style: &str, element: ReadSignal<ElementRef>) -> Element {
     let element = element();
+    take_focus_on_request(&element);
     let (variant, size) = style.split_once('-').unwrap_or((style, "m"));
     let enabled =
         element.prop(PROP_ENABLED).as_bool().unwrap_or(true) && element.listens_for(INPUT_CLICK);
@@ -98,6 +100,7 @@ pub fn render_button(_iface: &str, style: &str, element: ReadSignal<ElementRef>)
     rsx! {
         wa-button {
             class,
+            "data-retrace-id": "{element.id()}",
             variant,
             size,
             appearance,

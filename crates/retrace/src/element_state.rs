@@ -242,14 +242,13 @@ impl ElementState {
     pub(crate) fn send_message(&mut self, name: &'static str, value: PropValue<'_>) {
         self.messages.push((name, value.to_static()));
     }
-    /// Create the element in the presenter on first completion, send pending properties
-    /// and listener changes, and complete the slots.  Returns `true` when the element was
-    /// just created, so that the parent re-renders to include it.
+    /// Send the pending properties and listener changes to `sink`, if there is one, or
+    /// drop them.  The element's slots are completed after this, and its messages are
+    /// sent last, with [`complete_messages`](Self::complete_messages), so that a
+    /// message acts on the element as the rest of the update leaves it.
     pub fn complete(&mut self, sink: Option<&mut dyn ElementAppUpdateSink>) {
-        // Gather everything to send while holding the lock, then send it without.
-        let (props, messages, listeners) = {
+        let (props, listeners) = {
             let props = std::mem::take(&mut self.props);
-            let messages = std::mem::take(&mut self.messages);
             let mut changes = false;
             for (_, flags) in &mut self.listener_flags {
                 if ((*flags ^ (*flags >> 6)) & LF_SET) != 0 {
@@ -265,7 +264,7 @@ impl ElementState {
                     .map(|(name, _)| *name)
                     .collect()
             });
-            (props, messages, listeners)
+            (props, listeners)
         };
 
         if let Some(sink) = sink
@@ -274,13 +273,23 @@ impl ElementState {
             for (name, value) in &props {
                 sink.set_element_prop(id, name, value);
             }
-            for (name, value) in &messages {
-                sink.send_element_message(id, name, value);
-            }
             if let Some(listeners) = &listeners {
                 sink.set_element_listeners(id, listeners);
             }
         };
+    }
+
+    /// Send the pending messages to `sink`, if there is one, or drop them: the last part
+    /// of completing the element, after [`complete`](Self::complete) and its slots.
+    pub fn complete_messages(&mut self, sink: Option<&mut dyn ElementAppUpdateSink>) {
+        let messages = std::mem::take(&mut self.messages);
+        if let Some(sink) = sink
+            && let Some(id) = self.id
+        {
+            for (name, value) in &messages {
+                sink.send_element_message(id, name, value);
+            }
+        }
     }
 
     fn flags_mut(&mut self, name: &str) -> Option<&mut u8> {

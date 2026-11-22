@@ -28,8 +28,8 @@ use crate::standard_containers::{
     ItemConstraints, LinearLayoutOptions, child_elements, render_linear,
 };
 use crate::widget::{
-    ElementWidget, ElementWidgetBase, ElementWidgetImpl, ElementWidgetImplDelegate, FocusEvent,
-    SlotItem, TerminalMetrics, WidgetEvent, WidgetInput, rect_center,
+    CHANGE_FOCUS, ElementWidget, ElementWidgetBase, ElementWidgetImpl, ElementWidgetImplDelegate,
+    FocusEvent, SlotItem, TerminalMetrics, WidgetEvent, WidgetInput, rect_center,
 };
 
 /// The look of a [`SelectionGroup`] and its options.
@@ -165,13 +165,25 @@ impl SelectionGroup {
     }
 
     fn after_routing(&self, child_changed: bool) -> bool {
-        child_changed && ElementWidgetImpl::child_layout_changed(self)
+        child_changed && self.base().invalidate_constraints()
     }
 }
 
 impl ElementWidgetImpl for SelectionGroup {
     fn base(&self) -> &ElementWidgetBase {
         &self.base
+    }
+
+    /// A child that takes the focus becomes the focused child.
+    fn child_layout_changed(
+        &self,
+        child: &Arc<dyn ElementWidget>,
+        change: &'static str,
+    ) -> Option<&'static str> {
+        if change == CHANGE_FOCUS {
+            self.children.focus_taken(child);
+        }
+        self.base.child_changed(change)
     }
 
     fn set_slot(&self, name: &str, items: Vec<SlotItem>) -> bool {
@@ -545,6 +557,12 @@ impl ElementWidgetImpl for SelectionOption {
             self.activate(event);
         }
         false
+    }
+
+    fn handle_control_message(&self, name: &str, value: &PropValue<'_>) -> Option<&'static str> {
+        let _ = value;
+        self.control
+            .handle_control_message(is_focusable(&self.base), name)
     }
 
     fn handle_focus(&self, event: &mut WidgetEvent<FocusEvent>) -> bool {

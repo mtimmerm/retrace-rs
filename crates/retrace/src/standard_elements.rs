@@ -119,6 +119,16 @@ pub const SLOT_PLACEHOLDER: &str = "placeholder";
 /// order, followed by a single non-modifier key.
 pub const MSG_KEY: &str = "key";
 
+/// Control message that asks an element to take the input focus.  It has no value.
+///
+/// A window takes it by activating the window that contains it, if it isn't the main
+/// window and the presenter can, and giving the focus to the appropriate control in
+/// its content: typically, the control in the window that already has the focus keeps
+/// it, and otherwise the first control in the tab order takes it.  Other elements take
+/// the focus themselves.  See [`WindowControl::take_focus`],
+/// [`ButtonControl::take_focus`], and [`InputControl::take_focus`].
+pub const MSG_FOCUS: &str = "focus";
+
 //=============================================================================
 // Helpers
 //=============================================================================
@@ -385,6 +395,10 @@ impl WindowControl for WindowNode {
         } else {
             None
         }
+    }
+
+    fn take_focus(&self) {
+        self.base.send_message(MSG_FOCUS, PropValue::Null)
     }
 }
 
@@ -876,6 +890,10 @@ impl ButtonControl for ButtonNode {
             self.base.set_prop(PROP_ENABLED, enabled.into());
         }
     }
+
+    fn take_focus(&self) {
+        self.base.send_message(MSG_FOCUS, PropValue::Null)
+    }
 }
 
 /// The standard [`ButtonComponent`]: a [`button`](IFACE_BUTTON) element with `id` and
@@ -1066,6 +1084,9 @@ macro_rules! shared_input_control {
         }
         fn set_enabled(&self, enabled: bool) {
             self.input.set_enabled(enabled)
+        }
+        fn take_focus(&self) {
+            self.input.base.send_message(MSG_FOCUS, PropValue::Null)
         }
     };
 }

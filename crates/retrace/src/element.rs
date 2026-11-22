@@ -21,7 +21,7 @@ use crate::protocol::{
     ElementContentSink, ElementId, SLOT_MAIN, TARGET_ID_ROOT,
 };
 use crate::standard_controls::DisplayControl;
-use crate::{INPUT_CLICK, INPUT_REMOVE, WindowControl};
+use crate::{INPUT_CLICK, INPUT_REMOVE, MSG_FOCUS, WindowControl};
 
 //=============================================================================
 // Input handling
@@ -196,8 +196,9 @@ pub trait ElementNodeImpl: Send + Sync {
     fn base(&self) -> &ElementNodeBase;
 
     /// [`Node::complete`] for the element: create the element in the presenter on first
-    /// completion, send its pending properties and listener changes, and complete its
-    /// slots.  Returns `true` when the element was just created.
+    /// completion, send its pending properties and listener changes, complete its slots,
+    /// and then send its pending messages.  Returns `true` when the element was just
+    /// created.
     fn complete_impl(&self, cx: &mut dyn CompletionContext) -> bool {
         self.base().complete(cx)
     }
@@ -542,8 +543,9 @@ impl ElementNodeBase {
         self.state.lock().has_event_incoming(name)
     }
     /// Create the element in the presenter on first completion, send pending properties
-    /// and listener changes, and complete the slots.  Returns `true` when the element was
-    /// just created, so that the parent re-renders to include it.
+    /// and listener changes, complete the slots, and then send pending messages, so that
+    /// a message acts on the element as the rest of the update leaves it.  Returns `true`
+    /// when the element was just created, so that the parent re-renders to include it.
     pub fn complete(&self, cx: &mut dyn CompletionContext) -> bool {
         // Allocate the element on first completion.
         let (id, is_new) = match self.id() {
@@ -564,9 +566,11 @@ impl ElementNodeBase {
             }
             self.state.lock().complete(Some(sink));
             self.slots.complete(&self.ctx, id, None, is_new, Some(sink));
+            self.state.lock().complete_messages(Some(sink));
         } else {
             self.state.lock().complete(None);
             self.slots.complete(&self.ctx, id, None, is_new, None);
+            self.state.lock().complete_messages(None);
         }
         is_new
     }
@@ -783,8 +787,8 @@ struct AppWindow {
 
 impl AppWindow {
     /// Build the root with `renderer`, and send the presenter what changed: the root's
-    /// properties, messages, and listeners, and its content if it changed (or
-    /// regardless, if `force`).  Closes the app if the renderer says so.
+    /// properties and listeners, its content if it changed (or regardless, if `force`),
+    /// and then its messages.  Closes the app if the renderer says so.
     fn render(&self, renderer: &WindowRenderer, sink: &mut dyn ElementAppUpdateSink, force: bool) {
         // Last iteration's input becomes what `has_event` reports.
         self.ctx.root_state.lock().reset();
@@ -802,6 +806,10 @@ impl AppWindow {
                 &mut SiteContent(&mut self.content_site.lock()),
             );
         }
+        self.ctx
+            .root_state
+            .lock()
+            .complete_messages(Some(&mut *sink));
         if !keep_running {
             self.ctx.connection.close();
         }
@@ -1339,5 +1347,9 @@ impl WindowControl for AppWindow {
         } else {
             None
         }
+    }
+
+    fn take_focus(&self) {
+        self.send_message(MSG_FOCUS, PropValue::Null);
     }
 }

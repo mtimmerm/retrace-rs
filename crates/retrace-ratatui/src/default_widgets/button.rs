@@ -9,7 +9,8 @@ use ratatui::crossterm::event::{KeyEvent, MouseEvent};
 use ratatui::layout::Rect;
 use ratatui::style::Modifier;
 use retrace::{
-    ElementId, ErrorReporter, IFACE_BUTTON, INPUT_CLICK, SLOT_BADGE, SLOT_ICON, SLOT_LABEL,
+    ElementId, ErrorReporter, IFACE_BUTTON, INPUT_CLICK, PropValue, SLOT_BADGE, SLOT_ICON,
+    SLOT_LABEL,
 };
 
 use super::control::{Control, activates, is_enabled, is_focusable};
@@ -240,6 +241,12 @@ impl ElementWidgetImpl for Button {
             self.click(event);
         }
         false
+    }
+
+    fn handle_control_message(&self, name: &str, value: &PropValue<'_>) -> Option<&'static str> {
+        let _ = value;
+        self.control
+            .handle_control_message(is_focusable(&self.base), name)
     }
 
     fn handle_focus(&self, event: &mut WidgetEvent<FocusEvent>) -> bool {

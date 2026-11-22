@@ -24,8 +24,8 @@ use crate::standard_containers::{
     ItemConstraints, LinearLayoutOptions, child_elements, render_linear,
 };
 use crate::widget::{
-    ElementWidget, ElementWidgetBase, ElementWidgetImpl, ElementWidgetImplDelegate, FocusEvent,
-    FocusEventKind, SlotItem, TerminalMetrics, WidgetEvent, WidgetInput, rect_center,
+    CHANGE_FOCUS, ElementWidget, ElementWidgetBase, ElementWidgetImpl, ElementWidgetImplDelegate,
+    FocusEvent, FocusEventKind, SlotItem, TerminalMetrics, WidgetEvent, WidgetInput, rect_center,
 };
 
 /// The look of a [`Page`]'s pager.
@@ -180,13 +180,42 @@ impl Page {
     }
 
     fn after_routing(&self, child_changed: bool) -> bool {
-        child_changed && ElementWidgetImpl::child_layout_changed(self)
+        child_changed && self.base().invalidate_constraints()
     }
 }
 
 impl ElementWidgetImpl for Page {
     fn base(&self) -> &ElementWidgetBase {
         &self.base
+    }
+
+    /// Only the content that is shown can take the focus, which makes the child that
+    /// takes it the focused child, and blurs the pager if it has the focus.
+    fn child_layout_changed(
+        &self,
+        child: &Arc<dyn ElementWidget>,
+        change: &'static str,
+    ) -> Option<&'static str> {
+        if change == CHANGE_FOCUS {
+            if !child_elements(&self.items())
+                .iter()
+                .any(|shown| Arc::ptr_eq(shown, child))
+            {
+                return None;
+            }
+            if self.control.is_focused() {
+                let mut blur =
+                    WidgetEvent::new(FocusEvent::new(FocusEventKind::Blur, Position::default()));
+                blur.focus = true;
+                self.control.handle_focus(
+                    &self.base,
+                    is_focusable(&self.base) && self.page_count() > 0,
+                    &mut blur,
+                );
+            }
+            self.children.focus_taken(child);
+        }
+        self.base.child_changed(change)
     }
 
     /// The current page number.

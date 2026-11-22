@@ -274,6 +274,16 @@ pub trait WindowControl: DisplayControl {
     /// this is also what enables the messages: see [`MSG_KEY`](crate::MSG_KEY), for
     /// example.  A message with another name is left in place.
     fn take_message(&self, names: &[&'static str]) -> Option<(&'static str, PropValue<'static>)>;
+
+    /// Try to take the input focus: activate the window that contains this one, if it
+    /// isn't the main window and the presenter can, and give the focus to the
+    /// appropriate control in its content.  Which control that is is up to the
+    /// presenter, but typically, a control in the window that already has the focus
+    /// keeps it, and otherwise the first control in the tab order takes it.
+    ///
+    /// In the element protocol, this sends a [`MSG_FOCUS`](crate::MSG_FOCUS) message to
+    /// the window's element.
+    fn take_focus(&self);
 }
 
 /// Every [`DelegateProvider`] whose delegate target is a `WindowControl` is a
@@ -302,6 +312,11 @@ where
     fn take_message(&self, names: &[&'static str]) -> Option<(&'static str, PropValue<'static>)> {
         self.delegate_ref().take_message(names)
     }
+
+    #[inline]
+    fn take_focus(&self) {
+        self.delegate_ref().take_focus()
+    }
 }
 
 impl WindowControl for InertControl {
@@ -325,6 +340,9 @@ impl WindowControl for InertControl {
         let _ = names;
         None
     }
+
+    #[inline]
+    fn take_focus(&self) {}
 }
 
 /// A window component that captures any input that its contents don't
@@ -840,6 +858,12 @@ pub trait ButtonControl: DisplayControl {
 
     /// Set the button to a specific enabled/disabled state.
     fn set_enabled(&self, enabled: bool);
+
+    /// Try to take the input focus.
+    ///
+    /// In the element protocol, this sends a [`MSG_FOCUS`](crate::MSG_FOCUS) message to
+    /// the button's element.
+    fn take_focus(&self);
 }
 
 /// Every [`DelegateProvider`] whose delegate target is a `ButtonControl` is a `ButtonControl`
@@ -878,6 +902,11 @@ where
     fn set_enabled(&self, enabled: bool) {
         self.delegate_ref().set_enabled(enabled)
     }
+
+    #[inline]
+    fn take_focus(&self) {
+        self.delegate_ref().take_focus()
+    }
 }
 
 impl ButtonControl for InertControl {
@@ -899,6 +928,7 @@ impl ButtonControl for InertControl {
     fn set_enabled(&self, enabled: bool) {
         let _ = enabled;
     }
+    fn take_focus(&self) {}
 }
 
 /// A button component.
@@ -974,6 +1004,12 @@ pub trait InputControl<V>: DisplayControl {
 
     /// Set the control to a specific enabled/disabled state.
     fn set_enabled(&self, enabled: bool);
+
+    /// Try to take the input focus.
+    ///
+    /// In the element protocol, this sends a [`MSG_FOCUS`](crate::MSG_FOCUS) message to
+    /// the control's element.
+    fn take_focus(&self);
 }
 
 /// Every [`DelegateProvider`] whose delegate target is a `InputControl` is a `InputControl`
@@ -1037,6 +1073,11 @@ where
     fn set_enabled(&self, enabled: bool) {
         self.delegate_ref().set_enabled(enabled)
     }
+
+    #[inline]
+    fn take_focus(&self) {
+        self.delegate_ref().take_focus()
+    }
 }
 
 /// Implement [`InputControl<V>`] inertly for [`InertControl`], with `$value` as
@@ -1079,6 +1120,7 @@ macro_rules! inert_input_control {
             fn set_enabled(&self, enabled: bool) {
                 let _ = enabled;
             }
+            fn take_focus(&self) {}
         }
     };
 }
@@ -1414,8 +1456,6 @@ impl<T: SelectionControl + ?Sized> SelectionControlExt for T {
 // TODO split panel/image comparer
 
 // TODO table
-
-// TODO take focus control message
 
 //=============================================================================
 // The standard design system

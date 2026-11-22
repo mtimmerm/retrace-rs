@@ -7,6 +7,7 @@ use std::sync::Arc;
 use dioxus::prelude::*;
 
 use crate::app_root::APP_ROOT_CLASS;
+use crate::focus::take_focus_script;
 
 /// The class of the element that an app is rendered in, in each of its documents: it is
 /// hidden until the installed stylesheets and modules have loaded.
@@ -63,8 +64,12 @@ impl InstalledAssets {
     /// importing them (which doesn't run them again), and for the document's stylesheets
     /// (a link has its `sheet` once its stylesheet has loaded), then makes the apps
     /// visible.  A module or stylesheet that fails to load doesn't keep them hidden;
-    /// classic scripts aren't waited for.  It gives the app root the focus, which it
-    /// couldn't take while it was hidden, in the next frame, once it is visible.
+    /// classic scripts aren't waited for.  Then it defines the function that takes the
+    /// focus as the application asks (see
+    /// [`take_focus_on_request`](crate::take_focus_on_request)), which couldn't be done
+    /// while the app was hidden, and in the next frame, it calls it, if an element has
+    /// asked for the focus, or otherwise gives the app root the focus, unless something
+    /// in the app has it.
     fn reveal_script(&self) -> String {
         let modules: Vec<String> = self
             .scripts
@@ -78,8 +83,17 @@ impl InstalledAssets {
 await Promise.all([...document.querySelectorAll("link[rel=stylesheet]")].map((link) =>
   link.sheet || new Promise((done) => {{ link.onload = link.onerror = done; }})));
 for (const app of document.querySelectorAll(".{APP_CLASS}")) app.style.visibility = "";
-requestAnimationFrame(() => document.querySelector(".{APP_ROOT_CLASS}")?.focus());"#,
+{take_focus}
+requestAnimationFrame(() => {{
+  if (window._RETRACE_FOCUS_TARGET !== undefined) {{
+    window._RETRACE_TAKE_FOCUS();
+    return;
+  }}
+  const root = document.querySelector(".{APP_ROOT_CLASS}");
+  if (root && !root.contains(document.activeElement)) root.focus();
+}});"#,
             modules = modules.join(", "),
+            take_focus = take_focus_script(),
         )
     }
 }

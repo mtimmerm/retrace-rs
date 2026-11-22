@@ -19,8 +19,8 @@ use crate::constraints::{
 };
 use crate::container::Children;
 use crate::widget::{
-    ElementWidget, ElementWidgetBase, ElementWidgetImpl, ElementWidgetImplDelegate, FocusEvent,
-    SlotItem, TerminalMetrics, WidgetEvent, rect_center,
+    CHANGE_FOCUS, ElementWidget, ElementWidgetBase, ElementWidgetImpl, ElementWidgetImplDelegate,
+    FocusEvent, SlotItem, TerminalMetrics, WidgetEvent, rect_center,
 };
 
 //=============================================================================
@@ -292,13 +292,25 @@ impl<A: Axis> LinearElement<A> {
 
     /// A child's input handling changed its layout: so has ours, maybe.
     fn after_routing(&self, child_changed: bool) -> bool {
-        child_changed && ElementWidgetImpl::child_layout_changed(self)
+        child_changed && self.base().invalidate_constraints()
     }
 }
 
 impl<A: Axis> ElementWidgetImpl for LinearElement<A> {
     fn base(&self) -> &ElementWidgetBase {
         &self.base
+    }
+
+    /// A child that takes the focus becomes the focused child.
+    fn child_layout_changed(
+        &self,
+        child: &Arc<dyn ElementWidget>,
+        change: &'static str,
+    ) -> Option<&'static str> {
+        if change == CHANGE_FOCUS {
+            self.children.focus_taken(child);
+        }
+        self.base.child_changed(change)
     }
 
     fn set_slot(&self, name: &str, items: Vec<SlotItem>) -> bool {
@@ -469,13 +481,25 @@ impl StackElement {
 
     /// A child's input handling changed its layout: so has ours, maybe.
     fn after_routing(&self, child_changed: bool) -> bool {
-        child_changed && ElementWidgetImpl::child_layout_changed(self)
+        child_changed && self.base().invalidate_constraints()
     }
 }
 
 impl ElementWidgetImpl for StackElement {
     fn base(&self) -> &ElementWidgetBase {
         &self.base
+    }
+
+    /// A child that takes the focus becomes the focused child.
+    fn child_layout_changed(
+        &self,
+        child: &Arc<dyn ElementWidget>,
+        change: &'static str,
+    ) -> Option<&'static str> {
+        if change == CHANGE_FOCUS {
+            self.children.focus_taken(child);
+        }
+        self.base.child_changed(change)
     }
 
     fn set_slot(&self, name: &str, items: Vec<SlotItem>) -> bool {

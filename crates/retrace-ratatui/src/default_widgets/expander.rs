@@ -23,8 +23,8 @@ use crate::standard_containers::{
     ItemConstraints, LinearLayoutOptions, child_elements, render_linear,
 };
 use crate::widget::{
-    ElementWidget, ElementWidgetBase, ElementWidgetImpl, ElementWidgetImplDelegate, FocusEvent,
-    FocusEventKind, SlotItem, TerminalMetrics, WidgetEvent, WidgetInput, rect_center,
+    CHANGE_FOCUS, ElementWidget, ElementWidgetBase, ElementWidgetImpl, ElementWidgetImplDelegate,
+    FocusEvent, FocusEventKind, SlotItem, TerminalMetrics, WidgetEvent, WidgetInput, rect_center,
 };
 
 /// The columns the content is indented by, under the header's marker.
@@ -136,7 +136,7 @@ impl Expander {
     }
 
     fn after_routing(&self, child_changed: bool) -> bool {
-        child_changed && ElementWidgetImpl::child_layout_changed(self)
+        child_changed && self.base().invalidate_constraints()
     }
 
     /// The content's children, in tab order; none while the content is hidden.
@@ -152,6 +152,33 @@ impl Expander {
 impl ElementWidgetImpl for Expander {
     fn base(&self) -> &ElementWidgetBase {
         &self.base
+    }
+
+    /// Only the content that is shown can take the focus, which makes the child that
+    /// takes it the focused child, and blurs the header if it has the focus.
+    fn child_layout_changed(
+        &self,
+        child: &Arc<dyn ElementWidget>,
+        change: &'static str,
+    ) -> Option<&'static str> {
+        if change == CHANGE_FOCUS {
+            if !self
+                .focusable_children()
+                .iter()
+                .any(|shown| Arc::ptr_eq(shown, child))
+            {
+                return None;
+            }
+            if self.control.is_focused() {
+                let mut blur =
+                    WidgetEvent::new(FocusEvent::new(FocusEventKind::Blur, Position::default()));
+                blur.focus = true;
+                self.control
+                    .handle_focus(&self.base, is_focusable(&self.base), &mut blur);
+            }
+            self.children.focus_taken(child);
+        }
+        self.base.child_changed(change)
     }
 
     fn set_slot(&self, name: &str, items: Vec<SlotItem>) -> bool {

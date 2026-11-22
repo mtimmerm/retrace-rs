@@ -6,6 +6,7 @@ use dioxus::prelude::*;
 use retrace::SLOT_MAIN;
 
 use crate::element::ElementRef;
+use crate::focus::take_focus_on_request;
 use crate::windows::{clicked, key_pressed, title};
 
 /// The class of the root's HTML element, which the root's [`class`](crate::PROP_CLASS)
@@ -52,6 +53,7 @@ pub(crate) fn render_app_root(
     }
     use_context_provider(|| AppRoot(element));
     let element = element();
+    take_focus_on_request(&element);
     let title = title(&element);
     let class = element.classes(APP_ROOT_CLASS);
     let windows = element
@@ -66,6 +68,7 @@ pub(crate) fn render_app_root(
         }
         div {
             class,
+            "data-retrace-id": "{element.id()}",
             style: "position: absolute; inset: 0; outline: none;",
             tabindex: "0",
             onmounted: move |event| async move {

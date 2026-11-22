@@ -775,3 +775,97 @@ fn a_popup_has_a_close_button_when_closing_it_is_listened_for() {
     assert_eq!(screen(&session)[1], "│up          │");
     assert!(errors.0.lock().unwrap().is_empty());
 }
+
+#[test]
+fn a_control_that_takes_the_focus_gets_it() {
+    let ds = StandardElementDS::new();
+    let (mut session, errors) = session(30, 3, move |site| {
+        let cells = ds.container(site, "row");
+        cells.init_number("gap", 1.0);
+        let cells = cells.content().fragment();
+        for label in ["One", "Two"] {
+            let button = ds.button(cells.next(), "primary", label);
+            button.label().text(label);
+            button.is_clicked();
+            if label == "Two" && button.is_new() {
+                button.take_focus();
+            }
+        }
+    });
+    session.draw().unwrap();
+    assert_eq!(screen(&session)[0], "[ One ] [ Two ]");
+    assert!(!reversed(&session, 1, 0));
+    assert!(reversed(&session, 9, 0));
+
+    // The focus is where the button took it: Shift+Tab moves it back from there.
+    session.handle(key(KeyCode::BackTab));
+    session.draw().unwrap();
+    assert!(reversed(&session, 1, 0));
+    assert!(!reversed(&session, 9, 0));
+    assert!(errors.0.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_window_that_takes_the_focus_gives_it_to_its_first_control() {
+    let ds = StandardElementDS::new();
+    let (mut session, errors) = session(30, 6, move |site| {
+        let col = site.fragment();
+        let outside = ds.button(col.next(), "primary", "outside");
+        outside.label().text("Outside");
+        outside.is_clicked();
+        let window = ds.window(col.next(), "panel", "Panel");
+        let content = window.content().fragment();
+        content.next().text("Pick one:");
+        for label in ["A", "B"] {
+            let button = ds.button(content.next(), "primary", label);
+            button.label().text(label);
+            button.is_clicked();
+        }
+        if window.is_new() {
+            window.take_focus();
+        }
+    });
+    session.draw().unwrap();
+    let rows = screen(&session);
+    let row = rows.iter().position(|r| r.contains("[ A ]")).unwrap();
+    let x = rows[row].find("[ A ]").unwrap() as u16 + 1;
+    assert!(reversed(&session, x, row as u16), "{rows:?}");
+    assert!(!reversed(&session, 1, 0));
+    assert!(errors.0.lock().unwrap().is_empty());
+}
+
+#[test]
+fn the_focus_moves_to_a_placed_control_that_takes_it() {
+    let ds = StandardElementDS::new();
+    let (mut session, errors) = session(30, 3, move |site| {
+        let cells = ds.container(site, "row");
+        cells.init_number("gap", 1.0);
+        let cells = cells.content().fragment();
+        let one = ds.button(cells.next(), "primary", "one");
+        one.label().text("One");
+        let two = ds.button(cells.next(), "primary", "two");
+        two.label().text("Two");
+        two.is_clicked();
+        if one.is_new() {
+            one.take_focus();
+        }
+        // Clicking the first button sends the focus to the second.
+        if one.is_clicked() {
+            two.take_focus();
+        }
+    });
+    session.draw().unwrap();
+    assert!(reversed(&session, 1, 0));
+    assert!(!reversed(&session, 9, 0));
+
+    session.handle(key(KeyCode::Enter));
+    session.draw().unwrap();
+    assert!(!reversed(&session, 1, 0));
+    assert!(reversed(&session, 9, 0));
+
+    // The second button has the focus as far as input is concerned too.
+    session.handle(key(KeyCode::BackTab));
+    session.draw().unwrap();
+    assert!(reversed(&session, 1, 0));
+    assert!(errors.0.lock().unwrap().is_empty());
+}

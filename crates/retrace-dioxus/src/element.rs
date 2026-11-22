@@ -276,6 +276,22 @@ impl DioxusElement {
         self.messages.take()
     }
 
+    /// Take the messages named `name` that the application's control has sent the
+    /// element, like [`take_messages`](Self::take_messages), and leave the others: their
+    /// values, in order.
+    pub fn take_messages_named(&self, name: &str) -> Vec<PropValue<'static>> {
+        let mut taken = Vec::new();
+        self.messages.borrow_mut().retain(|(n, value)| {
+            if **n == *name {
+                taken.push(value.clone());
+                false
+            } else {
+                true
+            }
+        });
+        taken
+    }
+
     /// Notify the element's signal, so that whatever read it renders again.  The
     /// presenter does whenever the element changes.
     pub fn invalidate(&self) {

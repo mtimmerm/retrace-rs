@@ -13,8 +13,8 @@ use ratatui::layout::{Direction, Position, Rect};
 use ratatui::text::Span;
 use ratatui::widgets::{Block, Clear, Widget};
 use retrace::{
-    ElementId, ErrorReporter, IFACE_WINDOW, INPUT_CLICK, INPUT_REMOVE, MSG_KEY, PROP_TITLE,
-    PropValue, SLOT_MAIN,
+    ElementId, ErrorReporter, IFACE_WINDOW, INPUT_CLICK, INPUT_REMOVE, MSG_FOCUS, MSG_KEY,
+    PROP_TITLE, PropValue, SLOT_MAIN,
 };
 
 use super::spacing::{inner_width, outer_height, outer_width};
@@ -27,8 +27,8 @@ use crate::standard_containers::{
     ItemConstraints, LinearLayoutOptions, child_elements, render_linear,
 };
 use crate::widget::{
-    ElementWidget, ElementWidgetBase, ElementWidgetImpl, ElementWidgetImplDelegate, FocusEvent,
-    SlotItem, TerminalMetrics, WidgetEvent, WidgetInput, rect_center,
+    CHANGE_FOCUS, ElementWidget, ElementWidgetBase, ElementWidgetImpl, ElementWidgetImplDelegate,
+    FocusEvent, FocusEventKind, SlotItem, TerminalMetrics, WidgetEvent, WidgetInput, rect_center,
 };
 
 /// The look of a [`Window`].
@@ -166,13 +166,47 @@ impl Window {
     }
 
     fn after_routing(&self, child_changed: bool) -> bool {
-        child_changed && ElementWidgetImpl::child_layout_changed(self)
+        child_changed && self.base().invalidate_constraints()
     }
 }
 
 impl ElementWidgetImpl for Window {
     fn base(&self) -> &ElementWidgetBase {
         &self.base
+    }
+
+    /// A [`MSG_FOCUS`] message takes the focus into the window: a control in it that
+    /// has the focus keeps it, and otherwise the first one in tab order that takes it
+    /// gets it, as if by Tab.  If something in the window ends up with the focus, that
+    /// is a [`CHANGE_FOCUS`] for the window's parent.  These focus changes aren't
+    /// reported to the application.
+    fn handle_control_message(&self, name: &str, value: &PropValue<'_>) -> Option<&'static str> {
+        let _ = value;
+        if name != MSG_FOCUS {
+            return None;
+        }
+        if !self.children.has_focus() {
+            let forward = FocusEvent::new(FocusEventKind::Forward, Position::default());
+            let changed = self.children.route_focus(
+                &child_elements(&self.items()),
+                Some(Direction::Vertical),
+                &mut WidgetEvent::new(forward),
+            );
+            self.after_routing(changed);
+        }
+        self.children.has_focus().then_some(CHANGE_FOCUS)
+    }
+
+    /// A child that takes the focus becomes the focused child.
+    fn child_layout_changed(
+        &self,
+        child: &Arc<dyn ElementWidget>,
+        change: &'static str,
+    ) -> Option<&'static str> {
+        if change == CHANGE_FOCUS {
+            self.children.focus_taken(child);
+        }
+        self.base.child_changed(change)
     }
 
     fn set_prop(&self, name: &str, value: &PropValue<'_>) -> bool {

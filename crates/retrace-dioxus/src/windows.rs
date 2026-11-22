@@ -6,6 +6,11 @@ use dioxus::prelude::*;
 use retrace::{INPUT_CLICK, MSG_KEY, PROP_TITLE, PropValue, SLOT_MAIN};
 
 use crate::element::ElementRef;
+use crate::focus::take_focus_on_request;
+
+/// The class of every window's HTML element, by which a window that is asked to take
+/// the focus is told from a control: see [`take_focus_on_request`].
+pub(crate) const WINDOW_CLASS: &str = "retrace-window";
 
 /// The window's title, or an empty string.
 pub(crate) fn title(element: &ElementRef) -> String {
@@ -83,14 +88,17 @@ pub fn key_name(key: &Key, modifiers: Modifiers) -> Option<String> {
 /// Clicks and key presses that the content lets through are the window's: a click is
 /// reported as [`INPUT_CLICK`] and a key press as a [`MSG_KEY`] message (see
 /// [`key_name`]), when the application listens for them.  A control that handles a
-/// click or a key itself stops it from propagating.
+/// click or a key itself stops it from propagating.  When the application asks the
+/// window to take the focus, it is [taken](take_focus_on_request) into the window.
 pub fn render_panel(_iface: &str, _style: &str, element: ReadSignal<ElementRef>) -> Element {
     let element = element();
+    take_focus_on_request(&element);
     let title = title(&element);
     let (clicks, keys) = (element.clone(), element.clone());
     rsx! {
         div {
             class: element.classes("retrace-window retrace-panel"),
+            "data-retrace-id": "{element.id()}",
             style: "display: inline-flex; flex-direction: column; border: 1px solid; border-radius: 4px;",
             title: "{title}",
             tabindex: "0",
@@ -108,10 +116,12 @@ pub fn render_panel(_iface: &str, _style: &str, element: ReadSignal<ElementRef>)
 
 /// Renders a layer: a window that takes all the space it's offered.  It has no
 /// background of its own: to hide whatever is behind it, the app's CSS gives the class
-/// `retrace-layer` one.  Its title isn't shown, but is its tooltip.  Input is handled like a
-/// [panel's](render_panel).
+/// `retrace-layer` one.  Its title isn't shown, but is its tooltip.  Input and the focus
+/// are handled like a [panel's](render_panel).
 pub fn render_layer(_iface: &str, _style: &str, element: ReadSignal<ElementRef>) -> Element {
-    layer(&element())
+    let element = element();
+    take_focus_on_request(&element);
+    layer(&element)
 }
 
 /// A layer's content: `element`'s main slot, filling the space it's offered.
@@ -121,6 +131,7 @@ pub(crate) fn layer(element: &ElementRef) -> Element {
     rsx! {
         div {
             class: element.classes("retrace-window retrace-layer"),
+            "data-retrace-id": "{element.id()}",
             style: "display: flex; flex-direction: column; flex: 1 1 auto; align-self: stretch; \
                 width: 100%; height: 100%; box-sizing: border-box;",
             title: "{title}",

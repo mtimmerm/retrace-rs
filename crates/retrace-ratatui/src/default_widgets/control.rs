@@ -4,14 +4,17 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
-use retrace::{INPUT_BLUR, INPUT_FOCUS, PROP_ENABLED};
+use retrace::{INPUT_BLUR, INPUT_FOCUS, MSG_FOCUS, PROP_ENABLED};
 
-use crate::widget::{ElementWidgetBase, FocusEvent, FocusEventKind, WidgetEvent, WidgetInput};
+use crate::widget::{
+    CHANGE_FOCUS, ElementWidgetBase, FocusEvent, FocusEventKind, WidgetEvent, WidgetInput,
+};
 
 /// The focus state of a leaf control, with the leaf's side of the focus protocol (see
 /// the [crate docs](crate#input-routing)): it takes the focus when a focus
 /// change or a mouse press reaches it and it is focusable, gives it up on a blur, and
-/// reports both to the application when they are listened for.
+/// reports both to the application when they are listened for.  It also takes the focus
+/// when the application asks, with a [`MSG_FOCUS`] message, which isn't reported.
 #[derive(Default)]
 pub struct Control {
     focused: AtomicBool,
@@ -26,6 +29,18 @@ impl Control {
     /// Whether the control has the focus.
     pub fn is_focused(&self) -> bool {
         self.focused.load(Ordering::Relaxed)
+    }
+
+    /// Handle a control message as a leaf: a [`MSG_FOCUS`] message takes the focus if the
+    /// control is `focusable`, which is a [`CHANGE_FOCUS`] for its parent to record.
+    /// Other messages are ignored.
+    pub fn handle_control_message(&self, focusable: bool, name: &str) -> Option<&'static str> {
+        if name == MSG_FOCUS && focusable {
+            self.focused.store(true, Ordering::Relaxed);
+            Some(CHANGE_FOCUS)
+        } else {
+            None
+        }
     }
 
     /// Handle a focus change as a leaf: a blur clears the focus, and any other change

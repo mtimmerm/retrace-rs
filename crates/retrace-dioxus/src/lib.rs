@@ -55,7 +55,9 @@
 //! renders its items in place), takes its messages with
 //! [`take_messages`](DioxusElement::take_messages), and reports the user's input to the
 //! application with [`send_event`](DioxusElement::send_event) and
-//! [`send_value`](DioxusElement::send_value).
+//! [`send_value`](DioxusElement::send_value).  A renderer of an element that can take
+//! the input focus takes it when the application asks, with
+//! [`take_focus_on_request`].
 //!
 //! Every element's [`class`](PROP_CLASS) property adds CSS classes to the outermost HTML
 //! element that its renderer renders, after the renderer's own: the renderers of this
@@ -88,7 +90,10 @@
 //! [`render_popup`] opens a window of its own on the desktop platform, with the
 //! crate's `desktop` feature, and is rendered exactly like a layer elsewhere.  A click or key press that a window's content lets through is the
 //! window's: it reports the click, and the key as a `key` message named by
-//! [`key_name`], when the application listens for them.
+//! [`key_name`], when the application listens for them.  When the application asks a
+//! window to take the focus, a control in it that has the focus keeps it, and otherwise
+//! the first one takes it; a desktop popup's window is activated first.  The root is a
+//! window too.
 //!
 //! [Dioxus]: https://dioxuslabs.com
 
@@ -97,6 +102,7 @@ mod assets;
 #[cfg(feature = "desktop")]
 mod desktop;
 mod element;
+mod focus;
 mod host;
 mod index;
 mod renderer;
@@ -105,6 +111,7 @@ mod standard_containers;
 mod windows;
 
 pub use element::*;
+pub use focus::*;
 pub use host::*;
 pub use index::*;
 pub use renderer::*;

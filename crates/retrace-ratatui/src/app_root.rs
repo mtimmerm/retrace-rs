@@ -8,7 +8,8 @@ use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyEvent, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
 use retrace::{
-    ErrorReporter, INPUT_CLICK, MSG_KEY, PROP_TITLE, PropValue, SLOT_MAIN, TARGET_ID_ROOT,
+    ErrorReporter, INPUT_CLICK, MSG_FOCUS, MSG_KEY, PROP_TITLE, PropValue, SLOT_MAIN,
+    TARGET_ID_ROOT,
 };
 
 use crate::constraints::{Justify, SizeConstraint, item_height, item_width};
@@ -16,8 +17,8 @@ use crate::container::Children;
 use crate::default_widgets::key_name;
 use crate::standard_containers::{ItemConstraints, render_item};
 use crate::widget::{
-    ElementWidget, ElementWidgetBase, ElementWidgetImpl, ElementWidgetImplDelegate, FocusEvent,
-    SlotItem, TerminalMetrics, WidgetEvent, WidgetInput, rect_center,
+    CHANGE_FOCUS, ElementWidget, ElementWidgetBase, ElementWidgetImpl, ElementWidgetImplDelegate,
+    FocusEvent, FocusEventKind, SlotItem, TerminalMetrics, WidgetEvent, WidgetInput, rect_center,
 };
 
 /// The root element of an app ([`TARGET_ID_ROOT`]), which the presenter provides: the
@@ -49,6 +50,11 @@ impl AppRoot {
             constraints: Mutex::default(),
             top: Children::new(),
         })
+    }
+
+    /// Whether the focus is in the app: in its top window.
+    pub(crate) fn has_focus(&self) -> bool {
+        self.top.has_focus()
     }
 
     /// The app's title: the root's [`title`](PROP_TITLE) property, if it is set.
@@ -85,13 +91,49 @@ impl AppRoot {
     }
 
     fn after_routing(&self, child_changed: bool) -> bool {
-        child_changed && ElementWidgetImpl::child_layout_changed(self)
+        child_changed && self.base().invalidate_constraints()
     }
 }
 
 impl ElementWidgetImpl for AppRoot {
     fn base(&self) -> &ElementWidgetBase {
         &self.base
+    }
+
+    /// A [`MSG_FOCUS`] message takes the focus into the top window: a control in it that
+    /// has the focus keeps it, and otherwise the first one in tab order that takes it
+    /// gets it, as if by Tab.  If something in the window ends up with the focus, that
+    /// is a [`CHANGE_FOCUS`] for the window's parent.  These focus changes aren't
+    /// reported to the application.
+    fn handle_control_message(&self, name: &str, value: &PropValue<'_>) -> Option<&'static str> {
+        let _ = value;
+        if name != MSG_FOCUS {
+            return None;
+        }
+        if !self.top.has_focus() {
+            let forward = FocusEvent::new(FocusEventKind::Forward, Position::default());
+            let changed =
+                self.top
+                    .route_focus(&self.routable(), None, &mut WidgetEvent::new(forward));
+            self.after_routing(changed);
+        }
+        self.top.has_focus().then_some(CHANGE_FOCUS)
+    }
+
+    /// Only the top window can take the focus, which makes it the focused window.
+    fn child_layout_changed(
+        &self,
+        child: &Arc<dyn ElementWidget>,
+        change: &'static str,
+    ) -> Option<&'static str> {
+        if change == CHANGE_FOCUS {
+            // TODO trigger a refresh, and when it arrives, send an event that dispatches INPUT_FOCUS and INPUT_BLUR
+            if !self.routable().iter().any(|top| Arc::ptr_eq(top, child)) {
+                return None;
+            }
+            self.top.focus_taken(child);
+        }
+        self.base.child_changed(change)
     }
 
     fn set_slot(&self, name: &str, items: Vec<SlotItem>) -> bool {

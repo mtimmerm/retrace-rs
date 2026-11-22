@@ -79,11 +79,10 @@ pub struct AppSession<B: Backend> {
     tree: ElementTree,
     /// The current terminal metrics, broadcast to the elements whenever they change.
     metrics: TerminalMetrics,
-    /// The area the root was last drawn into, and whether the focus is inside it:
-    /// what a container remembers about each child, the session remembers about the
-    /// root.
+    /// The area the root was last drawn into: what a container remembers about each
+    /// child's area, the session remembers about the root.  The root remembers whether
+    /// the focus is in it itself.
     root_area: Rect,
-    root_has_focus: bool,
     sender: Sender<Message>,
     closed: bool,
 }
@@ -124,7 +123,6 @@ impl<B: Backend> AppSession<B> {
             tree,
             metrics,
             root_area: Rect::default(),
-            root_has_focus: false,
             sender,
             closed: false,
         };
@@ -167,7 +165,7 @@ impl<B: Backend> AppSession<B> {
         root.layout_width(&self.metrics);
         root.layout_height(self.metrics.width);
         let mut root_area = self.root_area;
-        let root_has_focus = self.root_has_focus;
+        let root_has_focus = self.root_has_focus();
         self.terminal.draw(|frame| {
             root_area = frame.area();
             root.render(root_area, frame.buffer_mut());
@@ -207,9 +205,8 @@ impl<B: Backend> AppSession<B> {
             return;
         }
         let mut event = WidgetEvent::new(key);
-        event.focus = self.root_has_focus;
+        event.focus = self.root_has_focus();
         self.tree.root().handle_key(&mut event);
-        self.root_has_focus = event.focus;
         let mut inputs = event.inputs;
         if !event.consumed {
             let kind = match key.code {
@@ -233,9 +230,8 @@ impl<B: Backend> AppSession<B> {
             return;
         }
         let mut event = WidgetEvent::new(mouse);
-        event.focus = self.root_has_focus;
+        event.focus = self.root_has_focus();
         self.tree.root().handle_mouse(&mut event);
-        self.root_has_focus = event.focus;
         self.deliver(event.inputs);
     }
 
@@ -245,22 +241,25 @@ impl<B: Backend> AppSession<B> {
     /// order.
     fn move_focus(&mut self, kind: FocusEventKind) -> Vec<(ElementId, WidgetInput)> {
         let mut inputs = self.send_focus(kind);
-        if kind != FocusEventKind::Blur && !self.root_has_focus {
+        if kind != FocusEventKind::Blur && !self.root_has_focus() {
             inputs.append(&mut self.send_focus(kind));
         }
         inputs
     }
 
-    /// Send one focus change to the root, from the current focus center, and keep
-    /// track of whether the root has the focus afterwards.
+    /// Send one focus change to the root, from the current focus center.
     fn send_focus(&mut self, kind: FocusEventKind) -> Vec<(ElementId, WidgetInput)> {
         let root = self.tree.root().clone();
         let center = root.get_focus_center(self.root_area);
         let mut event = WidgetEvent::new(FocusEvent::new(kind, center));
-        event.focus = self.root_has_focus;
+        event.focus = self.root_has_focus();
         root.handle_focus(&mut event);
-        self.root_has_focus = event.focus;
         event.inputs
+    }
+
+    /// Whether the focus is in the app's root.
+    fn root_has_focus(&self) -> bool {
+        self.tree.app_root().has_focus()
     }
 
     /// Deliver the inputs the widgets generated to the application.
