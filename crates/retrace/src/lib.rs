@@ -283,10 +283,11 @@
 //!   [`DisplayControl`], the property-setting interface that is all the display-only
 //!   components (icons, displays, and formatters) return.
 //!
-//! `()` implements every component trait as a component that does nothing: it leaves
-//! the site alone and returns a control that implements every control trait inertly
-//! (its slots are the inert position `()`, it never reports input, and settings are
-//! ignored).  These stand in for the controls that a design system doesn't implement.
+//! [`InertComponent`] implements every component trait as a component that does
+//! nothing: it leaves the site alone and returns an [`InertControl`], which implements
+//! every control trait inertly (its slots are the inert position, [`InertLocation`], it
+//! never reports input, and settings are ignored).  These stand in for the controls that
+//! a design system doesn't implement.
 //!
 //! Every control trait has a blanket implementation for
 //! [`DelegateProvider`](delegate_trait::DelegateProvider)s whose target implements it,
@@ -412,7 +413,7 @@
 //! impl FlexObject for Ctx {}
 //! impl BuildContext for Ctx {
 //!     // This presenter only rebuilds when it's told to, so its listener does nothing.
-//!     fn refresh_listener(&self) -> Arc<dyn Listener> { Arc::new(()) }
+//!     fn refresh_listener(&self) -> Arc<dyn Listener> { InertCallback::arc() }
 //!     fn error_reporter(&self) -> &dyn ErrorReporter { &|msg: &str, e: &dyn Error| eprintln!("{msg}: {e}") }
 //! }
 //!
@@ -475,6 +476,7 @@ mod core;
 mod element;
 mod element_state;
 mod flex;
+mod inerts;
 mod layout_context;
 mod mutex_refresh;
 mod observables;
@@ -487,6 +489,7 @@ pub use components::*;
 pub use core::*;
 pub use element::*;
 pub use flex::*;
+pub use inerts::*;
 pub use layout_context::*;
 pub use mutex_refresh::*;
 pub use observables::*;

@@ -40,10 +40,10 @@ impl EncapsulatedComponent for PageDemo {
     ///
     /// This factory is shared, so it can't hold the demo's state: the instance it puts
     /// at the site does, and lives as long as the site keeps it (see "Components are
-    /// objects" in `common.rs`).  `reuse_or_set` is how a site keeps what is already
+    /// objects" in `common.rs`).  `check` is how a site keeps what is already
     /// there ("Sites, not a virtual DOM").
     fn at(&self, site: &dyn ChildPosition) {
-        site.reuse_or_set(
+        site.check(
             |old: &PageDemoInstance| {
                 // The same kind of node is already here: keep it, with its state, and
                 // mark it to be built again.

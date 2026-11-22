@@ -9,6 +9,8 @@ use std::marker::PhantomData;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use crate::inerts::{InertCallback, InertContext};
+
 /// The type-level name of an interface that a [`FlexObject`] may expose.
 ///
 /// An interface is identified by its type `T`, usually a trait object type like
@@ -115,9 +117,10 @@ pub trait FlexObject {
     }
 }
 
-/// The empty `FlexObject`: provides no interfaces.  Useful as a render target or
-/// context in tests and for nodes that need nothing from their environment.
-impl FlexObject for () {}
+/// The empty `FlexObject`: an [`InertContext`] provides no interfaces.  Useful as a
+/// render target or context in tests and for nodes that need nothing from their
+/// environment.
+impl FlexObject for InertContext {}
 
 /// A shared `FlexObject` can be queried through the `Rc`.  Only shared interfaces are
 /// available this way, because an `Rc` cannot hand out exclusive access.
@@ -321,8 +324,8 @@ where
     }
 }
 
-/// The inert error reporter: `()` discards errors.
-impl ErrorReporter for () {
+/// The inert error reporter: an [`InertCallback`] discards errors.
+impl ErrorReporter for InertCallback {
     fn report(&self, context_message: &str, error: &dyn Error) {
         let _ = (context_message, error);
     }

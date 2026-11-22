@@ -7,6 +7,7 @@ use std::sync::{Arc, OnceLock};
 use crate::core::{BuildContext, ChildPosition, CompletionContext, RootSite};
 use crate::element::{ElementAppContext, SiteContent};
 use crate::flex::{ErrorReporter, FlexObject, InterfaceKey, InterfaceRequest};
+use crate::inerts::InertCallback;
 use crate::observables::Listener;
 use crate::prop_value::PropValue;
 use crate::protocol::{ElementAppUpdateSink, ElementId};
@@ -117,7 +118,7 @@ impl BuildContext for ElementSlotBuildContext {
     fn refresh_listener(&self) -> Arc<dyn Listener> {
         match InterfaceKey::<dyn ElementAppContext>::get(&self.parent) {
             Some(app) => app.get_refresh_listener(self.target_id, self.slot_name),
-            None => Arc::new(()),
+            None => InertCallback::arc(),
         }
     }
     fn error_reporter(&self) -> &dyn ErrorReporter {

@@ -7,11 +7,8 @@ use std::sync::Arc;
 use delegate_trait::{DelegateProvider, delegate_trait};
 
 use crate::core::{ChildPosition, Fragment};
+use crate::inerts::{InertComponent, InertControl, InertLocation};
 use crate::prop_value::PropValue;
-
-/// This struct has do-nothing implementations of all the standard control traits.  It's
-/// useful when you need to return one and you don't want to implement it.
-pub(crate) struct StandardNullControl {}
 
 //=============================================================================
 // Display control
@@ -89,7 +86,7 @@ where
     }
 }
 
-impl DisplayControl for StandardNullControl {
+impl DisplayControl for InertControl {
     fn set_prop(&self, name: &'static str, value: PropValue<'_>) {
         let _ = (name, value);
     }
@@ -199,10 +196,10 @@ pub trait IconComponent: Send + Sync {
     fn at(&self, site: &dyn ChildPosition, name: &'static str) -> Arc<dyn DisplayControl>;
 }
 
-impl IconComponent for () {
+impl IconComponent for InertComponent {
     fn at(&self, site: &dyn ChildPosition, name: &'static str) -> Arc<dyn DisplayControl> {
         let _ = (site, name);
-        Arc::new(StandardNullControl {})
+        InertControl::arc()
     }
 }
 
@@ -215,10 +212,10 @@ pub trait DisplayComponent: Send + Sync {
     fn at(&self, site: &dyn ChildPosition, style: &'static str) -> Arc<dyn DisplayControl>;
 }
 
-impl DisplayComponent for () {
+impl DisplayComponent for InertComponent {
     fn at(&self, site: &dyn ChildPosition, style: &'static str) -> Arc<dyn DisplayControl> {
         let _ = (site, style);
-        Arc::new(StandardNullControl {})
+        InertControl::arc()
     }
 }
 
@@ -239,7 +236,7 @@ pub trait FormatterComponent<D: ?Sized>: Send + Sync {
     ) -> Arc<dyn DisplayControl>;
 }
 
-impl<D: ?Sized> FormatterComponent<D> for () {
+impl<D: ?Sized> FormatterComponent<D> for InertComponent {
     fn at(
         &self,
         site: &dyn ChildPosition,
@@ -247,7 +244,7 @@ impl<D: ?Sized> FormatterComponent<D> for () {
         data: &D,
     ) -> Arc<dyn DisplayControl> {
         let _ = (site, style, data);
-        Arc::new(StandardNullControl {})
+        InertControl::arc()
     }
 }
 
@@ -307,10 +304,10 @@ where
     }
 }
 
-impl WindowControl for StandardNullControl {
+impl WindowControl for InertControl {
     #[inline]
     fn content(&self) -> &dyn ChildPosition {
-        &()
+        InertLocation::as_ref()
     }
 
     #[inline]
@@ -355,7 +352,7 @@ pub trait WindowComponent: Send + Sync {
     ) -> Arc<dyn WindowControl>;
 }
 
-impl WindowComponent for () {
+impl WindowComponent for InertComponent {
     fn at(
         &self,
         site: &dyn ChildPosition,
@@ -363,7 +360,7 @@ impl WindowComponent for () {
         title: &str,
     ) -> Arc<dyn WindowControl> {
         let _ = (site, style, title);
-        Arc::new(StandardNullControl {})
+        InertControl::arc()
     }
 }
 
@@ -419,12 +416,12 @@ where
     }
 }
 
-impl ContainerControl for StandardNullControl {
+impl ContainerControl for InertControl {
     fn slot(&self, _name: &'static str) -> &dyn ChildPosition {
-        &()
+        InertLocation::as_ref()
     }
     fn content(&self) -> &dyn ChildPosition {
-        &()
+        InertLocation::as_ref()
     }
 }
 
@@ -437,10 +434,10 @@ pub trait ContainerComponent: Send + Sync {
     fn at(&self, site: &dyn ChildPosition, style: &'static str) -> Arc<dyn ContainerControl>;
 }
 
-impl ContainerComponent for () {
+impl ContainerComponent for InertComponent {
     fn at(&self, site: &dyn ChildPosition, style: &'static str) -> Arc<dyn ContainerControl> {
         let _ = (site, style);
-        Arc::new(StandardNullControl {})
+        InertControl::arc()
     }
 }
 
@@ -473,12 +470,12 @@ where
     }
 }
 
-impl ImageControl for StandardNullControl {
+impl ImageControl for InertControl {
     fn description(&self) -> &dyn ChildPosition {
-        &()
+        InertLocation::as_ref()
     }
     fn alt(&self) -> &dyn ChildPosition {
-        &()
+        InertLocation::as_ref()
     }
 }
 
@@ -501,7 +498,7 @@ pub trait ImageComponent: Send + Sync {
     ) -> Arc<dyn ImageControl>;
 }
 
-impl ImageComponent for () {
+impl ImageComponent for InertComponent {
     fn at(
         &self,
         site: &dyn ChildPosition,
@@ -509,7 +506,7 @@ impl ImageComponent for () {
         src: Option<&str>,
     ) -> Arc<dyn ImageControl> {
         let _ = (site, style, src);
-        Arc::new(StandardNullControl {})
+        InertControl::arc()
     }
 }
 
@@ -524,10 +521,10 @@ pub trait ListComponent: Send + Sync {
     fn at(&self, site: &dyn ChildPosition, style: &'static str) -> Arc<dyn Fragment>;
 }
 
-impl ListComponent for () {
+impl ListComponent for InertComponent {
     fn at(&self, site: &dyn ChildPosition, style: &'static str) -> Arc<dyn Fragment> {
         let _ = (site, style);
-        Arc::new(())
+        InertLocation::arc()
     }
 }
 
@@ -629,7 +626,7 @@ where
     }
 }
 
-impl PageControl for StandardNullControl {
+impl PageControl for InertControl {
     fn set_pages(&self, page_count: usize, page_number: usize) {
         let _ = (page_count, page_number);
     }
@@ -643,13 +640,13 @@ impl PageControl for StandardNullControl {
         let _ = page_number;
     }
     fn current_page(&self) -> &dyn ChildPosition {
-        &()
+        InertLocation::as_ref()
     }
     fn prev_page(&self) -> &dyn ChildPosition {
-        &()
+        InertLocation::as_ref()
     }
     fn next_page(&self) -> &dyn ChildPosition {
-        &()
+        InertLocation::as_ref()
     }
     fn is_changed(&self) -> bool {
         false
@@ -679,7 +676,7 @@ pub trait PageComponent: Send + Sync {
     ) -> Arc<dyn PageControl>;
 }
 
-impl PageComponent for () {
+impl PageComponent for InertComponent {
     fn at(
         &self,
         site: &dyn ChildPosition,
@@ -689,7 +686,7 @@ impl PageComponent for () {
         initial_page: usize,
     ) -> Arc<dyn PageControl> {
         let _ = (site, style, id, page_count, initial_page);
-        Arc::new(StandardNullControl {})
+        InertControl::arc()
     }
 }
 
@@ -765,15 +762,15 @@ where
     }
 }
 
-impl ExpanderControl for StandardNullControl {
+impl ExpanderControl for InertControl {
     fn label(&self) -> &dyn ChildPosition {
-        &()
+        InertLocation::as_ref()
     }
     fn description(&self) -> &dyn ChildPosition {
-        &()
+        InertLocation::as_ref()
     }
     fn content(&self) -> &dyn ChildPosition {
-        &()
+        InertLocation::as_ref()
     }
     fn set_expanded(&self, expanded: bool) {
         let _ = expanded;
@@ -804,7 +801,7 @@ pub trait ExpanderComponent: Send + Sync {
     ) -> Arc<dyn ExpanderControl>;
 }
 
-impl ExpanderComponent for () {
+impl ExpanderComponent for InertComponent {
     fn at(
         &self,
         site: &dyn ChildPosition,
@@ -812,7 +809,7 @@ impl ExpanderComponent for () {
         id: &str,
     ) -> Arc<dyn ExpanderControl> {
         let _ = (site, style, id);
-        Arc::new(StandardNullControl {})
+        InertControl::arc()
     }
 }
 
@@ -883,18 +880,18 @@ where
     }
 }
 
-impl ButtonControl for StandardNullControl {
+impl ButtonControl for InertControl {
     fn label(&self) -> &dyn ChildPosition {
-        &()
+        InertLocation::as_ref()
     }
     fn badge(&self) -> &dyn ChildPosition {
-        &()
+        InertLocation::as_ref()
     }
     fn icon(&self) -> &dyn ChildPosition {
-        &()
+        InertLocation::as_ref()
     }
     fn description(&self) -> &dyn ChildPosition {
-        &()
+        InertLocation::as_ref()
     }
     fn is_clicked(&self) -> bool {
         false
@@ -915,7 +912,7 @@ pub trait ButtonComponent: Send + Sync {
     -> Arc<dyn ButtonControl>;
 }
 
-impl ButtonComponent for () {
+impl ButtonComponent for InertComponent {
     fn at(
         &self,
         site: &dyn ChildPosition,
@@ -923,7 +920,7 @@ impl ButtonComponent for () {
         id: &str,
     ) -> Arc<dyn ButtonControl> {
         let _ = (site, style, id);
-        Arc::new(StandardNullControl {})
+        InertControl::arc()
     }
 }
 
@@ -1042,25 +1039,25 @@ where
     }
 }
 
-/// Implement [`InputControl<V>`] inertly for [`StandardNullControl`], with `$value` as
+/// Implement [`InputControl<V>`] inertly for [`InertControl`], with `$value` as
 /// the (unset) value.
 macro_rules! inert_input_control {
     ($value_type:ty, $value:expr) => {
-        impl InputControl<$value_type> for StandardNullControl {
+        impl InputControl<$value_type> for InertControl {
             fn label(&self) -> &dyn ChildPosition {
-                &()
+                InertLocation::as_ref()
             }
             fn icon(&self) -> &dyn ChildPosition {
-                &()
+                InertLocation::as_ref()
             }
             fn description(&self) -> &dyn ChildPosition {
-                &()
+                InertLocation::as_ref()
             }
             fn help(&self) -> &dyn ChildPosition {
-                &()
+                InertLocation::as_ref()
             }
             fn error(&self) -> &dyn ChildPosition {
-                &()
+                InertLocation::as_ref()
             }
             fn value(&self) -> $value_type {
                 $value
@@ -1116,7 +1113,7 @@ pub trait BooleanComponent: Send + Sync {
     ) -> Arc<dyn InputControl<Option<bool>>>;
 }
 
-impl BooleanComponent for () {
+impl BooleanComponent for InertComponent {
     fn at(
         &self,
         site: &dyn ChildPosition,
@@ -1126,7 +1123,7 @@ impl BooleanComponent for () {
         default_value: Option<bool>,
     ) -> Arc<dyn InputControl<Option<bool>>> {
         let _ = (site, style, id, required, default_value);
-        Arc::new(StandardNullControl {})
+        InertControl::arc()
     }
 }
 
@@ -1160,7 +1157,7 @@ pub trait NumberComponent: Send + Sync {
     ) -> Arc<dyn InputControl<f64>>;
 }
 
-impl NumberComponent for () {
+impl NumberComponent for InertComponent {
     fn at(
         &self,
         site: &dyn ChildPosition,
@@ -1180,7 +1177,7 @@ impl NumberComponent for () {
             max_value,
             default_value,
         );
-        Arc::new(StandardNullControl {})
+        InertControl::arc()
     }
 }
 
@@ -1207,9 +1204,9 @@ where
     }
 }
 
-impl StringControl for StandardNullControl {
+impl StringControl for InertControl {
     fn placeholder(&self) -> &dyn ChildPosition {
-        &()
+        InertLocation::as_ref()
     }
 }
 
@@ -1233,7 +1230,7 @@ pub trait StringComponent: Send + Sync {
     ) -> Arc<dyn StringControl>;
 }
 
-impl StringComponent for () {
+impl StringComponent for InertComponent {
     fn at(
         &self,
         site: &dyn ChildPosition,
@@ -1243,7 +1240,7 @@ impl StringComponent for () {
         default_value: &str,
     ) -> Arc<dyn StringControl> {
         let _ = (site, style, id, required, default_value);
-        Arc::new(StandardNullControl {})
+        InertControl::arc()
     }
 }
 
@@ -1317,19 +1314,19 @@ where
     }
 }
 
-impl SelectionControl for StandardNullControl {
+impl SelectionControl for InertControl {
     fn label(&self) -> &dyn ChildPosition {
-        &()
+        InertLocation::as_ref()
     }
     fn icon(&self) -> &dyn ChildPosition {
-        &()
+        InertLocation::as_ref()
     }
     fn description(&self) -> &dyn ChildPosition {
-        &()
+        InertLocation::as_ref()
     }
     fn add_option(&self, value: &str, is_default: bool) -> Arc<dyn InputControl<bool>> {
         let _ = (value, is_default);
-        Arc::new(StandardNullControl {})
+        InertControl::arc()
     }
     fn for_selections(&self, _f: &mut dyn FnMut(&str) -> bool) -> bool {
         false
@@ -1354,7 +1351,7 @@ pub trait SelectionComponent: Send + Sync {
     ) -> Arc<dyn SelectionControl>;
 }
 
-impl SelectionComponent for () {
+impl SelectionComponent for InertComponent {
     fn at(
         &self,
         site: &dyn ChildPosition,
@@ -1363,7 +1360,7 @@ impl SelectionComponent for () {
         multi: bool,
     ) -> Arc<dyn SelectionControl> {
         let _ = (site, style, id, multi);
-        Arc::new(StandardNullControl {})
+        InertControl::arc()
     }
 }
 
@@ -1437,12 +1434,12 @@ impl<T: SelectionControl + ?Sized> SelectionControlExt for T {
 pub trait StandardDS: Send + Sync {
     /// Add an icon to the UI.  See [`IconComponent::at`].
     fn icon(&self, site: &dyn ChildPosition, name: &'static str) -> Arc<dyn DisplayControl> {
-        IconComponent::at(&(), site, name)
+        IconComponent::at(InertComponent::as_ref(), site, name)
     }
 
     /// Add a display-only component.  See [`DisplayComponent::at`].
     fn display(&self, site: &dyn ChildPosition, style: &'static str) -> Arc<dyn DisplayControl> {
-        DisplayComponent::at(&(), site, style)
+        DisplayComponent::at(InertComponent::as_ref(), site, style)
     }
 
     /// Add a formatted string.  See [`FormatterComponent::at`].
@@ -1452,7 +1449,7 @@ pub trait StandardDS: Send + Sync {
         style: &'static str,
         data: &str,
     ) -> Arc<dyn DisplayControl> {
-        FormatterComponent::<str>::at(&(), site, style, data)
+        FormatterComponent::<str>::at(InertComponent::as_ref(), site, style, data)
     }
 
     /// Add a formatted number.  See [`FormatterComponent::at`].
@@ -1462,7 +1459,7 @@ pub trait StandardDS: Send + Sync {
         style: &'static str,
         data: f64,
     ) -> Arc<dyn DisplayControl> {
-        FormatterComponent::<f64>::at(&(), site, style, &data)
+        FormatterComponent::<f64>::at(InertComponent::as_ref(), site, style, &data)
     }
 
     /// Add a window. See [`WindowComponent::at`]
@@ -1472,7 +1469,7 @@ pub trait StandardDS: Send + Sync {
         style: &'static str,
         title: &str,
     ) -> Arc<dyn WindowControl> {
-        WindowComponent::at(&(), site, style, title)
+        WindowComponent::at(InertComponent::as_ref(), site, style, title)
     }
 
     /// Add a container.  See [`ContainerComponent::at`].
@@ -1481,7 +1478,7 @@ pub trait StandardDS: Send + Sync {
         site: &dyn ChildPosition,
         style: &'static str,
     ) -> Arc<dyn ContainerControl> {
-        ContainerComponent::at(&(), site, style)
+        ContainerComponent::at(InertComponent::as_ref(), site, style)
     }
 
     /// Add an image.  See [`ImageComponent::at`].
@@ -1491,12 +1488,12 @@ pub trait StandardDS: Send + Sync {
         style: &'static str,
         src: Option<&str>,
     ) -> Arc<dyn ImageControl> {
-        ImageComponent::at(&(), site, style, src)
+        ImageComponent::at(InertComponent::as_ref(), site, style, src)
     }
 
     /// Add a sequential list.  See [`ListComponent::at`].
     fn list(&self, site: &dyn ChildPosition, style: &'static str) -> Arc<dyn Fragment> {
-        ListComponent::at(&(), site, style)
+        ListComponent::at(InertComponent::as_ref(), site, style)
     }
 
     /// Add a page component.  See [`PageComponent::at`].
@@ -1508,7 +1505,14 @@ pub trait StandardDS: Send + Sync {
         page_count: usize,
         initial_page: usize,
     ) -> Arc<dyn PageControl> {
-        PageComponent::at(&(), site, style, id, page_count, initial_page)
+        PageComponent::at(
+            InertComponent::as_ref(),
+            site,
+            style,
+            id,
+            page_count,
+            initial_page,
+        )
     }
 
     /// Add an expander.  See [`ExpanderComponent::at`].
@@ -1518,7 +1522,7 @@ pub trait StandardDS: Send + Sync {
         style: &'static str,
         id: &str,
     ) -> Arc<dyn ExpanderControl> {
-        ExpanderComponent::at(&(), site, style, id)
+        ExpanderComponent::at(InertComponent::as_ref(), site, style, id)
     }
 
     /// Add a button.  See [`ButtonComponent::at`].
@@ -1528,7 +1532,7 @@ pub trait StandardDS: Send + Sync {
         style: &'static str,
         id: &str,
     ) -> Arc<dyn ButtonControl> {
-        ButtonComponent::at(&(), site, style, id)
+        ButtonComponent::at(InertComponent::as_ref(), site, style, id)
     }
 
     /// Add a Boolean input.  See [`BooleanComponent::at`].
@@ -1540,7 +1544,14 @@ pub trait StandardDS: Send + Sync {
         required: bool,
         default_value: Option<bool>,
     ) -> Arc<dyn InputControl<Option<bool>>> {
-        BooleanComponent::at(&(), site, style, id, required, default_value)
+        BooleanComponent::at(
+            InertComponent::as_ref(),
+            site,
+            style,
+            id,
+            required,
+            default_value,
+        )
     }
 
     /// Add a number input.  See [`NumberComponent::at`].
@@ -1556,7 +1567,7 @@ pub trait StandardDS: Send + Sync {
         default_value: f64,
     ) -> Arc<dyn InputControl<f64>> {
         NumberComponent::at(
-            &(),
+            InertComponent::as_ref(),
             site,
             style,
             id,
@@ -1576,7 +1587,14 @@ pub trait StandardDS: Send + Sync {
         required: bool,
         default_value: &str,
     ) -> Arc<dyn StringControl> {
-        StringComponent::at(&(), site, style, id, required, default_value)
+        StringComponent::at(
+            InertComponent::as_ref(),
+            site,
+            style,
+            id,
+            required,
+            default_value,
+        )
     }
 
     /// Add a selection group.  See [`SelectionComponent::at`].
@@ -1587,7 +1605,7 @@ pub trait StandardDS: Send + Sync {
         id: &str,
         multi: bool,
     ) -> Arc<dyn SelectionControl> {
-        SelectionComponent::at(&(), site, style, id, multi)
+        SelectionComponent::at(InertComponent::as_ref(), site, style, id, multi)
     }
 }
 
@@ -1831,25 +1849,25 @@ pub struct StandardDSComponents {
     pub selection_impl: Arc<dyn SelectionComponent>,
 }
 
-/// Every component is the no-op implementation for `()`.
+/// Every component is the no-op implementation, [`InertComponent`]'s.
 impl Default for StandardDSComponents {
     fn default() -> Self {
         Self {
-            icon_impl: Arc::new(()),
-            display_impl: Arc::new(()),
-            string_formatter_impl: Arc::new(()),
-            number_formatter_impl: Arc::new(()),
-            window_impl: Arc::new(()),
-            container_impl: Arc::new(()),
-            image_impl: Arc::new(()),
-            list_impl: Arc::new(()),
-            page_impl: Arc::new(()),
-            expander_impl: Arc::new(()),
-            button_impl: Arc::new(()),
-            boolean_impl: Arc::new(()),
-            number_impl: Arc::new(()),
-            string_impl: Arc::new(()),
-            selection_impl: Arc::new(()),
+            icon_impl: InertComponent::arc(),
+            display_impl: InertComponent::arc(),
+            string_formatter_impl: InertComponent::arc(),
+            number_formatter_impl: InertComponent::arc(),
+            window_impl: InertComponent::arc(),
+            container_impl: InertComponent::arc(),
+            image_impl: InertComponent::arc(),
+            list_impl: InertComponent::arc(),
+            page_impl: InertComponent::arc(),
+            expander_impl: InertComponent::arc(),
+            button_impl: InertComponent::arc(),
+            boolean_impl: InertComponent::arc(),
+            number_impl: InertComponent::arc(),
+            string_impl: InertComponent::arc(),
+            selection_impl: InertComponent::arc(),
         }
     }
 }

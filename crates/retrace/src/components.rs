@@ -10,7 +10,9 @@ use std::sync::{Arc, OnceLock};
 use delegate_trait::delegate_trait;
 use parking_lot::{Mutex, MutexGuard};
 
-use crate::core::{BuildContext, ChildPosition, CompletionContext, Node, NodeSite, RootSite};
+use crate::core::{
+    BuildContext, ChildPosition, ChildPositionContents, CompletionContext, Node, NodeSite, RootSite,
+};
 use crate::flex::FlexObject;
 
 /// The result of a component build procedure.
@@ -99,8 +101,8 @@ impl ChildPosition for ComponentChildSite {
     }
 
     #[inline]
-    fn get_child(&self) -> Option<Arc<dyn Node>> {
-        self.site.lock().get_child()
+    fn get_child(&self) -> ChildPositionContents {
+        self.site.lock().get_child().into()
     }
 
     #[inline]
@@ -138,18 +140,14 @@ impl EncapsulatedComponent for ComponentChildSite {
     /// Place this site's node at `target`.
     ///
     /// If this site is empty, `target` is blanked.  If `target` already holds the same
-    /// node, it is left alone; otherwise the node at `target` is replaced.
+    /// node, or is ignored, it is left alone; otherwise the node at `target` is replaced.
     fn at(&self, target: &dyn ChildPosition) {
-        match self.get_child() {
-            None => target.blank(),
-            Some(node) => {
-                let already_there = target
-                    .get_child()
-                    .is_some_and(|current| Arc::ptr_eq(&current, &node));
-                if !already_there {
-                    target.set_child(Some(node));
-                }
-            }
+        let node = self.site.lock().get_child();
+        match (node, target.get_child()) {
+            (_, ChildPositionContents::Ignored) => {}
+            (None, _) => target.blank(),
+            (Some(node), ChildPositionContents::Some(current)) if Arc::ptr_eq(&current, &node) => {}
+            (Some(node), _) => target.set_child(Some(node)),
         }
     }
 }

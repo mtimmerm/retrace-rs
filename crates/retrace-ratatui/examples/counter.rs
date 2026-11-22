@@ -91,8 +91,8 @@ impl CounterDS {
     /// The component function that renders our app in its main window. This crates
     /// our app's component instance
     pub(crate) fn app(&self, site: &dyn ChildPosition) {
-        // `reuse_or_set` is how we carry components across render iterations
-        site.reuse_or_set(
+        // `check` is how we carry components across render iterations
+        site.check(
             |old: &CounterAppInstance| old.base().reset(),
             |ctx| CounterAppInstance {
                 base: ComponentBase::new(ctx.clone()),

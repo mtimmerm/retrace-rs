@@ -12,6 +12,7 @@ use std::sync::{Arc, LazyLock};
 use parking_lot::{Mutex, MutexGuard};
 
 use crate::flex::{ErrorReporter, FlexObject, InterfaceKey};
+use crate::inerts::{InertCallback, InertContext, InertLocation};
 use crate::observables::Listener;
 use delegate_trait::DelegateProvider;
 
@@ -66,15 +67,16 @@ pub trait BuildContext: FlexObject + Send + Sync {
     }
 }
 
-/// The inert build context: `()` never refreshes anything and discards reported
-/// errors.  It is the context of the inert [`ChildPosition`] `()`.
-impl BuildContext for () {
+/// The inert build context: an [`InertContext`] never refreshes anything and discards
+/// reported errors, with an [`InertCallback`] for both.  It is the context of the inert
+/// [`ChildPosition`], [`InertLocation`].
+impl BuildContext for InertContext {
     fn refresh_listener(&self) -> Arc<dyn Listener> {
-        Arc::new(())
+        InertCallback::arc()
     }
 
     fn error_reporter(&self) -> &dyn ErrorReporter {
-        self
+        InertCallback::as_ref()
     }
 }
 
@@ -219,9 +221,8 @@ pub trait TextContentSink {
 /// get context objects that they can query for UI-specific interfaces.
 ///
 /// `Node` requires [`Any`] so that components can recognize their own node type at a
-/// position and reuse it (see `ChildPosition::node_as` and
-/// `ChildPosition::reuse_or_set`), and `Send + Sync` so that nodes can be reached from
-/// any thread.
+/// position and reuse it (see `ChildPosition::reuse_or_set`), and `Send + Sync` so that
+/// nodes can be reached from any thread.
 pub trait Node: Any + Send + Sync {
     /// This is called to complete the UI-building process for a node that was started
     /// when the node was created or last reused in a UI.  This is called *before* any
@@ -295,28 +296,28 @@ impl dyn Node {
 /// position obtained from a container is therefore only meaningful until the next call
 /// into that container.  Using it afterwards acts on the newly indicated child, and using
 /// it before any child has been indicated does nothing: [`set_child`](Self::set_child) is
-/// ignored and [`get_child`](Self::get_child) returns `None`.
+/// ignored and [`get_child`](Self::get_child) returns [`ChildPositionContents::None`].
 ///
 /// The object-safe methods here are the primitives.  The convenient building methods
-/// (`text`, `fragment`, `reuse_or_set`,
-/// and so on) are implemented once for `dyn ChildPosition`, and are available on any
-/// `&dyn ChildPosition` as well as on a `NodeSite`.
+/// (`text`, `fragment`, `reuse_or_set`, and so on) are implemented once for
+/// `dyn ChildPosition`, and are available on any `&dyn ChildPosition` as well as on a
+/// [`RootSite`] or [`ComponentChildSite`](crate::ComponentChildSite).
+/// [`reuse_or_set`](#method.reuse_or_set) is the proper way to put a node in a
+/// position: it reuses the node already there when it can.
 pub trait ChildPosition: Send + Sync {
     /// The build context of this position.  The context does not change during the
     /// lifetime of the position.
     fn context(&self) -> &Arc<dyn BuildContext>;
 
-    // TODO should not be inspectable, so inert implementations are free
-
-    /// Get the child node that is currently at this position, or `None` if there isn't
-    /// one.
+    /// Get what is currently at this position: its child node, if it has one, or
+    /// [`Ignored`](ChildPositionContents::Ignored) if anything put here would be dropped.
     ///
     /// Components that need to fill a position should check the previous node to see
     /// if it can be reused or not.  If so, then they must reset it into the BUILDING
     /// state before it can be returned to a build procedure.
-    /// `node_as` and `reuse_or_set` are usually
-    /// more convenient.
-    fn get_child(&self) -> Option<Arc<dyn Node>>;
+    /// [`reuse_or_set`](#method.reuse_or_set) does that, and is the proper way to put
+    /// a node in a position.
+    fn get_child(&self) -> ChildPositionContents;
 
     /// Set the child node that will be used at this position in the next iteration of
     /// the UI, or make the position blank with `None`.  When a component calls this
@@ -336,22 +337,61 @@ pub trait ChildPosition: Send + Sync {
     /// position's site becomes the node's owner.  Other references to the node (such as
     /// the `Arc` the caller keeps) are for accessing and modifying its state.
     ///
-    /// `set` does the same thing for a new node and preserves the concrete type;
-    /// `blank` is the same as `set_child(None)`.
+    /// [`reuse_or_set`](#method.reuse_or_set), which reuses the node already here when
+    /// it can, is the proper way to put a node in a position; `blank` is the same as
+    /// `set_child(None)`.
     fn set_child(&self, child: Option<Arc<dyn Node>>);
 }
 
-/// The inert position: `()` is a [`ChildPosition`] that keeps nothing.  It has no
-/// child, a child set on it is dropped, and its context is the inert [`BuildContext`]
-/// `()`.  Controls that do nothing use it for their slots.
-impl ChildPosition for () {
+/// What is at a [`ChildPosition`]: see [`ChildPosition::get_child`].  `None` and `Some`
+/// are like [`Option`]'s.
+#[derive(Clone)]
+pub enum ChildPositionContents {
+    /// Content at the position is known to be ignored: a node set there would just be
+    /// dropped.  Inert positions, like [`InertLocation`], are ignored.
+    Ignored,
+    /// The position is empty.
+    None,
+    /// The node at the position.
+    Some(Arc<dyn Node>),
+}
+
+impl ChildPositionContents {
+    /// The node at the position, if there is one.
+    pub fn into_option(self) -> Option<Arc<dyn Node>> {
+        match self {
+            Self::Some(node) => Some(node),
+            Self::Ignored | Self::None => None,
+        }
+    }
+
+    /// Whether content at the position is known to be ignored.
+    pub fn is_ignored(&self) -> bool {
+        matches!(self, Self::Ignored)
+    }
+}
+
+/// The contents of a position that isn't ignored: `Some` node, or `None`.
+impl From<Option<Arc<dyn Node>>> for ChildPositionContents {
+    fn from(node: Option<Arc<dyn Node>>) -> Self {
+        match node {
+            Some(node) => Self::Some(node),
+            None => Self::None,
+        }
+    }
+}
+
+/// The inert position: an [`InertLocation`] keeps nothing.  Its content is
+/// [ignored](ChildPositionContents::Ignored): a child set on it is dropped.  Its context
+/// is the inert [`BuildContext`], [`InertContext`].  Controls that do nothing use it for their slots.
+impl ChildPosition for InertLocation {
     fn context(&self) -> &Arc<dyn BuildContext> {
-        static CONTEXT: LazyLock<Arc<dyn BuildContext>> = LazyLock::new(|| Arc::new(()));
+        static CONTEXT: LazyLock<Arc<dyn BuildContext>> = LazyLock::new(|| InertContext::arc());
         &CONTEXT
     }
 
-    fn get_child(&self) -> Option<Arc<dyn Node>> {
-        None
+    fn get_child(&self) -> ChildPositionContents {
+        ChildPositionContents::Ignored
     }
 
     fn set_child(&self, child: Option<Arc<dyn Node>>) {
@@ -360,21 +400,6 @@ impl ChildPosition for () {
 }
 
 impl dyn ChildPosition + '_ {
-    /// Get the child node at this position if it is of type `N`.
-    pub fn node_as<N: Node>(&self) -> Option<Arc<N>> {
-        self.get_child()?.downcast_arc::<N>().ok()
-    }
-
-    /// Set a new child node at this position, returning it with its concrete type.
-    ///
-    /// `node` may be given by value or already wrapped in an `Arc` (some nodes must be
-    /// constructed inside an `Arc`).  See [`set_child`](ChildPosition::set_child).
-    pub fn set<N: Node>(&self, node: impl Into<Arc<N>>) -> Arc<N> {
-        let node: Arc<N> = node.into();
-        self.set_child(Some(node.clone()));
-        node
-    }
-
     /// Make this position blank.
     ///
     /// Any node at the position will be archived and released.  This is
@@ -386,7 +411,8 @@ impl dyn ChildPosition + '_ {
     /// Reuse the node at this position if it is an `N` that `reuse` accepts, otherwise
     /// replace it with a new node made by `make`.
     ///
-    /// This is the standard way for a component to install its node.  `reuse` is called
+    /// This is the standard way for a component to install its node, and the proper way
+    /// to put a node in a position.  `reuse` is called
     /// with the existing node if there is one of type `N`; it should reset the node into
     /// the BUILDING state and return `true`, or return `false` if the node cannot be
     /// reused (for example because it was created with incompatible construction-time
@@ -442,20 +468,54 @@ impl dyn ChildPosition + '_ {
         reuse: impl FnOnce(&N) -> bool,
         make: impl FnOnce(&Arc<dyn BuildContext>) -> A,
     ) -> Arc<N> {
-        if let Some(old) = self.node_as::<N>()
+        self.reuse_or_make(self.get_child(), reuse, make)
+    }
+
+    /// Like [`reuse_or_set`](#method.reuse_or_set), but for a position whose content is
+    /// [ignored](ChildPositionContents::Ignored), this returns `None`, and calls neither
+    /// closure: filling an inert position is free.
+    ///
+    /// A component that returns a control interface can return an inert one instead:
+    /// [`InertControl::arc()`](crate::InertControl::arc) implements every standard
+    /// control interface, and [`InertLocation::arc()`] the fragments and positions.
+    pub fn check<N: Node, A: Into<Arc<N>>>(
+        &self,
+        reuse: impl FnOnce(&N) -> bool,
+        make: impl FnOnce(&Arc<dyn BuildContext>) -> A,
+    ) -> Option<Arc<N>> {
+        match self.get_child() {
+            ChildPositionContents::Ignored => None,
+            contents => Some(self.reuse_or_make(contents, reuse, make)),
+        }
+    }
+
+    /// Reuse the node in `contents`, this position's, if it is an `N` that `reuse`
+    /// accepts, or put a new node made by `make` here.  See
+    /// [`reuse_or_set`](#method.reuse_or_set).
+    fn reuse_or_make<N: Node, A: Into<Arc<N>>>(
+        &self,
+        contents: ChildPositionContents,
+        reuse: impl FnOnce(&N) -> bool,
+        make: impl FnOnce(&Arc<dyn BuildContext>) -> A,
+    ) -> Arc<N> {
+        if let ChildPositionContents::Some(old) = contents
+            && let Ok(old) = old.downcast_arc::<N>()
             && reuse(&old)
         {
             return old;
         }
-        self.set(make(self.context()))
+        let node: Arc<N> = make(self.context()).into();
+        self.set_child(Some(node.clone()));
+        node
     }
 
     /// Fill this position with text.
     ///
     /// Any previous node at this position will be archived and released unless it can
-    /// be reused as a text node.
+    /// be reused as a text node.  On a position whose content is
+    /// [ignored](ChildPositionContents::Ignored), this does nothing.
     pub fn text(&self, text: &str) {
-        self.reuse_or_set(
+        self.check(
             |old: &TextNode| {
                 old.reset(text);
                 true
@@ -470,15 +530,19 @@ impl dyn ChildPosition + '_ {
     /// be reused as a fragment node.
     ///
     /// The returned handle exposes only the building interface of the fragment, not the
-    /// lifecycle of the node behind it.
+    /// lifecycle of the node behind it.  On a position whose content is
+    /// [ignored](ChildPositionContents::Ignored), it is an inert fragment.
     pub fn fragment(&self) -> Arc<dyn Fragment> {
-        self.reuse_or_set(
+        let Some(node) = self.check(
             |old: &ListNode| {
                 old.reset();
                 true
             },
             |ctx| ListNode::new(ctx.clone()),
-        )
+        ) else {
+            return InertLocation::arc();
+        };
+        node
     }
 
     /// Set this position to a mapped fragment node, which groups together 0 or more
@@ -488,15 +552,19 @@ impl dyn ChildPosition + '_ {
     /// be reused as a mapped fragment node.
     ///
     /// The returned handle exposes only the building interface of the fragment, not the
-    /// lifecycle of the node behind it.
+    /// lifecycle of the node behind it.  On a position whose content is
+    /// [ignored](ChildPositionContents::Ignored), it is an inert fragment.
     pub fn mapped(&self) -> Arc<dyn MappedFragment> {
-        self.reuse_or_set(
+        let Some(node) = self.check(
             |old: &MapNode| {
                 old.reset();
                 true
             },
             |ctx| MapNode::new(ctx.clone()),
-        )
+        ) else {
+            return InertLocation::arc();
+        };
+        node
     }
 
     /// Set this position to a selection node, and select the child position for
@@ -512,7 +580,9 @@ impl dyn ChildPosition + '_ {
     /// be reused as a selection node.
     ///
     /// The returned position is the selection node, delegating to the currently selected
-    /// child site; it stays meaningful until the next selection at this position.
+    /// child site; it stays meaningful until the next selection at this position.  On a
+    /// position whose content is [ignored](ChildPositionContents::Ignored), it is an
+    /// inert position.
     pub fn select(&self, value: &str) -> Arc<dyn ChildPosition> {
         self.select_weighted(value, 0.0)
     }
@@ -526,13 +596,16 @@ impl dyn ChildPosition + '_ {
     /// `select`) therefore never causes anything to be dropped, and a
     /// weight of 1.0 remembers only the current selection.
     pub fn select_weighted(&self, value: &str, weight: f64) -> Arc<dyn ChildPosition> {
-        CurrentChildPosition::into_position(self.reuse_or_set(
+        let Some(node) = self.check(
             |old: &SelectNode| {
                 old.reset(value, weight);
                 true
             },
             |ctx| SelectNode::new(ctx.clone(), value, weight),
-        ))
+        ) else {
+            return InertLocation::arc();
+        };
+        CurrentChildPosition::into_position(node)
     }
 }
 
@@ -610,8 +683,8 @@ impl<T: HasCurrentChild> ChildPosition for CurrentChildPosition<T> {
         self.0.context()
     }
 
-    fn get_child(&self) -> Option<Arc<dyn Node>> {
-        self.0.get_current_child()
+    fn get_child(&self) -> ChildPositionContents {
+        self.0.get_current_child().into()
     }
 
     fn set_child(&self, child: Option<Arc<dyn Node>>) {
@@ -772,8 +845,8 @@ impl ChildPosition for RootSite {
     }
 
     #[inline]
-    fn get_child(&self) -> Option<Arc<dyn Node>> {
-        self.site.lock().get_child()
+    fn get_child(&self) -> ChildPositionContents {
+        self.site.lock().get_child().into()
     }
 
     #[inline]
@@ -817,8 +890,8 @@ pub trait Fragment: Send + Sync {
     fn next(&self) -> &dyn ChildPosition;
 }
 
-/// The inert fragment: every position of `()` is the inert position `()`.
-impl Fragment for () {
+/// The inert fragment: every position of an [`InertLocation`] is itself, inert.
+impl Fragment for InertLocation {
     fn next(&self) -> &dyn ChildPosition {
         self
     }
@@ -836,6 +909,14 @@ pub trait MappedFragment: Send + Sync {
     /// of the fragment delegating to the child just indicated (see
     /// [`CurrentChildPosition`]), so it is only meaningful until the next call to `next`.
     fn next(&self, key: &str) -> &dyn ChildPosition;
+}
+
+/// The inert mapped fragment: every position of an [`InertLocation`] is itself, inert.
+impl MappedFragment for InertLocation {
+    fn next(&self, key: &str) -> &dyn ChildPosition {
+        let _ = key;
+        self
+    }
 }
 
 //=============================================================================

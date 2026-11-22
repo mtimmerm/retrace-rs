@@ -447,7 +447,7 @@ fn default_design_system_components_are_inert() {
             input.is_changed(),
             input.is_set(),
             input.value(),
-            items.next().get_child().is_some(),
+            items.next().get_child().into_option().is_some(),
             group.has_selection("a"),
             option.value(),
         ));
@@ -503,4 +503,22 @@ fn window_has_a_title_and_content_and_reports_clicks_closes_and_messages() {
     h.input_message(1, "other", "x");
     assert_eq!(*seen.lock().unwrap(), ["click", "close", "key Control+k"]);
     assert!(h.errors().is_empty());
+}
+
+#[test]
+fn components_at_ignored_positions_return_inert_controls() {
+    let ds = StandardElementDS::new();
+    let ignored: &dyn ChildPosition = InertLocation::as_ref();
+    let window = ds.window(ignored, "layer", "Title");
+    let container = ds.container(window.content(), "card");
+    container.slot(SLOT_TITLE).text("Title");
+    let items = ds.list(container.content(), "bullets");
+    items.next().text("one");
+    let button = ds.button(items.next(), "plain", "ok");
+    button.label().text("OK");
+    assert!(!button.is_clicked());
+    let group = ds.selection(ignored, "radio", "group", false);
+    assert!(!group.add_option("a", true).value());
+    assert!(ignored.select("a").get_child().is_ignored());
+    assert!(ignored.mapped().next("a").get_child().is_ignored());
 }

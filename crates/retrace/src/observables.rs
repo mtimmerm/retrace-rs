@@ -6,6 +6,8 @@ use std::{
     sync::{Arc, Weak},
 };
 
+use crate::inerts::InertCallback;
+
 /// A target for event dispatch.
 /// An `Arc<dyn Listener>` can be registered with an observable
 /// to receive events.
@@ -22,8 +24,9 @@ pub trait Listener: Send + Sync {
     fn is_connected(&self) -> bool;
 }
 
-/// The inert listener: `()` does nothing when fired, and is never connected.
-impl Listener for () {
+/// The inert listener: an [`InertCallback`] does nothing when fired, and is never
+/// connected.
+impl Listener for InertCallback {
     fn fire(&self) {}
 
     fn is_connected(&self) -> bool {

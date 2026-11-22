@@ -8,6 +8,28 @@ use std::sync::{Arc, Mutex};
 
 use retrace::*;
 
+/// Inspecting and filling positions directly, as these tests do.  Components use
+/// `reuse_or_set` instead.
+trait PositionExt {
+    /// The child node at the position if it is an `N`.
+    fn node_as<N: Node>(&self) -> Option<Arc<N>>;
+
+    /// Set a new child node at the position, returning it with its concrete type.
+    fn set<N: Node>(&self, node: impl Into<Arc<N>>) -> Arc<N>;
+}
+
+impl PositionExt for dyn ChildPosition + '_ {
+    fn node_as<N: Node>(&self) -> Option<Arc<N>> {
+        self.get_child().into_option()?.downcast_arc::<N>().ok()
+    }
+
+    fn set<N: Node>(&self, node: impl Into<Arc<N>>) -> Arc<N> {
+        let node: Arc<N> = node.into();
+        self.set_child(Some(node.clone()));
+        node
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Test presenter
 // ---------------------------------------------------------------------------
@@ -134,7 +156,7 @@ fn text_node_renders_and_tracks_changes() {
     assert_eq!(h.complete_and_render(), ["world"]);
 
     // The node is reused, not replaced.
-    assert!(h.root.get_child().unwrap().is::<TextNode>());
+    assert!(h.root.get_child().into_option().unwrap().is::<TextNode>());
     assert_eq!(h.root.node_as::<TextNode>().unwrap().text(), "world");
 }
 
@@ -152,7 +174,7 @@ fn blank_archives_and_drops_the_node() {
     h.root.text("x");
     h.complete_and_render();
     h.root.blank();
-    assert!(h.root.get_child().is_none());
+    assert!(h.root.get_child().into_option().is_none());
     assert!(h.complete());
     assert!(h.render().is_empty());
     // Blanking an empty site is not a change.
@@ -175,7 +197,7 @@ fn render_target_without_text_sink_ignores_text() {
     let mut h = Harness::new();
     h.root.text("invisible");
     assert!(h.complete());
-    h.root.render(&mut ());
+    h.root.render(&mut InertContext::new());
     assert!(!h.complete());
 }
 
@@ -185,10 +207,10 @@ fn replacing_node_kind_archives_old_node() {
     h.root.text("t");
     h.complete_and_render();
     h.root.fragment().next().text("in list");
-    assert!(h.root.get_child().unwrap().is::<ListNode>());
+    assert!(h.root.get_child().into_option().unwrap().is::<ListNode>());
     assert_eq!(h.complete_and_render(), ["in list"]);
     h.root.text("t");
-    assert!(h.root.get_child().unwrap().is::<TextNode>());
+    assert!(h.root.get_child().into_option().unwrap().is::<TextNode>());
     assert_eq!(h.complete_and_render(), ["t"]);
 }
 
@@ -272,16 +294,20 @@ fn set_returns_shared_typed_node_and_downcasts_work() {
     // The site and the caller share the node.
     assert_eq!(h.root.node_as::<Probe>().unwrap().kind(), 7);
     let as_node: Arc<dyn Node> = probe.clone();
-    assert!(Arc::ptr_eq(&as_node, &h.root.get_child().unwrap()));
+    assert!(Arc::ptr_eq(
+        &as_node,
+        &h.root.get_child().into_option().unwrap()
+    ));
     assert!(h.root.node_as::<TextNode>().is_none());
     assert!(
         h.root
             .get_child()
+            .into_option()
             .unwrap()
             .downcast_ref::<Probe>()
             .is_some()
     );
-    assert!(!h.root.get_child().unwrap().is::<TextNode>());
+    assert!(!h.root.get_child().into_option().unwrap().is::<TextNode>());
     // A node given as an `Arc` is used as is.
     let shared = Arc::new(Probe::default());
     let placed = h.root.set(shared.clone());
@@ -457,7 +483,7 @@ fn map_preserves_node_identity_across_reorder_and_drops_unused() {
     {
         let map = h.root.mapped();
         map.next("t").text("t");
-        assert!(map.next("p").get_child().is_none());
+        assert!(map.next("p").get_child().into_option().is_none());
     }
 }
 
@@ -547,7 +573,13 @@ fn select_weighted_forgets_least_recently_used_alternatives() {
             .kind(),
         3
     );
-    assert!(h.root.select_weighted("a", 0.5).get_child().is_none());
+    assert!(
+        h.root
+            .select_weighted("a", 0.5)
+            .get_child()
+            .into_option()
+            .is_none()
+    );
 }
 
 #[test]
@@ -557,7 +589,13 @@ fn select_weight_one_remembers_only_the_current_selection() {
     h.complete_and_render();
     h.root.select_weighted("b", 1.0).text("b");
     h.complete_and_render();
-    assert!(h.root.select_weighted("a", 1.0).get_child().is_none());
+    assert!(
+        h.root
+            .select_weighted("a", 1.0)
+            .get_child()
+            .into_option()
+            .is_none()
+    );
 }
 
 #[test]
@@ -663,4 +701,40 @@ fn tree_can_move_between_threads() {
     .join()
     .unwrap();
     assert_eq!(h.complete_and_render(), ["built on thread 2"]);
+}
+
+#[test]
+fn the_inert_position_ignores_its_content() {
+    let position: &dyn ChildPosition = InertLocation::as_ref();
+    assert!(position.get_child().is_ignored());
+    position.text("dropped");
+    assert!(position.get_child().is_ignored());
+    assert!(position.get_child().into_option().is_none());
+}
+
+#[test]
+fn check_fills_positions_unless_they_are_ignored() {
+    let made = AtomicUsize::new(0);
+    let make = |_: &Arc<dyn BuildContext>| {
+        made.fetch_add(1, Ordering::SeqCst);
+        TextNode::new("made")
+    };
+
+    // An ignored position is left alone: nothing is made.
+    let inert: &dyn ChildPosition = InertLocation::as_ref();
+    assert!(inert.check(|_: &TextNode| true, make).is_none());
+    assert_eq!(made.load(Ordering::SeqCst), 0);
+
+    // Otherwise, it's like `reuse_or_set`: a node is made, then reused.
+    let h = Harness::new();
+    let node = h.root.check(|_: &TextNode| true, make).unwrap();
+    assert_eq!(made.load(Ordering::SeqCst), 1);
+    assert!(
+        h.root
+            .node_as::<TextNode>()
+            .is_some_and(|n| Arc::ptr_eq(&n, &node))
+    );
+    let again = h.root.check(|_: &TextNode| true, make).unwrap();
+    assert!(Arc::ptr_eq(&again, &node));
+    assert_eq!(made.load(Ordering::SeqCst), 1);
 }

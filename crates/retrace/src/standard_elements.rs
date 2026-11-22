@@ -13,6 +13,7 @@ use crate::element::{
     DisplayOnlyElementNode, ElementControl, ElementNodeBase, ElementNodeImpl,
     ElementNodeImplDelegate,
 };
+use crate::inerts::{InertControl, InertLocation};
 use crate::prop_value::PropValue;
 use crate::protocol::{
     INPUT_CLICK, INPUT_COLLAPSE, INPUT_EXPAND, INPUT_REMOVE, INPUT_VALUE, SLOT_MAIN,
@@ -123,13 +124,13 @@ pub const MSG_KEY: &str = "key";
 //=============================================================================
 
 /// Place a [`DisplayOnlyElementNode`] with the given interface and style at `site`,
-/// reusing the one already there if it matches.
+/// reusing the one already there if it matches; `None` if `site` is ignored.
 fn display_only(
     site: &dyn ChildPosition,
     iface: &'static str,
     style: &'static str,
-) -> Arc<DisplayOnlyElementNode> {
-    site.reuse_or_set(
+) -> Option<Arc<DisplayOnlyElementNode>> {
+    site.check(
         |old: &DisplayOnlyElementNode| {
             let base = old.base();
             if base.iface() == iface && base.style() == style {
@@ -158,7 +159,10 @@ pub struct ElementIconComponent;
 
 impl IconComponent for ElementIconComponent {
     fn at(&self, site: &dyn ChildPosition, name: &'static str) -> Arc<dyn DisplayControl> {
-        display_only(site, IFACE_ICON, name)
+        let Some(node) = display_only(site, IFACE_ICON, name) else {
+            return InertControl::arc();
+        };
+        node
     }
 }
 
@@ -168,7 +172,10 @@ pub struct ElementDisplayComponent;
 
 impl DisplayComponent for ElementDisplayComponent {
     fn at(&self, site: &dyn ChildPosition, style: &'static str) -> Arc<dyn DisplayControl> {
-        display_only(site, IFACE_DISPLAY, style)
+        let Some(node) = display_only(site, IFACE_DISPLAY, style) else {
+            return InertControl::arc();
+        };
+        node
     }
 }
 
@@ -190,14 +197,15 @@ impl ElementNodeImpl for FormatterNode {
 }
 
 impl FormatterNode {
-    /// Place a formatter with the given interface, style, and value at `site`.
+    /// Place a formatter with the given interface, style, and value at `site`; `None` if
+    /// `site` is ignored.
     fn at(
         site: &dyn ChildPosition,
         iface: &'static str,
         style: &'static str,
         value: PropValue<'_>,
-    ) -> Arc<Self> {
-        site.reuse_or_set(
+    ) -> Option<Arc<Self>> {
+        site.check(
             |old: &Self| {
                 if old.base.iface() == iface && old.base.style() == style {
                     old.base.reset();
@@ -246,7 +254,10 @@ impl FormatterComponent<str> for ElementStringFormatterComponent {
         style: &'static str,
         data: &str,
     ) -> Arc<dyn DisplayControl> {
-        FormatterNode::at(site, IFACE_STRING_FORMATTER, style, data.into())
+        let Some(node) = FormatterNode::at(site, IFACE_STRING_FORMATTER, style, data.into()) else {
+            return InertControl::arc();
+        };
+        node
     }
 }
 
@@ -262,7 +273,11 @@ impl FormatterComponent<f64> for ElementNumberFormatterComponent {
         style: &'static str,
         data: &f64,
     ) -> Arc<dyn DisplayControl> {
-        FormatterNode::at(site, IFACE_NUMBER_FORMATTER, style, (*data).into())
+        let Some(node) = FormatterNode::at(site, IFACE_NUMBER_FORMATTER, style, (*data).into())
+        else {
+            return InertControl::arc();
+        };
+        node
     }
 }
 
@@ -298,7 +313,7 @@ pub struct ElementContainerComponent;
 
 impl ContainerComponent for ElementContainerComponent {
     fn at(&self, site: &dyn ChildPosition, style: &'static str) -> Arc<dyn ContainerControl> {
-        site.reuse_or_set(
+        let Some(node) = site.check(
             |old: &ContainerNode| {
                 if old.base.style() == style {
                     old.base.reset();
@@ -312,7 +327,10 @@ impl ContainerComponent for ElementContainerComponent {
                     base: ElementNodeBase::new(ctx.clone(), IFACE_CONTAINER, style, weak.clone()),
                 })
             },
-        )
+        ) else {
+            return InertControl::arc();
+        };
+        node
     }
 }
 
@@ -381,7 +399,7 @@ impl WindowComponent for ElementWindowComponent {
         style: &'static str,
         title: &str,
     ) -> Arc<dyn WindowControl> {
-        let ret = site.reuse_or_set(
+        let Some(ret) = site.check(
             |old: &WindowNode| {
                 if old.base.style() == style {
                     old.base.reset();
@@ -396,7 +414,9 @@ impl WindowComponent for ElementWindowComponent {
                     input_message: Mutex::new(None),
                 })
             },
-        );
+        ) else {
+            return InertControl::arc();
+        };
         if !title.is_empty() {
             ret.init_prop(PROP_TITLE, title.into());
         }
@@ -452,7 +472,7 @@ impl ImageComponent for ElementImageComponent {
         style: &'static str,
         src: Option<&str>,
     ) -> Arc<dyn ImageControl> {
-        site.reuse_or_set(
+        let Some(node) = site.check(
             |old: &ImageNode| {
                 if old.base.style() == style {
                     old.base.reset();
@@ -477,7 +497,10 @@ impl ImageComponent for ElementImageComponent {
                 node.init_props();
                 node
             },
-        )
+        ) else {
+            return InertControl::arc();
+        };
+        node
     }
 }
 
@@ -493,9 +516,10 @@ pub struct ElementListComponent;
 
 impl ListComponent for ElementListComponent {
     fn at(&self, site: &dyn ChildPosition, style: &'static str) -> Arc<dyn Fragment> {
-        display_only(site, IFACE_LIST, style)
-            .slot(SLOT_MAIN)
-            .fragment()
+        let Some(node) = display_only(site, IFACE_LIST, style) else {
+            return InertLocation::arc();
+        };
+        node.slot(SLOT_MAIN).fragment()
     }
 }
 
@@ -631,7 +655,7 @@ impl PageComponent for ElementPageComponent {
         page_count: usize,
         initial_page: usize,
     ) -> Arc<dyn PageControl> {
-        site.reuse_or_set(
+        let Some(node) = site.check(
             |old: &PageNode| {
                 if old.base.style() == style && old.id == id {
                     // The page count and initial page only apply on creation.  Like
@@ -657,7 +681,10 @@ impl PageComponent for ElementPageComponent {
                 node.init_props();
                 node
             },
-        )
+        ) else {
+            return InertControl::arc();
+        };
+        node
     }
 }
 
@@ -764,7 +791,7 @@ impl ExpanderComponent for ElementExpanderComponent {
         style: &'static str,
         id: &str,
     ) -> Arc<dyn ExpanderControl> {
-        site.reuse_or_set(
+        let Some(node) = site.check(
             |old: &ExpanderNode| {
                 if old.base.style() == style && old.id == id {
                     old.base.reset();
@@ -786,7 +813,10 @@ impl ExpanderComponent for ElementExpanderComponent {
                 node.init_props();
                 node
             },
-        )
+        ) else {
+            return InertControl::arc();
+        };
+        node
     }
 }
 
@@ -860,7 +890,7 @@ impl ButtonComponent for ElementButtonComponent {
         style: &'static str,
         id: &str,
     ) -> Arc<dyn ButtonControl> {
-        site.reuse_or_set(
+        let Some(node) = site.check(
             |old: &ButtonNode| {
                 if old.base.style() == style && old.id == id {
                     old.base.reset();
@@ -879,7 +909,10 @@ impl ButtonComponent for ElementButtonComponent {
                 node.init_props();
                 node
             },
-        )
+        ) else {
+            return InertControl::arc();
+        };
+        node
     }
 }
 
@@ -1094,7 +1127,7 @@ impl BooleanComponent for ElementBooleanComponent {
         required: bool,
         default_value: Option<bool>,
     ) -> Arc<dyn InputControl<Option<bool>>> {
-        site.reuse_or_set(
+        let Some(node) = site.check(
             |old: &BooleanNode| old.input.try_reset(style, id, required, |_| {}),
             |ctx| {
                 Arc::new_cyclic(|weak: &Weak<BooleanNode>| BooleanNode {
@@ -1109,7 +1142,10 @@ impl BooleanComponent for ElementBooleanComponent {
                     ),
                 })
             },
-        )
+        ) else {
+            return InertControl::arc();
+        };
+        node
     }
 }
 
@@ -1202,7 +1238,7 @@ impl NumberComponent for ElementNumberComponent {
         max_value: f64,
         default_value: f64,
     ) -> Arc<dyn InputControl<f64>> {
-        site.reuse_or_set(
+        let Some(node) = site.check(
             |old: &NumberNode| {
                 let reused = old
                     .input
@@ -1228,7 +1264,10 @@ impl NumberComponent for ElementNumberComponent {
                 node.init_range();
                 node
             },
-        )
+        ) else {
+            return InertControl::arc();
+        };
+        node
     }
 }
 
@@ -1299,7 +1338,7 @@ impl StringComponent for ElementStringComponent {
         required: bool,
         default_value: &str,
     ) -> Arc<dyn StringControl> {
-        site.reuse_or_set(
+        let Some(node) = site.check(
             |old: &StringNode| old.input.try_reset(style, id, required, |_| {}),
             |ctx| {
                 Arc::new_cyclic(|weak: &Weak<StringNode>| StringNode {
@@ -1314,7 +1353,10 @@ impl StringComponent for ElementStringComponent {
                     ),
                 })
             },
-        )
+        ) else {
+            return InertControl::arc();
+        };
+        node
     }
 }
 
@@ -1534,7 +1576,7 @@ impl SelectionComponent for ElementSelectionComponent {
         id: &str,
         multi: bool,
     ) -> Arc<dyn SelectionControl> {
-        site.reuse_or_set(
+        let Some(node) = site.check(
             |old: &SelectionGroupNode| {
                 if old.base.style() == style && old.id == id {
                     old.base.reset();
@@ -1562,7 +1604,10 @@ impl SelectionComponent for ElementSelectionComponent {
                 node.start_build(multi);
                 node
             },
-        )
+        ) else {
+            return InertControl::arc();
+        };
+        node
     }
 }
 
