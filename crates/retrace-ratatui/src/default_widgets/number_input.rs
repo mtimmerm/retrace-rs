@@ -9,8 +9,8 @@ use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, MouseEvent};
 use ratatui::layout::{Position, Rect};
 use retrace::{
-    ElementId, ErrorReporter, IFACE_NUMBER_INPUT, INPUT_VALUE, PROP_MAX_VALUE, PROP_MIN_VALUE,
-    PROP_VALUE, PropValue,
+    ElementId, ErrorReporter, IFACE_NUMBER_INPUT, INPUT_VALUE, MSG_FOCUS, PROP_MAX_VALUE,
+    PROP_MIN_VALUE, PROP_VALUE, PropValue,
 };
 
 use super::control::{Control, is_enabled, is_focusable};
@@ -22,8 +22,8 @@ use super::theme::Theme;
 use crate::constraints::SizeConstraint;
 use crate::host::RatatuiUiHost;
 use crate::widget::{
-    ElementWidget, ElementWidgetBase, ElementWidgetImpl, ElementWidgetImplDelegate, FocusEvent,
-    TerminalMetrics, WidgetEvent, WidgetInput, rect_center,
+    ElementWidget, ElementWidgetBase, ElementWidgetControlContext, ElementWidgetImpl,
+    ElementWidgetImplDelegate, FocusEvent, TerminalMetrics, WidgetEvent, WidgetInput, rect_center,
 };
 
 /// The property in which an application can say how much the arrow keys change a
@@ -484,10 +484,16 @@ impl ElementWidgetImpl for NumberInput {
         false
     }
 
-    fn handle_control_message(&self, name: &str, value: &PropValue<'_>) -> Option<&'static str> {
+    fn handle_control_message(
+        &self,
+        ctx: &mut ElementWidgetControlContext,
+        name: &str,
+        value: &PropValue<'_>,
+    ) {
         let _ = value;
-        self.control
-            .handle_control_message(is_focusable(&self.base), name)
+        if name == MSG_FOCUS && is_focusable(&self.base) {
+            ctx.request_focus();
+        }
     }
 
     fn handle_focus(&self, event: &mut WidgetEvent<FocusEvent>) -> bool {

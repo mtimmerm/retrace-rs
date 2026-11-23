@@ -7,7 +7,7 @@ use delegate_trait::delegate_trait;
 use parking_lot::Mutex;
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyEvent, MouseEvent};
-use ratatui::layout::{Direction, Position, Rect};
+use ratatui::layout::{Position, Rect};
 use retrace::{ElementId, ErrorReporter, IFACE_IMAGE, SLOT_ALT};
 
 use super::spacing::{inner_area, inner_width, outer_height, outer_width};
@@ -19,8 +19,8 @@ use crate::standard_containers::{
     ItemConstraints, LinearLayoutOptions, child_elements, render_linear,
 };
 use crate::widget::{
-    CHANGE_FOCUS, ElementWidget, ElementWidgetBase, ElementWidgetImpl, ElementWidgetImplDelegate,
-    FocusEvent, SlotItem, TerminalMetrics, WidgetEvent, rect_center,
+    ElementWidget, ElementWidgetBase, ElementWidgetImpl, ElementWidgetImplDelegate, SlotItem,
+    TerminalMetrics, WidgetEvent, rect_center,
 };
 
 /// An image, shown as the content of its [`alt`](SLOT_ALT) slot laid out as a column,
@@ -64,18 +64,6 @@ impl Image {
 impl ElementWidgetImpl for Image {
     fn base(&self) -> &ElementWidgetBase {
         &self.base
-    }
-
-    /// A child that takes the focus becomes the focused child.
-    fn child_layout_changed(
-        &self,
-        child: &Arc<dyn ElementWidget>,
-        change: &'static str,
-    ) -> Option<&'static str> {
-        if change == CHANGE_FOCUS {
-            self.children.focus_taken(child);
-        }
-        self.base.child_changed(change)
     }
 
     fn set_slot(&self, name: &str, items: Vec<SlotItem>) -> bool {
@@ -147,15 +135,6 @@ impl ElementWidgetImpl for Image {
 
     fn handle_mouse(&self, event: &mut WidgetEvent<MouseEvent>) -> bool {
         let changed = self.children.route_mouse(event);
-        self.after_routing(changed)
-    }
-
-    fn handle_focus(&self, event: &mut WidgetEvent<FocusEvent>) -> bool {
-        let changed = self.children.route_focus(
-            &child_elements(&self.items()),
-            Some(Direction::Vertical),
-            event,
-        );
         self.after_routing(changed)
     }
 }

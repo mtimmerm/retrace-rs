@@ -23,8 +23,8 @@ use crate::standard_containers::{
     ItemConstraints, LinearLayoutOptions, child_elements, render_linear,
 };
 use crate::widget::{
-    CHANGE_FOCUS, ElementWidget, ElementWidgetBase, ElementWidgetImpl, ElementWidgetImplDelegate,
-    FocusEvent, FocusEventKind, SlotItem, TerminalMetrics, WidgetEvent, WidgetInput, rect_center,
+    ElementWidget, ElementWidgetBase, ElementWidgetImpl, ElementWidgetImplDelegate, FocusEvent,
+    FocusEventKind, SlotItem, TerminalMetrics, WidgetEvent, WidgetInput, rect_center,
 };
 
 /// The columns the content is indented by, under the header's marker.
@@ -154,33 +154,6 @@ impl ElementWidgetImpl for Expander {
         &self.base
     }
 
-    /// Only the content that is shown can take the focus, which makes the child that
-    /// takes it the focused child, and blurs the header if it has the focus.
-    fn child_layout_changed(
-        &self,
-        child: &Arc<dyn ElementWidget>,
-        change: &'static str,
-    ) -> Option<&'static str> {
-        if change == CHANGE_FOCUS {
-            if !self
-                .focusable_children()
-                .iter()
-                .any(|shown| Arc::ptr_eq(shown, child))
-            {
-                return None;
-            }
-            if self.control.is_focused() {
-                let mut blur =
-                    WidgetEvent::new(FocusEvent::new(FocusEventKind::Blur, Position::default()));
-                blur.focus = true;
-                self.control
-                    .handle_focus(&self.base, is_focusable(&self.base), &mut blur);
-            }
-            self.children.focus_taken(child);
-        }
-        self.base.child_changed(change)
-    }
-
     fn set_slot(&self, name: &str, items: Vec<SlotItem>) -> bool {
         let changed = self.base.set_slot(name, items);
         self.children.retain(&child_elements(&self.items()));
@@ -297,7 +270,7 @@ impl ElementWidgetImpl for Expander {
                 .handle_press(&self.base, is_focusable(&self.base), event);
             if pressed && event.focus && had_focus {
                 // The header took the focus from the content.
-                let mut blur = WidgetEvent::new(FocusEvent::new(FocusEventKind::Blur, point));
+                let mut blur = WidgetEvent::new(FocusEvent::new(FocusEventKind::Blur, point, None));
                 blur.focus = true;
                 self.children.route_focus(
                     &self.focusable_children(),
@@ -316,7 +289,7 @@ impl ElementWidgetImpl for Expander {
         let changed = self.children.route_mouse(event);
         if was_header && event.focus {
             // A child took the focus from the header.
-            let mut blur = WidgetEvent::new(FocusEvent::new(FocusEventKind::Blur, point));
+            let mut blur = WidgetEvent::new(FocusEvent::new(FocusEventKind::Blur, point, None));
             blur.focus = true;
             self.control.handle_focus(&self.base, false, &mut blur);
             event.inputs.append(&mut blur.inputs);
@@ -330,6 +303,34 @@ impl ElementWidgetImpl for Expander {
         let children = self.focusable_children();
         let focusable = is_focusable(&self.base);
         let mut changed = false;
+        if event.event.kind == FocusEventKind::Target {
+            // The target is the header, or something in the content.  Whichever takes the
+            // focus takes it from the other.
+            let mut changed = false;
+            let had_header = self.control.is_focused();
+            event.focus = had_header;
+            self.control.handle_focus(&self.base, focusable, event);
+            if event.focus && !had_header {
+                changed |= self.children.blur(&mut event.inputs);
+            } else {
+                event.focus = false;
+                changed |= self
+                    .children
+                    .route_focus(&children, Some(Direction::Vertical), event);
+                if event.focus && had_header {
+                    let mut blur = WidgetEvent::new(FocusEvent::new(
+                        FocusEventKind::Blur,
+                        event.event.center,
+                        None,
+                    ));
+                    blur.focus = true;
+                    self.control.handle_focus(&self.base, focusable, &mut blur);
+                    event.inputs.append(&mut blur.inputs);
+                }
+            }
+            event.focus = self.control.is_focused() || self.children.has_focus();
+            return self.after_routing(changed);
+        }
         // The header comes first in tab order, then the content.
         let forward = matches!(event.event.kind, Forward | Down | Right);
         let header = |event: &mut WidgetEvent<FocusEvent>| {

@@ -9,13 +9,14 @@ use ratatui::crossterm::event::{KeyEvent, MouseEvent};
 use ratatui::layout::Rect;
 use ratatui::style::Modifier;
 use retrace::{
-    ElementId, ErrorReporter, IFACE_BUTTON, INPUT_CLICK, PropValue, SLOT_BADGE, SLOT_ICON,
-    SLOT_LABEL,
+    ElementId, ErrorReporter, IFACE_BUTTON, INPUT_CLICK, MSG_FOCUS, PropValue, SLOT_BADGE,
+    SLOT_ICON, SLOT_LABEL,
 };
 
 use super::control::{Control, activates, is_enabled, is_focusable};
 use super::spacing::{inner_width, outer_height, outer_width};
 use super::theme::Theme;
+use crate::ElementWidgetControlContext;
 use crate::constraints::{Justify, SizeConstraint, covering, item_height, item_width, sum};
 use crate::host::RatatuiUiHost;
 use crate::standard_containers::{ItemConstraints, LinearLayoutOptions, render_linear};
@@ -243,10 +244,16 @@ impl ElementWidgetImpl for Button {
         false
     }
 
-    fn handle_control_message(&self, name: &str, value: &PropValue<'_>) -> Option<&'static str> {
+    fn handle_control_message(
+        &self,
+        ctx: &mut ElementWidgetControlContext,
+        name: &str,
+        value: &PropValue<'_>,
+    ) {
         let _ = value;
-        self.control
-            .handle_control_message(is_focusable(&self.base), name)
+        if name == MSG_FOCUS && is_focusable(&self.base) {
+            ctx.request_focus();
+        }
     }
 
     fn handle_focus(&self, event: &mut WidgetEvent<FocusEvent>) -> bool {

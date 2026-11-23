@@ -17,8 +17,9 @@ use crate::container::Children;
 use crate::default_widgets::key_name;
 use crate::standard_containers::{ItemConstraints, render_item};
 use crate::widget::{
-    CHANGE_FOCUS, ElementWidget, ElementWidgetBase, ElementWidgetImpl, ElementWidgetImplDelegate,
-    FocusEvent, FocusEventKind, SlotItem, TerminalMetrics, WidgetEvent, WidgetInput, rect_center,
+    ElementWidget, ElementWidgetBase, ElementWidgetControlContext, ElementWidgetImpl,
+    ElementWidgetImplDelegate, FocusEvent, FocusEventKind, SlotItem, TerminalMetrics, WidgetEvent,
+    WidgetInput, rect_center,
 };
 
 /// The root element of an app ([`TARGET_ID_ROOT`]), which the presenter provides: the
@@ -100,40 +101,20 @@ impl ElementWidgetImpl for AppRoot {
         &self.base
     }
 
-    /// A [`MSG_FOCUS`] message takes the focus into the top window: a control in it that
-    /// has the focus keeps it, and otherwise the first one in tab order that takes it
-    /// gets it, as if by Tab.  If something in the window ends up with the focus, that
-    /// is a [`CHANGE_FOCUS`] for the window's parent.  These focus changes aren't
-    /// reported to the application.
-    fn handle_control_message(&self, name: &str, value: &PropValue<'_>) -> Option<&'static str> {
-        let _ = value;
-        if name != MSG_FOCUS {
-            return None;
-        }
-        if !self.top.has_focus() {
-            let forward = FocusEvent::new(FocusEventKind::Forward, Position::default());
-            let changed =
-                self.top
-                    .route_focus(&self.routable(), None, &mut WidgetEvent::new(forward));
-            self.after_routing(changed);
-        }
-        self.top.has_focus().then_some(CHANGE_FOCUS)
-    }
-
-    /// Only the top window can take the focus, which makes it the focused window.
-    fn child_layout_changed(
+    /// A [`MSG_FOCUS`] message asks for the focus for the root, unless the focus is in
+    /// the app already.  The root takes it into the top window when the
+    /// [`Target`](FocusEventKind::Target) change reaches it (see
+    /// [`handle_focus`](ElementWidget::handle_focus)).
+    fn handle_control_message(
         &self,
-        child: &Arc<dyn ElementWidget>,
-        change: &'static str,
-    ) -> Option<&'static str> {
-        if change == CHANGE_FOCUS {
-            // TODO trigger a refresh, and when it arrives, send an event that dispatches INPUT_FOCUS and INPUT_BLUR
-            if !self.routable().iter().any(|top| Arc::ptr_eq(top, child)) {
-                return None;
-            }
-            self.top.focus_taken(child);
+        ctx: &mut ElementWidgetControlContext,
+        name: &str,
+        value: &PropValue<'_>,
+    ) {
+        let _ = value;
+        if name == MSG_FOCUS && !self.top.has_focus() {
+            ctx.request_focus();
         }
-        self.base.child_changed(change)
     }
 
     fn set_slot(&self, name: &str, items: Vec<SlotItem>) -> bool {
@@ -251,8 +232,23 @@ impl ElementWidgetImpl for AppRoot {
         self.after_routing(changed)
     }
 
+    /// A [`Target`](FocusEventKind::Target) change that names the root takes the focus
+    /// into the top window, like a window does (see
+    /// [`Window`](crate::default_widgets::Window)).
     fn handle_focus(&self, event: &mut WidgetEvent<FocusEvent>) -> bool {
+        let targeted = event.event.kind == FocusEventKind::Target
+            && event.event.target == Some(TARGET_ID_ROOT);
+        if targeted && self.top.has_focus() {
+            event.focus = true;
+            return false;
+        }
+        if targeted {
+            event.event.kind = FocusEventKind::Forward;
+        }
         let changed = self.top.route_focus(&self.routable(), None, event);
+        if targeted {
+            event.event.kind = FocusEventKind::Target;
+        }
         self.after_routing(changed)
     }
 }

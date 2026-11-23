@@ -54,7 +54,11 @@
 //! widget consumes is turned into a focus change where it is one: Tab and Shift+Tab
 //! move the focus forward and back in tab order, and the arrow keys move it in their
 //! direction, towards the element best aligned with the current focus center.  A move
-//! that runs off the end starts again from the beginning.  What an element does with
+//! that runs off the end starts again from the beginning.  When the application asks a
+//! control or a window to take the focus (a [`MSG_FOCUS`](retrace::MSG_FOCUS) message),
+//! the widget asks for it through its [`ElementWidgetControlContext`], and once the
+//! update is done the host moves it there with a [`Target`](FocusEventKind::Target)
+//! focus change.  What an element does with
 //! input is up to its widget; the input the widgets generate in response (such as
 //! [`INPUT_CLICK`](retrace::INPUT_CLICK)) is delivered to the application.
 //!
@@ -87,15 +91,11 @@
 //! Whenever an element is changed in a way that could affect its layout, its
 //! constraints are *invalidated*: each update method returns `true` when it invalidates
 //! constraints that were determined, the host (which knows the tree) then tells the
-//! parent through [`child_layout_changed`](ElementWidget::child_layout_changed), as a
-//! [`CHANGE_REFRESH`], and if that invalidates the parent's constraints the change
-//! propagates to its parent in turn.  A control message can make other kinds of change,
-//! which propagate the same way: a control or window that takes the focus, as the
-//! application asks with a [`MSG_FOCUS`](retrace::MSG_FOCUS) message, makes a
-//! [`CHANGE_FOCUS`], and each container on the way up records which child has the focus.
-//! A change to an element that isn't in a slot yet, because the application has just
-//! created it, is passed on when it is placed in one.  Once invalidated, an element can expect both passes to be run again before it
-//! is rendered.  Widgets with non-trivial constraint calculations keep their
+//! parent through [`child_layout_changed`](ElementWidget::child_layout_changed), and if
+//! that invalidates the parent's constraints the change propagates to its parent in
+//! turn.  A control message reports that it invalidated them through an
+//! [`ElementWidgetControlContext`] instead.  Once invalidated, an element can expect
+//! both passes to be run again before it is rendered.  Widgets with non-trivial constraint calculations keep their
 //! constraints and recalculate them only once they are invalidated;
 //! [`ElementWidgetBase::layout_width`] and [`ElementWidgetBase::layout_height`] do that for widgets
 //! built on the base.
@@ -117,10 +117,8 @@
 //! ([`get_focus_cursor`](ElementWidget::get_focus_cursor)), which containers also pass
 //! down the focus path, and shows it there or hides it.  An
 //! input control's widget takes the focus when a focus change or a mouse press reaches
-//! it, or when the application asks (see [layout passes](#layout-passes)), and reports
-//! focus, blur, clicks, and values to the application through the [`WidgetEvent`] it is
-//! handling (but not the focus changes the application asked for); display-only widgets
-//! ignore input.
+//! it, and reports focus, blur, clicks, and values to the application through the
+//! [`WidgetEvent`] it is handling; display-only widgets ignore input.
 //! An element doesn't remember where it was rendered or whether it has the focus for
 //! its parent's benefit: a container remembers the area it rendered each child into and
 //! which child has the focus (and the root, whether its top window has it).  Every event is sent
@@ -128,9 +126,11 @@
 //! has the focus, and the element takes or gives up the focus by changing the flag: a
 //! focusable leaf clears it on a blur and toggles it on any other focus change, and a
 //! container whose child gives the focus up tries its other children, in the
-//! appropriate order, until one takes it.  When a focus change other than a blur leaves
-//! the root without the focus, the host sends it once more, so that the root starts
-//! again from the beginning of its focus order.
+//! appropriate order, until one takes it.  A [`Target`](FocusEventKind::Target) change
+//! is different: it goes to every child, and only the element it names takes the focus,
+//! which is otherwise left as it was.  When a focus change other than a blur or a
+//! target leaves the root without the focus, the host sends it once more, so that the
+//! root starts again from the beginning of its focus order.
 //!
 //! The parent makes every call, so a child's input handler reports a layout change
 //! directly to it through its return value; nothing goes through the host.

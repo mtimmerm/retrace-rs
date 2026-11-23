@@ -41,6 +41,10 @@ pub enum Message {
     /// A ping of an element (see [`ElementAppConnection::ping`]), to be answered with
     /// an [`INPUT_PONG`] event.
     Ping(ElementId),
+    /// Move the focus to an element, which the application asked to take it with a
+    /// [`MSG_FOCUS`](retrace::MSG_FOCUS) message.  The session queues these itself,
+    /// after the update that asked: see [`FocusEventKind::Target`].
+    FocusRequest(ElementId),
     /// Close the app.
     Close,
 }
@@ -115,7 +119,7 @@ impl<B: Backend> AppSession<B> {
             },
             &Some(metrics.layout_area()),
         );
-        let session = Self {
+        let mut session = Self {
             terminal,
             handler,
             factories,
@@ -126,6 +130,7 @@ impl<B: Backend> AppSession<B> {
             sender,
             closed: false,
         };
+        session.queue_focus_request();
         (session, receiver)
     }
 
@@ -188,15 +193,31 @@ impl<B: Backend> AppSession<B> {
             Message::Event(Event::Key(key)) => self.handle_key(key),
             Message::Event(Event::Mouse(mouse)) => self.handle_mouse(mouse),
             Message::Event(Event::Resize(width, height)) => self.handle_resize(width, height),
+            Message::FocusRequest(id) => self.handle_focus_request(id),
             Message::Event(_) => {}
             Message::Ping(target_id) => self.send_event(target_id, INPUT_PONG),
             Message::Close => self.close(),
         }
+        self.queue_focus_request();
     }
 
     fn close(&mut self) {
         self.closed = true;
         self.handler.handle_drop();
+    }
+
+    /// Queue a [`FocusRequest`](Message::FocusRequest) for the element that last asked
+    /// for the focus in the updates since this was last called, if any.
+    fn queue_focus_request(&mut self) {
+        if let Some(target_id) = self.tree.focus_request.take() {
+            let _ = self.sender.send(Message::FocusRequest(target_id));
+        }
+    }
+
+    /// Move the focus to the element `target_id`, as it asked.
+    fn handle_focus_request(&mut self, target_id: ElementId) {
+        let inputs = self.move_focus(FocusEventKind::Target, Some(target_id));
+        self.deliver(inputs);
     }
 
     fn handle_key(&mut self, key: KeyEvent) {
@@ -219,7 +240,7 @@ impl<B: Backend> AppSession<B> {
                 _ => None,
             };
             if let Some(kind) = kind {
-                inputs.append(&mut self.move_focus(kind));
+                inputs.append(&mut self.move_focus(kind, None));
             }
         }
         self.deliver(inputs);
@@ -239,19 +260,28 @@ impl<B: Backend> AppSession<B> {
     /// without the focus (nothing was focused, or the focus ran off the end), the change
     /// is sent once more, so that the root starts again from the beginning of its focus
     /// order.
-    fn move_focus(&mut self, kind: FocusEventKind) -> Vec<(ElementId, WidgetInput)> {
-        let mut inputs = self.send_focus(kind);
-        if kind != FocusEventKind::Blur && !self.root_has_focus() {
-            inputs.append(&mut self.send_focus(kind));
+    fn move_focus(
+        &mut self,
+        kind: FocusEventKind,
+        target: Option<ElementId>,
+    ) -> Vec<(ElementId, WidgetInput)> {
+        let mut inputs = self.send_focus(kind, target);
+        if kind != FocusEventKind::Blur && kind != FocusEventKind::Target && !self.root_has_focus()
+        {
+            inputs.append(&mut self.send_focus(kind, target));
         }
         inputs
     }
 
     /// Send one focus change to the root, from the current focus center.
-    fn send_focus(&mut self, kind: FocusEventKind) -> Vec<(ElementId, WidgetInput)> {
+    fn send_focus(
+        &mut self,
+        kind: FocusEventKind,
+        target: Option<ElementId>,
+    ) -> Vec<(ElementId, WidgetInput)> {
         let root = self.tree.root().clone();
         let center = root.get_focus_center(self.root_area);
-        let mut event = WidgetEvent::new(FocusEvent::new(kind, center));
+        let mut event = WidgetEvent::new(FocusEvent::new(kind, center, target));
         event.focus = self.root_has_focus();
         root.handle_focus(&mut event);
         event.inputs

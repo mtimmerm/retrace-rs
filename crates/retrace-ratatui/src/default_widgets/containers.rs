@@ -22,8 +22,8 @@ use crate::standard_containers::{
     ItemConstraints, LinearLayoutOptions, child_elements, render_linear,
 };
 use crate::widget::{
-    CHANGE_FOCUS, ElementWidget, ElementWidgetBase, ElementWidgetImpl, ElementWidgetImplDelegate,
-    FocusEvent, SlotItem, TerminalMetrics, WidgetEvent, rect_center,
+    ElementWidget, ElementWidgetBase, ElementWidgetImpl, ElementWidgetImplDelegate, FocusEvent,
+    SlotItem, TerminalMetrics, WidgetEvent, rect_center,
 };
 
 /// The look of a [`BoxContainer`].
@@ -130,18 +130,6 @@ impl BoxContainer {
 impl ElementWidgetImpl for BoxContainer {
     fn base(&self) -> &ElementWidgetBase {
         &self.base
-    }
-
-    /// A child that takes the focus becomes the focused child.
-    fn child_layout_changed(
-        &self,
-        child: &Arc<dyn ElementWidget>,
-        change: &'static str,
-    ) -> Option<&'static str> {
-        if change == CHANGE_FOCUS {
-            self.children.focus_taken(child);
-        }
-        self.base.child_changed(change)
     }
 
     fn set_slot(&self, name: &str, items: Vec<SlotItem>) -> bool {

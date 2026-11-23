@@ -4,17 +4,16 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
-use retrace::{INPUT_BLUR, INPUT_FOCUS, MSG_FOCUS, PROP_ENABLED};
+use retrace::{INPUT_BLUR, INPUT_FOCUS, PROP_ENABLED};
 
-use crate::widget::{
-    CHANGE_FOCUS, ElementWidgetBase, FocusEvent, FocusEventKind, WidgetEvent, WidgetInput,
-};
+use crate::widget::{ElementWidgetBase, FocusEvent, FocusEventKind, WidgetEvent, WidgetInput};
 
 /// The focus state of a leaf control, with the leaf's side of the focus protocol (see
 /// the [crate docs](crate#input-routing)): it takes the focus when a focus
 /// change or a mouse press reaches it and it is focusable, gives it up on a blur, and
 /// reports both to the application when they are listened for.  It also takes the focus
-/// when the application asks, with a [`MSG_FOCUS`] message, which isn't reported.
+/// when a [`Target`](FocusEventKind::Target) change names it, which is how it takes it
+/// when the application asks.
 #[derive(Default)]
 pub struct Control {
     focused: AtomicBool,
@@ -31,19 +30,9 @@ impl Control {
         self.focused.load(Ordering::Relaxed)
     }
 
-    /// Handle a control message as a leaf: a [`MSG_FOCUS`] message takes the focus if the
-    /// control is `focusable`, which is a [`CHANGE_FOCUS`] for its parent to record.
-    /// Other messages are ignored.
-    pub fn handle_control_message(&self, focusable: bool, name: &str) -> Option<&'static str> {
-        if name == MSG_FOCUS && focusable {
-            self.focused.store(true, Ordering::Relaxed);
-            Some(CHANGE_FOCUS)
-        } else {
-            None
-        }
-    }
-
-    /// Handle a focus change as a leaf: a blur clears the focus, and any other change
+    /// Handle a focus change as a leaf: a blur clears the focus, a
+    /// [`Target`](FocusEventKind::Target) change takes it if it names the control and the
+    /// control is `focusable` (and otherwise leaves it as it is), and any other change
     /// toggles it if the control is `focusable`.  The change is reported through
     /// `event` if the application listens for it.
     pub fn handle_focus(
@@ -52,7 +41,17 @@ impl Control {
         focusable: bool,
         event: &mut WidgetEvent<FocusEvent>,
     ) {
-        if event.event.kind == FocusEventKind::Blur {
+        if event.event.kind == FocusEventKind::Target {
+            if let Some(id) = event.event.target
+                && focusable
+                && id == base.id()
+            {
+                event.focus = true;
+            } else {
+                // we don't blur on a missed target search
+                return;
+            }
+        } else if event.event.kind == FocusEventKind::Blur {
             event.focus = false;
         } else if focusable {
             event.focus = !event.focus;

@@ -20,6 +20,7 @@ use retrace::{
 use super::spacing::{inner_width, outer_height, outer_width};
 use super::text::width_of;
 use super::theme::Theme;
+use crate::ElementWidgetControlContext;
 use crate::constraints::{SizeConstraint, covering, item_height, item_width, sum};
 use crate::container::Children;
 use crate::host::RatatuiUiHost;
@@ -27,8 +28,8 @@ use crate::standard_containers::{
     ItemConstraints, LinearLayoutOptions, child_elements, render_linear,
 };
 use crate::widget::{
-    CHANGE_FOCUS, ElementWidget, ElementWidgetBase, ElementWidgetImpl, ElementWidgetImplDelegate,
-    FocusEvent, FocusEventKind, SlotItem, TerminalMetrics, WidgetEvent, WidgetInput, rect_center,
+    ElementWidget, ElementWidgetBase, ElementWidgetImpl, ElementWidgetImplDelegate, FocusEvent,
+    FocusEventKind, SlotItem, TerminalMetrics, WidgetEvent, WidgetInput, rect_center,
 };
 
 /// The look of a [`Window`].
@@ -175,38 +176,19 @@ impl ElementWidgetImpl for Window {
         &self.base
     }
 
-    /// A [`MSG_FOCUS`] message takes the focus into the window: a control in it that
-    /// has the focus keeps it, and otherwise the first one in tab order that takes it
-    /// gets it, as if by Tab.  If something in the window ends up with the focus, that
-    /// is a [`CHANGE_FOCUS`] for the window's parent.  These focus changes aren't
-    /// reported to the application.
-    fn handle_control_message(&self, name: &str, value: &PropValue<'_>) -> Option<&'static str> {
-        let _ = value;
-        if name != MSG_FOCUS {
-            return None;
-        }
-        if !self.children.has_focus() {
-            let forward = FocusEvent::new(FocusEventKind::Forward, Position::default());
-            let changed = self.children.route_focus(
-                &child_elements(&self.items()),
-                Some(Direction::Vertical),
-                &mut WidgetEvent::new(forward),
-            );
-            self.after_routing(changed);
-        }
-        self.children.has_focus().then_some(CHANGE_FOCUS)
-    }
-
-    /// A child that takes the focus becomes the focused child.
-    fn child_layout_changed(
+    /// A [`MSG_FOCUS`] message asks for the focus for the window, which takes it into
+    /// itself when the [`Target`](FocusEventKind::Target) change reaches it (see
+    /// [`handle_focus`](ElementWidget::handle_focus)).
+    fn handle_control_message(
         &self,
-        child: &Arc<dyn ElementWidget>,
-        change: &'static str,
-    ) -> Option<&'static str> {
-        if change == CHANGE_FOCUS {
-            self.children.focus_taken(child);
+        ctx: &mut ElementWidgetControlContext,
+        name: &str,
+        value: &PropValue<'_>,
+    ) {
+        let _ = value;
+        if name == MSG_FOCUS {
+            ctx.request_focus();
         }
-        self.base.child_changed(change)
     }
 
     fn set_prop(&self, name: &str, value: &PropValue<'_>) -> bool {
@@ -347,12 +329,26 @@ impl ElementWidgetImpl for Window {
         self.after_routing(changed)
     }
 
+    /// A [`Target`](FocusEventKind::Target) change that names the window takes the focus
+    /// into it: a control in it that has the focus keeps it, and otherwise the first one
+    /// in tab order that takes it gets it, as if by Tab.
     fn handle_focus(&self, event: &mut WidgetEvent<FocusEvent>) -> bool {
-        let changed = self.children.route_focus(
-            &child_elements(&self.items()),
-            Some(Direction::Vertical),
-            event,
-        );
+        let children = child_elements(&self.items());
+        let targeted = event.event.kind == FocusEventKind::Target
+            && event.event.target == Some(self.base.id());
+        if targeted && self.children.has_focus() {
+            event.focus = true;
+            return false;
+        }
+        if targeted {
+            event.event.kind = FocusEventKind::Forward;
+        }
+        let changed = self
+            .children
+            .route_focus(&children, Some(Direction::Vertical), event);
+        if targeted {
+            event.event.kind = FocusEventKind::Target;
+        }
         self.after_routing(changed)
     }
 }

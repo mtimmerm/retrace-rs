@@ -9,7 +9,7 @@ use ratatui::crossterm::event::{KeyEvent, MouseEvent};
 use ratatui::layout::{Position, Rect};
 use ratatui::widgets::{Block, Widget};
 use retrace::{
-    ElementId, ErrorReporter, IFACE_STRING_INPUT, INPUT_VALUE, PROP_VALUE, PropValue,
+    ElementId, ErrorReporter, IFACE_STRING_INPUT, INPUT_VALUE, MSG_FOCUS, PROP_VALUE, PropValue,
     SLOT_PLACEHOLDER,
 };
 
@@ -19,6 +19,7 @@ use super::spacing::{inner_area, inner_width, outer_height, outer_width};
 use super::text::{render_line, slot_text};
 use super::text_edit::{Edit, TextEdit};
 use super::theme::Theme;
+use crate::ElementWidgetControlContext;
 use crate::constraints::SizeConstraint;
 use crate::host::RatatuiUiHost;
 use crate::widget::{
@@ -238,10 +239,16 @@ impl ElementWidgetImpl for StringInput {
         false
     }
 
-    fn handle_control_message(&self, name: &str, value: &PropValue<'_>) -> Option<&'static str> {
+    fn handle_control_message(
+        &self,
+        ctx: &mut ElementWidgetControlContext,
+        name: &str,
+        value: &PropValue<'_>,
+    ) {
         let _ = value;
-        self.control
-            .handle_control_message(is_focusable(&self.base), name)
+        if name == MSG_FOCUS && is_focusable(&self.base) {
+            ctx.request_focus();
+        }
     }
 
     fn handle_focus(&self, event: &mut WidgetEvent<FocusEvent>) -> bool {

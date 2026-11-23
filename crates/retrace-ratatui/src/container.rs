@@ -158,6 +158,10 @@ impl Children {
     /// them in the same place).  It decides the order:
     ///
     /// - A blur goes to the focused child only, which gives the focus up.
+    /// - A [`Target`](FocusEventKind::Target) change goes to every child, in tab order,
+    ///   until the target takes the focus, which makes its child the focused one.  If it
+    ///   isn't found, the focus is left as it was, and the event's focus flag is
+    ///   cleared, which a container sending a target change doesn't act on.
     /// - A move forward or back goes through the children following (or preceding) the
     ///   focused one in tab order, or all of them from the start (or end) if none is
     ///   focused.
@@ -179,7 +183,9 @@ impl Children {
         let mut changed = false;
         let kind = event.event.kind;
         let current = self.focused_child();
-        if let Some(current) = &current {
+        if kind != FocusEventKind::Target
+            && let Some(current) = &current
+        {
             event.focus = true;
             changed |= current.handle_focus(event);
             if event.focus {
@@ -190,6 +196,7 @@ impl Children {
         let center = event.event.center;
         let candidates = match (kind, direction) {
             (Blur, _) => Vec::new(),
+            (Target, _) => self.in_order(children, None, true),
             (Forward, _)
             | (Down, Some(Direction::Vertical))
             | (Right, Some(Direction::Horizontal))
@@ -206,22 +213,15 @@ impl Children {
             event.focus = false;
             changed |= child.handle_focus(event);
             if event.focus {
-                *self.focused.lock() = Some(child);
-                break;
+                event.focus = true;
+                changed |= self.focus_on(&child, &mut event.inputs);
+                return changed;
             }
         }
-        event.focus = self.has_focus();
+        // None of the candidates took the focus.  A target search leaves the focus as it
+        // was; any other change gives it up if the focused child did.
+        event.focus = kind != FocusEventKind::Target && self.has_focus();
         changed
-    }
-
-    /// Make `child` the focused child, because it took the focus, for itself or for
-    /// something in it ([`CHANGE_FOCUS`](crate::CHANGE_FOCUS)).  The child that had the
-    /// focus, if it is another, is blurred, and the blur isn't reported to the
-    /// application.  A container calls this from its
-    /// [`child_layout_changed`](ElementWidget::child_layout_changed) when it lets the
-    /// child have the focus.
-    pub fn focus_taken(&self, child: &Arc<dyn ElementWidget>) {
-        self.focus_on(child, &mut Vec::new());
     }
 
     /// Whether `child` is the focused child.
@@ -264,6 +264,27 @@ impl Children {
         areas.into_iter().map(|(child, _)| child).collect()
     }
 
+    /// Blur the focused child, if there is one: none has the focus afterwards.  Any input
+    /// the blur generates is added to `inputs`.  Returns whether the blur invalidated
+    /// the child's layout constraints.
+    pub fn blur(&self, inputs: &mut Vec<(retrace::ElementId, crate::widget::WidgetInput)>) -> bool {
+        let previous = self.focused.lock().take();
+        match previous {
+            Some(previous) => {
+                let mut blur = WidgetEvent::new(FocusEvent::new(
+                    FocusEventKind::Blur,
+                    Position::default(),
+                    None,
+                ));
+                blur.focus = true;
+                let changed = previous.handle_focus(&mut blur);
+                inputs.append(&mut blur.inputs);
+                changed
+            }
+            _ => false,
+        }
+    }
+
     /// Make `child` the focused child, blurring the previous one if it is a different
     /// child.  Any input the blur generates is added to `inputs`.
     fn focus_on(
@@ -274,8 +295,11 @@ impl Children {
         let previous = self.focused.lock().replace(child.clone());
         match previous {
             Some(previous) if !Arc::ptr_eq(&previous, child) => {
-                let mut blur =
-                    WidgetEvent::new(FocusEvent::new(FocusEventKind::Blur, Position::default()));
+                let mut blur = WidgetEvent::new(FocusEvent::new(
+                    FocusEventKind::Blur,
+                    Position::default(),
+                    None,
+                ));
                 blur.focus = true;
                 let changed = previous.handle_focus(&mut blur);
                 inputs.append(&mut blur.inputs);

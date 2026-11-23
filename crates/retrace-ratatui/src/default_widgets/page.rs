@@ -24,8 +24,8 @@ use crate::standard_containers::{
     ItemConstraints, LinearLayoutOptions, child_elements, render_linear,
 };
 use crate::widget::{
-    CHANGE_FOCUS, ElementWidget, ElementWidgetBase, ElementWidgetImpl, ElementWidgetImplDelegate,
-    FocusEvent, FocusEventKind, SlotItem, TerminalMetrics, WidgetEvent, WidgetInput, rect_center,
+    ElementWidget, ElementWidgetBase, ElementWidgetImpl, ElementWidgetImplDelegate, FocusEvent,
+    FocusEventKind, SlotItem, TerminalMetrics, WidgetEvent, WidgetInput, rect_center,
 };
 
 /// The look of a [`Page`]'s pager.
@@ -189,35 +189,6 @@ impl ElementWidgetImpl for Page {
         &self.base
     }
 
-    /// Only the content that is shown can take the focus, which makes the child that
-    /// takes it the focused child, and blurs the pager if it has the focus.
-    fn child_layout_changed(
-        &self,
-        child: &Arc<dyn ElementWidget>,
-        change: &'static str,
-    ) -> Option<&'static str> {
-        if change == CHANGE_FOCUS {
-            if !child_elements(&self.items())
-                .iter()
-                .any(|shown| Arc::ptr_eq(shown, child))
-            {
-                return None;
-            }
-            if self.control.is_focused() {
-                let mut blur =
-                    WidgetEvent::new(FocusEvent::new(FocusEventKind::Blur, Position::default()));
-                blur.focus = true;
-                self.control.handle_focus(
-                    &self.base,
-                    is_focusable(&self.base) && self.page_count() > 0,
-                    &mut blur,
-                );
-            }
-            self.children.focus_taken(child);
-        }
-        self.base.child_changed(change)
-    }
-
     /// The current page number.
     fn get_value(&self) -> Option<PropValue<'static>> {
         Some(PropValue::Number(self.page_number() as f64))
@@ -341,7 +312,7 @@ impl ElementWidgetImpl for Page {
                 .control
                 .handle_press(&self.base, is_focusable(&self.base), event);
             if pressed && event.focus && had_focus {
-                let mut blur = WidgetEvent::new(FocusEvent::new(FocusEventKind::Blur, point));
+                let mut blur = WidgetEvent::new(FocusEvent::new(FocusEventKind::Blur, point, None));
                 blur.focus = true;
                 self.children.route_focus(
                     &child_elements(&self.items()),
@@ -370,7 +341,7 @@ impl ElementWidgetImpl for Page {
         let was_pager = self.control.is_focused();
         let changed = self.children.route_mouse(event);
         if was_pager && event.focus {
-            let mut blur = WidgetEvent::new(FocusEvent::new(FocusEventKind::Blur, point));
+            let mut blur = WidgetEvent::new(FocusEvent::new(FocusEventKind::Blur, point, None));
             blur.focus = true;
             self.control.handle_focus(&self.base, false, &mut blur);
             event.inputs.append(&mut blur.inputs);
@@ -383,6 +354,34 @@ impl ElementWidgetImpl for Page {
         use FocusEventKind::*;
         let children = child_elements(&self.items());
         let focusable = is_focusable(&self.base) && self.page_count() > 0;
+        if event.event.kind == FocusEventKind::Target {
+            // The target is the pager, or something in the content.  Whichever takes the
+            // focus takes it from the other.
+            let mut changed = false;
+            let had_pager = self.control.is_focused();
+            event.focus = had_pager;
+            self.control.handle_focus(&self.base, focusable, event);
+            if event.focus && !had_pager {
+                changed |= self.children.blur(&mut event.inputs);
+            } else {
+                event.focus = false;
+                changed |= self
+                    .children
+                    .route_focus(&children, Some(Direction::Vertical), event);
+                if event.focus && had_pager {
+                    let mut blur = WidgetEvent::new(FocusEvent::new(
+                        FocusEventKind::Blur,
+                        event.event.center,
+                        None,
+                    ));
+                    blur.focus = true;
+                    self.control.handle_focus(&self.base, focusable, &mut blur);
+                    event.inputs.append(&mut blur.inputs);
+                }
+            }
+            event.focus = self.control.is_focused() || self.children.has_focus();
+            return self.after_routing(changed);
+        }
         let mut changed = false;
         // The content comes first in tab order, then the pager.
         let forward = matches!(event.event.kind, Forward | Down | Right);

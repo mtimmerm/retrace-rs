@@ -13,7 +13,7 @@ use ratatui::layout::{Direction, Position, Rect};
 use ratatui::style::Modifier;
 use retrace::{
     ElementId, ErrorReporter, IFACE_SELECTION_GROUP, IFACE_SELECTION_OPTION, INPUT_VALUE,
-    PROP_VALUE, PropValue, SLOT_LABEL, SLOT_MAIN,
+    MSG_FOCUS, PROP_VALUE, PropValue, SLOT_LABEL, SLOT_MAIN,
 };
 
 use super::control::{Control, activates, is_enabled, is_focusable};
@@ -21,6 +21,7 @@ use super::field::{FieldParts, LabelPos};
 use super::spacing::{inner_area, inner_width, outer_height, outer_width};
 use super::text::{longest_line, render_wrapped, slot_text, wrapped_height, wrapped_width};
 use super::theme::Theme;
+use crate::ElementWidgetControlContext;
 use crate::constraints::{SizeConstraint, covering, item_height, item_width, sum};
 use crate::container::Children;
 use crate::host::RatatuiUiHost;
@@ -28,8 +29,8 @@ use crate::standard_containers::{
     ItemConstraints, LinearLayoutOptions, child_elements, render_linear,
 };
 use crate::widget::{
-    CHANGE_FOCUS, ElementWidget, ElementWidgetBase, ElementWidgetImpl, ElementWidgetImplDelegate,
-    FocusEvent, SlotItem, TerminalMetrics, WidgetEvent, WidgetInput, rect_center,
+    ElementWidget, ElementWidgetBase, ElementWidgetImpl, ElementWidgetImplDelegate, FocusEvent,
+    SlotItem, TerminalMetrics, WidgetEvent, WidgetInput, rect_center,
 };
 
 /// The look of a [`SelectionGroup`] and its options.
@@ -172,18 +173,6 @@ impl SelectionGroup {
 impl ElementWidgetImpl for SelectionGroup {
     fn base(&self) -> &ElementWidgetBase {
         &self.base
-    }
-
-    /// A child that takes the focus becomes the focused child.
-    fn child_layout_changed(
-        &self,
-        child: &Arc<dyn ElementWidget>,
-        change: &'static str,
-    ) -> Option<&'static str> {
-        if change == CHANGE_FOCUS {
-            self.children.focus_taken(child);
-        }
-        self.base.child_changed(change)
     }
 
     fn set_slot(&self, name: &str, items: Vec<SlotItem>) -> bool {
@@ -559,10 +548,16 @@ impl ElementWidgetImpl for SelectionOption {
         false
     }
 
-    fn handle_control_message(&self, name: &str, value: &PropValue<'_>) -> Option<&'static str> {
+    fn handle_control_message(
+        &self,
+        ctx: &mut ElementWidgetControlContext,
+        name: &str,
+        value: &PropValue<'_>,
+    ) {
         let _ = value;
-        self.control
-            .handle_control_message(is_focusable(&self.base), name)
+        if name == MSG_FOCUS && is_focusable(&self.base) {
+            ctx.request_focus();
+        }
     }
 
     fn handle_focus(&self, event: &mut WidgetEvent<FocusEvent>) -> bool {

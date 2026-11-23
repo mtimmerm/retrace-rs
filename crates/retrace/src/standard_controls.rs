@@ -1453,8 +1453,6 @@ impl<T: SelectionControl + ?Sized> SelectionControlExt for T {
     }
 }
 
-// TODO split panel/image comparer
-
 // TODO table
 
 //=============================================================================

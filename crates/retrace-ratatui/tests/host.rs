@@ -24,9 +24,9 @@ use retrace::{
 };
 use retrace_ratatui::default_widgets::register_default_widgets;
 use retrace_ratatui::{
-    AppSession, ElementWidget, ElementWidgetBase, ElementWidgetImpl, ElementWidgetImplDelegate,
-    FocusEvent, FocusEventKind, Message, RatatuiUiHost, SizeConstraint, SlotItem, TerminalMetrics,
-    WidgetEvent, WidgetInput,
+    AppSession, ElementWidget, ElementWidgetBase, ElementWidgetControlContext, ElementWidgetImpl,
+    ElementWidgetImplDelegate, FocusEvent, FocusEventKind, Message, RatatuiUiHost, SizeConstraint,
+    SlotItem, TerminalMetrics, WidgetEvent, WidgetInput,
 };
 
 // ---------------------------------------------------------------------------
@@ -1036,12 +1036,13 @@ fn messages_reach_the_widget() {
         }
         fn handle_control_message(
             &self,
+            ctx: &mut ElementWidgetControlContext,
             name: &str,
             value: &PropValue<'_>,
-        ) -> Option<&'static str> {
+        ) {
+            let _ = ctx;
             let number = value.as_number().unwrap_or_default();
             self.heard.lock().push_str(&format!("{name}{number} "));
-            None
         }
     }
 

@@ -2,6 +2,7 @@
 //! Retrace application built against the standard element design system.
 
 use std::error::Error;
+use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex};
 
 use delegate_trait::delegate_trait;
@@ -105,13 +106,32 @@ fn session(
     height: u16,
     build: impl Fn(&dyn ChildPosition) + Send + Sync + 'static,
 ) -> (AppSession<TestBackend>, Arc<Errors>) {
+    let (session, _, errors) = session_with_queue(width, height, build);
+    (session, errors)
+}
+
+/// A [`session`], with the receiver of the messages queued for it: the session's own
+/// focus requests, for example, which [`handle_queued`] handles.
+fn session_with_queue(
+    width: u16,
+    height: u16,
+    build: impl Fn(&dyn ChildPosition) + Send + Sync + 'static,
+) -> (AppSession<TestBackend>, Receiver<Message>, Arc<Errors>) {
     let errors = Arc::new(Errors::default());
     let handler = RetraceElementAppHandler::new(renderer(procedure_root(build)), errors.clone());
     let mut host = RatatuiUiHost::new(errors.clone());
     register_default_widgets(&mut host);
     let terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
-    let (session, _) = host.session(terminal, Box::new(handler));
-    (session, errors)
+    let (session, queue) = host.session(terminal, Box::new(handler));
+    (session, queue, errors)
+}
+
+/// Handle the messages queued for `session`, including any that handling them queues,
+/// as the host's run loop does.
+fn handle_queued(session: &mut AppSession<TestBackend>, queue: &Receiver<Message>) {
+    while let Ok(message) = queue.try_recv() {
+        session.handle(message);
+    }
 }
 
 /// The rows of the terminal, trimmed on the right.
@@ -779,7 +799,7 @@ fn a_popup_has_a_close_button_when_closing_it_is_listened_for() {
 #[test]
 fn a_control_that_takes_the_focus_gets_it() {
     let ds = StandardElementDS::new();
-    let (mut session, errors) = session(30, 3, move |site| {
+    let (mut session, queue, errors) = session_with_queue(30, 3, move |site| {
         let cells = ds.container(site, "row");
         cells.init_number("gap", 1.0);
         let cells = cells.content().fragment();
@@ -792,6 +812,7 @@ fn a_control_that_takes_the_focus_gets_it() {
             }
         }
     });
+    handle_queued(&mut session, &queue);
     session.draw().unwrap();
     assert_eq!(screen(&session)[0], "[ One ] [ Two ]");
     assert!(!reversed(&session, 1, 0));
@@ -799,6 +820,7 @@ fn a_control_that_takes_the_focus_gets_it() {
 
     // The focus is where the button took it: Shift+Tab moves it back from there.
     session.handle(key(KeyCode::BackTab));
+    handle_queued(&mut session, &queue);
     session.draw().unwrap();
     assert!(reversed(&session, 1, 0));
     assert!(!reversed(&session, 9, 0));
@@ -808,7 +830,7 @@ fn a_control_that_takes_the_focus_gets_it() {
 #[test]
 fn a_window_that_takes_the_focus_gives_it_to_its_first_control() {
     let ds = StandardElementDS::new();
-    let (mut session, errors) = session(30, 6, move |site| {
+    let (mut session, queue, errors) = session_with_queue(30, 6, move |site| {
         let col = site.fragment();
         let outside = ds.button(col.next(), "primary", "outside");
         outside.label().text("Outside");
@@ -825,6 +847,7 @@ fn a_window_that_takes_the_focus_gives_it_to_its_first_control() {
             window.take_focus();
         }
     });
+    handle_queued(&mut session, &queue);
     session.draw().unwrap();
     let rows = screen(&session);
     let row = rows.iter().position(|r| r.contains("[ A ]")).unwrap();
@@ -837,7 +860,7 @@ fn a_window_that_takes_the_focus_gives_it_to_its_first_control() {
 #[test]
 fn the_focus_moves_to_a_placed_control_that_takes_it() {
     let ds = StandardElementDS::new();
-    let (mut session, errors) = session(30, 3, move |site| {
+    let (mut session, queue, errors) = session_with_queue(30, 3, move |site| {
         let cells = ds.container(site, "row");
         cells.init_number("gap", 1.0);
         let cells = cells.content().fragment();
@@ -854,18 +877,58 @@ fn the_focus_moves_to_a_placed_control_that_takes_it() {
             two.take_focus();
         }
     });
+    handle_queued(&mut session, &queue);
     session.draw().unwrap();
     assert!(reversed(&session, 1, 0));
     assert!(!reversed(&session, 9, 0));
 
     session.handle(key(KeyCode::Enter));
+    handle_queued(&mut session, &queue);
     session.draw().unwrap();
     assert!(!reversed(&session, 1, 0));
     assert!(reversed(&session, 9, 0));
 
     // The second button has the focus as far as input is concerned too.
     session.handle(key(KeyCode::BackTab));
+    handle_queued(&mut session, &queue);
     session.draw().unwrap();
     assert!(reversed(&session, 1, 0));
+    assert!(errors.0.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_control_in_an_expander_takes_the_focus() {
+    let ds = StandardElementDS::new();
+    let (mut session, queue, errors) = session_with_queue(20, 4, move |site| {
+        let col = site.fragment();
+        let jump = ds.button(col.next(), "primary", "jump");
+        jump.label().text("Jump");
+        let more = ds.expander(col.next(), "section", "more");
+        if more.is_new() {
+            more.set_expanded(true);
+        }
+        more.label().text("More");
+        more.is_changed();
+        let go = ds.button(more.content(), "primary", "go");
+        go.label().text("Go");
+        go.is_clicked();
+        // Clicking the first button sends the focus into the expander.
+        if jump.is_clicked() {
+            go.take_focus();
+        }
+    });
+    handle_queued(&mut session, &queue);
+    session.draw().unwrap();
+    let rows = screen(&session);
+    let row = rows.iter().position(|r| r.contains("[ Go ]")).unwrap();
+    let x = rows[row].find("[ Go ]").unwrap() as u16 + 1;
+    assert!(!reversed(&session, x, row as u16), "{rows:?}");
+
+    session.handle(key(KeyCode::Tab));
+    session.handle(key(KeyCode::Enter));
+    handle_queued(&mut session, &queue);
+    session.draw().unwrap();
+    assert!(reversed(&session, x, row as u16), "{:?}", screen(&session));
+    assert!(!reversed(&session, 1, 0));
     assert!(errors.0.lock().unwrap().is_empty());
 }

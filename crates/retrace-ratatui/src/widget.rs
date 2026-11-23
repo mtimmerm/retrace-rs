@@ -132,6 +132,15 @@ pub enum FocusEventKind {
     Left,
     /// Move the focus to the element to the right.
     Right,
+    /// Move the focus to the [`target`](FocusEvent::target) element, which asked for it
+    /// with a [`MSG_FOCUS`](retrace::MSG_FOCUS) message.  The containers try all their
+    /// children, in tab order, until the target takes it: a focusable control takes it
+    /// if it is the target, and a window takes it into itself, as if by Tab, if it is
+    /// the target and doesn't contain the focus already.  The element that takes it
+    /// becomes the focused child of each container on the way down, and the one that had
+    /// it is blurred.  Anything that isn't the target leaves the focus as it is, so the
+    /// focus stays where it was if the target isn't found.
+    Target,
 }
 
 /// A change of keyboard focus, routed through the element tree like a terminal event.
@@ -147,12 +156,20 @@ pub struct FocusEvent {
     pub kind: FocusEventKind,
     /// The focus center at the time of the change.
     pub center: Position,
+    /// For a [`Target`](FocusEventKind::Target) change, the element that asked for the
+    /// focus.
+    pub target: Option<ElementId>,
 }
 
 impl FocusEvent {
-    /// A focus change of the given kind, from the given focus center.
-    pub fn new(kind: FocusEventKind, center: Position) -> Self {
-        Self { kind, center }
+    /// A focus change of the given kind, from the given focus center, to the `target`
+    /// element for a [`Target`](FocusEventKind::Target) change.
+    pub fn new(kind: FocusEventKind, center: Position, target: Option<ElementId>) -> Self {
+        Self {
+            kind,
+            center,
+            target,
+        }
     }
 }
 
@@ -204,24 +221,6 @@ impl<E> WidgetEvent<E> {
 }
 
 //=============================================================================
-// Changes
-//=============================================================================
-
-/// A change to an element that its parent is told about (see
-/// [`ElementWidget::child_layout_changed`]): its layout constraints were invalidated.
-/// A parent whose own constraints this invalidates passes it on to its parent.
-pub const CHANGE_REFRESH: &str = "refresh";
-
-/// A change to an element that its parent is told about (see
-/// [`ElementWidget::child_layout_changed`]): the element took the keyboard focus, for
-/// itself or for something inside it, as the application asked with a
-/// [`MSG_FOCUS`](retrace::MSG_FOCUS) message.  A container that lets the child have the
-/// focus makes it the child with the focus, blurs the one that had it, and passes the
-/// change on, so that the focus path reaches the root.  Focus moved this way isn't
-/// reported to the application.
-pub const CHANGE_FOCUS: &str = "focus";
-
-//=============================================================================
 // The ElementWidget trait
 //=============================================================================
 
@@ -236,9 +235,9 @@ pub const CHANGE_FOCUS: &str = "focus";
 /// Every method that can change the element's layout returns `true` when it invalidates
 /// the element's layout constraints (see [layout passes](crate#layout-passes)).  For a protocol
 /// update the host then calls [`child_layout_changed`](Self::child_layout_changed) on
-/// the parent, with [`CHANGE_REFRESH`]; for input, the parent made the call and sees the
-/// result itself.  A control message can make other kinds of change, which the parent
-/// is told about the same way, like [`CHANGE_FOCUS`].
+/// the parent; for input, the parent made the call and sees the result itself.  A
+/// control message reports what it did through an [`ElementWidgetControlContext`]
+/// instead.
 ///
 /// Implement this trait through [`ElementWidgetImpl`] (or another implementation trait) rather
 /// than directly.
@@ -261,10 +260,15 @@ pub trait ElementWidget: Send + Sync {
 
     /// Handle an ad-hoc message.  See
     /// [`ElementAppUpdateSink::send_element_message`](retrace::ElementAppUpdateSink::send_element_message).
-    /// Returns the kind of change this made, for the host to tell the parent about, if
-    /// any: [`CHANGE_REFRESH`] if this invalidated the element's layout constraints, or
-    /// [`CHANGE_FOCUS`] if the element took the focus, for example.
-    fn handle_control_message(&self, name: &str, value: &PropValue<'_>) -> Option<&'static str>;
+    /// Report what the message did through `ctx`: that it invalidated the element's
+    /// layout constraints, or that the element asks for the focus (as a focusable
+    /// control or a window does on a [`MSG_FOCUS`](retrace::MSG_FOCUS) message).
+    fn handle_control_message(
+        &self,
+        ctx: &mut ElementWidgetControlContext,
+        name: &str,
+        value: &PropValue<'_>,
+    );
 
     /// Set the complete set of events the element listens for.  See
     /// [`ElementAppUpdateSink::set_element_listeners`](retrace::ElementAppUpdateSink::set_element_listeners).
@@ -276,16 +280,10 @@ pub trait ElementWidget: Send + Sync {
     /// constraints.
     fn set_slot(&self, name: &str, items: Vec<SlotItem>) -> bool;
 
-    /// Called when a protocol update made a `change` to `child`: [`CHANGE_REFRESH`] when
-    /// it invalidated the child's layout constraints, [`CHANGE_FOCUS`] when the child
-    /// took the focus, or any other kind.  Returns the kind of change this made in turn,
-    /// for the host to tell the element's parent about, if any.  A change of an unknown
-    /// kind is handled like a refresh, and passed on.
-    fn child_layout_changed(
-        &self,
-        child: &Arc<dyn ElementWidget>,
-        change: &'static str,
-    ) -> Option<&'static str>;
+    /// Called when a protocol update to a child element invalidated the child's layout
+    /// constraints.  Returns `true` if this invalidated the element's own, in which case
+    /// the host tells its parent.
+    fn child_layout_changed(&self) -> bool;
 
     // ---- Layout and rendering --------------------------------------------------
 
@@ -336,6 +334,41 @@ pub trait ElementWidget: Send + Sync {
     fn handle_focus(&self, event: &mut WidgetEvent<FocusEvent>) -> bool;
 }
 
+/// What handling a control message did, which an [`ElementWidget`] records in this as
+/// it handles it (see [`ElementWidget::handle_control_message`]), for the host to act
+/// on afterwards.
+#[derive(Debug)]
+#[non_exhaustive]
+pub struct ElementWidgetControlContext {
+    /// Whether the message invalidated the element's layout constraints.
+    pub(crate) layout_changed: bool,
+    /// Whether the element asks for the focus.
+    pub(crate) focus_request: bool,
+}
+
+impl ElementWidgetControlContext {
+    /// A context in which nothing has been recorded.
+    pub(crate) fn new() -> Self {
+        ElementWidgetControlContext {
+            layout_changed: false,
+            focus_request: false,
+        }
+    }
+
+    /// Record that the message invalidated the element's layout constraints: the host
+    /// tells the parent, as for any other protocol update that does.
+    pub fn layout_changed(&mut self) {
+        self.layout_changed = true;
+    }
+
+    /// Ask for the focus for the element: once the update is done, the host moves the
+    /// focus to it with a [`Target`](FocusEventKind::Target) focus change.  If several
+    /// elements ask in the same update, the last one gets it.
+    pub fn request_focus(&mut self) {
+        self.focus_request = true;
+    }
+}
+
 /// Creates the widget for an element.  The host keeps one of these for each supported
 /// `iface`/`style` combination.  Any
 /// `Fn(ElementId, &str, &str, Arc<dyn ErrorReporter>) -> Arc<dyn ElementWidget>` closure
@@ -377,52 +410,68 @@ where
     T: DelegateProvider + Send + Sync,
     T::Target: ElementWidget,
 {
+    #[inline]
     fn id(&self) -> ElementId {
         self.delegate_ref().id()
     }
+    #[inline]
     fn get_value(&self) -> Option<PropValue<'static>> {
         self.delegate_ref().get_value()
     }
+    #[inline]
     fn set_prop(&self, name: &str, value: &PropValue<'_>) -> bool {
         self.delegate_ref().set_prop(name, value)
     }
-    fn handle_control_message(&self, name: &str, value: &PropValue<'_>) -> Option<&'static str> {
-        self.delegate_ref().handle_control_message(name, value)
+    #[inline]
+    fn handle_control_message(
+        &self,
+        ctx: &mut ElementWidgetControlContext,
+        name: &str,
+        value: &PropValue<'_>,
+    ) {
+        self.delegate_ref().handle_control_message(ctx, name, value);
     }
+    #[inline]
     fn set_listeners(&self, events: &[&str]) -> bool {
         self.delegate_ref().set_listeners(events)
     }
+    #[inline]
     fn set_slot(&self, name: &str, items: Vec<SlotItem>) -> bool {
         self.delegate_ref().set_slot(name, items)
     }
-    fn child_layout_changed(
-        &self,
-        child: &Arc<dyn ElementWidget>,
-        change: &'static str,
-    ) -> Option<&'static str> {
-        self.delegate_ref().child_layout_changed(child, change)
+    #[inline]
+    fn child_layout_changed(&self) -> bool {
+        self.delegate_ref().child_layout_changed()
     }
+    #[inline]
     fn layout_width(&self, metrics: &TerminalMetrics) -> SizeConstraint {
         self.delegate_ref().layout_width(metrics)
     }
+    #[inline]
     fn layout_height(&self, width: u16) -> SizeConstraint {
         self.delegate_ref().layout_height(width)
     }
+    #[inline]
     fn render(&self, area: Rect, buf: &mut Buffer) {
         self.delegate_ref().render(area, buf)
     }
+    #[inline]
     fn get_focus_center(&self, area: Rect) -> Position {
         self.delegate_ref().get_focus_center(area)
     }
+    #[inline]
     fn get_focus_cursor(&self, area: Rect) -> Option<Position> {
         self.delegate_ref().get_focus_cursor(area)
     }
+    #[inline]
     fn handle_key(&self, event: &mut WidgetEvent<KeyEvent>) -> bool {
         self.delegate_ref().handle_key(event)
     }
+    #[inline]
     fn handle_mouse(&self, event: &mut WidgetEvent<MouseEvent>) -> bool {
         self.delegate_ref().handle_mouse(event)
     }
+    #[inline]
     fn handle_focus(&self, event: &mut WidgetEvent<FocusEvent>) -> bool {
         self.delegate_ref().handle_focus(event)
     }
@@ -741,18 +790,8 @@ impl ElementWidgetBase {
         state.width.is_none() || state.height.is_none()
     }
 
-    /// Handle a change to a child the way most elements do (see
-    /// [`ElementWidget::child_layout_changed`]): invalidate the element's layout
-    /// constraints, since a container's size usually depends on its children's, and
-    /// pass a [refresh](CHANGE_REFRESH) on if that invalidated them, and any other
-    /// change on as it is.
-    pub fn child_changed(&self, change: &'static str) -> Option<&'static str> {
-        let invalidated = self.invalidate_constraints();
-        (invalidated || change != CHANGE_REFRESH).then_some(change)
-    }
-
     /// Invalidate the element's layout constraints: both will be calculated again.
-    /// Returns `true` if either was determined, which is what the `ElementWidget`
+    /// Returns `true` if either was previously determined, which is what the `ElementWidget`
     /// methods report.
     pub fn invalidate_constraints(&self) -> bool {
         let mut state = self.state.lock();
@@ -864,9 +903,13 @@ pub trait ElementWidgetImpl: Send + Sync {
     }
 
     /// See [`ElementWidget::handle_control_message`].  The default ignores the message.
-    fn handle_control_message(&self, name: &str, value: &PropValue<'_>) -> Option<&'static str> {
-        let _ = (name, value);
-        None
+    fn handle_control_message(
+        &self,
+        ctx: &mut ElementWidgetControlContext,
+        name: &str,
+        value: &PropValue<'_>,
+    ) {
+        let _ = (ctx, name, value);
     }
 
     /// See [`ElementWidget::set_listeners`].  The default is
@@ -880,17 +923,11 @@ pub trait ElementWidgetImpl: Send + Sync {
         self.base().set_slot(name, items)
     }
 
-    /// See [`ElementWidget::child_layout_changed`].  The default is
-    /// [`ElementWidgetBase::child_changed`].  A container that keeps track of the focus
-    /// handles [`CHANGE_FOCUS`] first, with
-    /// [`Children::focus_taken`](crate::Children::focus_taken).
-    fn child_layout_changed(
-        &self,
-        child: &Arc<dyn ElementWidget>,
-        change: &'static str,
-    ) -> Option<&'static str> {
-        let _ = child;
-        self.base().child_changed(change)
+    /// See [`ElementWidget::child_layout_changed`].  The default invalidates the
+    /// element's constraints, since a container's size usually depends on its
+    /// children's.
+    fn child_layout_changed(&self) -> bool {
+        self.base().invalidate_constraints()
     }
 
     /// See [`ElementWidget::layout_width`].  Calculate the constraint through
@@ -962,8 +999,13 @@ impl ElementWidget for dyn ElementWidgetImplDelegate {
         ElementWidgetImpl::set_prop(self, name, value)
     }
     #[inline]
-    fn handle_control_message(&self, name: &str, value: &PropValue<'_>) -> Option<&'static str> {
-        ElementWidgetImpl::handle_control_message(self, name, value)
+    fn handle_control_message(
+        &self,
+        ctx: &mut ElementWidgetControlContext,
+        name: &str,
+        value: &PropValue<'_>,
+    ) {
+        ElementWidgetImpl::handle_control_message(self, ctx, name, value);
     }
     #[inline]
     fn set_listeners(&self, events: &[&str]) -> bool {
@@ -974,12 +1016,8 @@ impl ElementWidget for dyn ElementWidgetImplDelegate {
         ElementWidgetImpl::set_slot(self, name, items)
     }
     #[inline]
-    fn child_layout_changed(
-        &self,
-        child: &Arc<dyn ElementWidget>,
-        change: &'static str,
-    ) -> Option<&'static str> {
-        ElementWidgetImpl::child_layout_changed(self, child, change)
+    fn child_layout_changed(&self) -> bool {
+        ElementWidgetImpl::child_layout_changed(self)
     }
     #[inline]
     fn layout_width(&self, metrics: &TerminalMetrics) -> SizeConstraint {

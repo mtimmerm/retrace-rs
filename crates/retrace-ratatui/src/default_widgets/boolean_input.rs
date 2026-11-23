@@ -6,12 +6,15 @@ use delegate_trait::delegate_trait;
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyEvent, MouseEvent};
 use ratatui::layout::{Position, Rect};
-use retrace::{ElementId, ErrorReporter, IFACE_BOOLEAN_INPUT, INPUT_VALUE, PROP_VALUE, PropValue};
+use retrace::{
+    ElementId, ErrorReporter, IFACE_BOOLEAN_INPUT, INPUT_VALUE, MSG_FOCUS, PROP_VALUE, PropValue,
+};
 
 use super::control::{Control, activates, is_enabled, is_focusable};
 use super::field::{FieldParts, LabelPos};
 use super::spacing::{inner_area, inner_width, outer_height, outer_width};
 use super::theme::Theme;
+use crate::ElementWidgetControlContext;
 use crate::constraints::SizeConstraint;
 use crate::host::RatatuiUiHost;
 use crate::widget::{
@@ -232,10 +235,16 @@ impl ElementWidgetImpl for BooleanInput {
         false
     }
 
-    fn handle_control_message(&self, name: &str, value: &PropValue<'_>) -> Option<&'static str> {
+    fn handle_control_message(
+        &self,
+        ctx: &mut ElementWidgetControlContext,
+        name: &str,
+        value: &PropValue<'_>,
+    ) {
         let _ = value;
-        self.control
-            .handle_control_message(is_focusable(&self.base), name)
+        if name == MSG_FOCUS && is_focusable(&self.base) {
+            ctx.request_focus();
+        }
     }
 
     fn handle_focus(&self, event: &mut WidgetEvent<FocusEvent>) -> bool {

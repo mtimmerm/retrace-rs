@@ -13,9 +13,10 @@ use retrace::{
     PropValue, TARGET_ID_ROOT, TextContentSink,
 };
 
+use crate::ElementWidgetControlContext;
 use crate::app_root::AppRoot;
 use crate::widget::{
-    CHANGE_REFRESH, ElementWidget, ElementWidgetBase, ElementWidgetFactory, ElementWidgetImpl,
+    ElementWidget, ElementWidgetBase, ElementWidgetFactory, ElementWidgetImpl,
     ElementWidgetImplDelegate, SizeConstraint, SlotItem, TerminalMetrics,
 };
 
@@ -113,12 +114,8 @@ impl ElementWidgetImpl for UnsupportedWidget {
         false
     }
 
-    fn child_layout_changed(
-        &self,
-        _child: &Arc<dyn ElementWidget>,
-        _change: &'static str,
-    ) -> Option<&'static str> {
-        None
+    fn child_layout_changed(&self) -> bool {
+        false
     }
 
     fn layout_width(&self, _metrics: &TerminalMetrics) -> SizeConstraint {
@@ -163,16 +160,13 @@ impl Error for RootIsPresenters {}
 /// slot holds the app's windows.
 pub(crate) struct ElementTree {
     elements: HashMap<ElementId, Arc<dyn ElementWidget>>,
+    pub(crate) focus_request: Option<ElementId>,
     /// The element whose slot each element was last placed in.  Elements don't know
     /// their parents; the tree does, so that it can tell ancestors about layout changes.
     parents: HashMap<ElementId, ElementId>,
     root: Arc<dyn ElementWidget>,
     /// The root again, as what it is.
     app_root: Arc<AppRoot>,
-    /// Changes other than refreshes to elements that weren't in a slot yet, such as a
-    /// new control taking the focus: each is passed on to the element's parent when the
-    /// element is placed in one.
-    unplaced_changes: HashMap<ElementId, &'static str>,
 }
 
 impl ElementTree {
@@ -181,34 +175,28 @@ impl ElementTree {
         let app_root = AppRoot::new(error_reporter);
         Self {
             elements: HashMap::new(),
+            focus_request: None,
             parents: HashMap::new(),
             root: app_root.clone(),
             app_root,
-            unplaced_changes: HashMap::new(),
         }
     }
 
     /// An update made a `change` to element `id`, such as invalidating its layout
-    /// constraints ([`CHANGE_REFRESH`]): tell its parent, and keep going up while each
-    /// ancestor passes a change on.  An element that isn't in a slot yet keeps a change
-    /// other than a refresh until it is placed in one (a refresh doesn't matter: placing
-    /// it changes the parent's layout anyway).
-    pub(crate) fn layout_changed(&mut self, mut id: ElementId, mut change: &'static str) {
+    /// constraints: tell its parent, and keep going up while each
+    /// ancestor passes a change on.
+    pub(crate) fn layout_changed(&mut self, mut id: ElementId) {
         // The map can't form a cycle through live elements, but a stale entry could;
         // bound the walk by the map's size.
         for _ in 0..=self.parents.len() {
             let Some(&parent) = self.parents.get(&id) else {
-                if id != TARGET_ID_ROOT && change != CHANGE_REFRESH {
-                    self.unplaced_changes.insert(id, change);
-                }
                 return;
             };
-            let (Some(child), Some(element)) = (self.get(id), self.get(parent)) else {
+            let Some(element) = self.get(parent) else {
                 return;
             };
-            match element.child_layout_changed(child, change) {
-                Some(next) if parent != TARGET_ID_ROOT => change = next,
-                _ => return,
+            if !element.child_layout_changed() {
+                return;
             }
             id = parent;
         }
@@ -273,14 +261,13 @@ impl ElementAppUpdateSink for TreeUpdater<'_> {
         };
         // IDs are reused once freed: whatever was there is simply replaced.
         self.tree.elements.insert(target_id, widget);
-        self.tree.unplaced_changes.remove(&target_id);
     }
 
     fn set_element_listeners(&mut self, target_id: ElementId, events: &[&str]) {
         if let Some(element) = self.tree.get(target_id)
             && element.set_listeners(events)
         {
-            self.tree.layout_changed(target_id, CHANGE_REFRESH);
+            self.tree.layout_changed(target_id);
         }
     }
 
@@ -288,15 +275,20 @@ impl ElementAppUpdateSink for TreeUpdater<'_> {
         if let Some(element) = self.tree.get(target_id)
             && element.set_prop(name, value)
         {
-            self.tree.layout_changed(target_id, CHANGE_REFRESH);
+            self.tree.layout_changed(target_id);
         }
     }
 
     fn send_element_message(&mut self, target_id: ElementId, name: &str, value: &PropValue<'_>) {
-        if let Some(element) = self.tree.get(target_id)
-            && let Some(change) = element.handle_control_message(name, value)
-        {
-            self.tree.layout_changed(target_id, change);
+        if let Some(element) = self.tree.get(target_id) {
+            let mut ctx = ElementWidgetControlContext::new();
+            element.handle_control_message(&mut ctx, name, value);
+            if ctx.layout_changed {
+                self.tree.layout_changed(target_id);
+            }
+            if ctx.focus_request {
+                self.tree.focus_request = Some(target_id);
+            }
         }
     }
 
@@ -320,22 +312,8 @@ impl ElementAppUpdateSink for TreeUpdater<'_> {
                 self.tree.parents.insert(child.id(), target_id);
             }
         }
-        // TODO revisit unplaced_changes mechanism and this unnecessary vector
-        let placed: Vec<ElementId> = items
-            .iter()
-            .filter_map(|item| match item {
-                SlotItem::Element(child) => Some(child.id()),
-                SlotItem::Text(_) => None,
-            })
-            .collect();
         if element.set_slot(slot_name, items) {
-            self.tree.layout_changed(target_id, CHANGE_REFRESH);
-        }
-        // Pass on what happened to the children before they had a parent.
-        for child in placed {
-            if let Some(change) = self.tree.unplaced_changes.remove(&child) {
-                self.tree.layout_changed(child, change);
-            }
+            self.tree.layout_changed(target_id);
         }
     }
 }
