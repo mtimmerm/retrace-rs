@@ -47,25 +47,93 @@
 //! Web Awesome's own options, so that an app chooses them directly, and each has a
 //! constant.
 //!
+//! A widget reflects its component's configuration attributes as properties of its
+//! element, named in camel case, each with a constant: the page layout's
+//! [`PAGE_PROP_MOBILE_BREAKPOINT`] (`mobileBreakpoint`) is `<wa-page>`'s
+//! `mobile-breakpoint`, for example.  A property that isn't set leaves the component's
+//! default.  Slots are named for the component's slots in the same way.
+//!
 //! | Interface | Styles | Renderer |
 //! |---|---|---|
 //! | `button` | [`BUTTON_STYLES`]: each of the [`BUTTON_VARIANTS`] in each of the [`BUTTON_SIZES`], as in `neutral-xs` ([`BUTTON_STYLE_NEUTRAL_XS`]) | [`render_button`] |
+//! | `icon` | the icon's name: the [`VENDORED_ICONS`], as in `house` ([`ICON_HOUSE`]), and those the app [registers](register_icon) | [`render_icon`] |
+//! | `container` | `page` ([`CONTAINER_STYLE_PAGE`]): a whole application page, with the slots [`PAGE_SLOTS`] around its main content | [`render_page_layout`] |
+//!
+//! # Icons
+//!
+//! An `icon` element's style is the name of its icon, which is drawn from an SVG file
+//! that comes with the app, so that the app works offline.  [`register_widgets`]
+//! registers the [`VENDORED_ICONS`]: about a hundred of Font Awesome Free's icons
+//! (version [`FONTAWESOME_VERSION`]), chosen for messaging apps, document editors, and
+//! IDEs, each with a constant, like [`ICON_PAPER_PLANE`].  An icon whose name isn't
+//! registered is reported to the host's error reporter, and renders nothing.
+//!
+//! An app registers the other icons it uses with [`register_icon`], each with its SVG
+//! file as one of the app's own assets:
+//!
+//! 1. Find the icon on [Font Awesome](https://fontawesome.com/search?ic=free) (among the
+//!    free icons, unless the app has a Pro license), and download its SVG file from
+//!    the icon's page.  The `svgs` folder of the `@fortawesome/fontawesome-free` npm
+//!    package has all the free icons' files too.
+//! 2. Put the file in the app's assets: `assets/icons/rocket.svg`, say.
+//! 3. Register it with the host, as a Dioxus asset, after the widgets:
+//!
+//! ```ignore
+//! retrace_dioxus_webawesome::register_widgets(&mut host);
+//! retrace_dioxus_webawesome::register_icon(&mut host, "rocket", asset!("/assets/icons/rocket.svg"));
+//! ```
+//!
+//! Then `ds.icon(site, "rocket")` shows it.  Any SVG file can be an icon, such as one of
+//! the app's own design.  An icon is drawn in the text's color where its shapes are
+//! filled with `currentColor`, as Font Awesome's are.
+//!
+//! Font Awesome Free's icons are licensed under the Creative Commons Attribution 4.0
+//! license, which requires attribution: Font Awesome's SVG files carry it in a
+//! comment.  See [Font Awesome's license](https://fontawesome.com/license/free).  The
+//! vendored icons come with the license, in the crate's `vendor/icons` folder.
 //!
 //! [Web Awesome]: https://webawesome.com
 
 mod assets;
+mod attributes;
 mod button;
+mod icon;
+mod page_layout;
 
 pub use assets::*;
 pub use button::*;
+pub use icon::*;
+pub use page_layout::*;
 
+use std::fmt;
+
+use retrace::IFACE_ICON;
 use retrace_dioxus::DioxusAppRegistration;
 
 /// Register every widget in the crate, for all of its styles, with `registration` (a
-/// [`DioxusAppUiHost`](retrace_dioxus::DioxusAppUiHost), say), and install the parts of
-/// Web Awesome that they use: its theme, and each widget's component, with the crate's
-/// stylesheet for the app around them.
+/// [`DioxusAppUiHost`](retrace_dioxus::DioxusAppUiHost), say), and the
+/// [`VENDORED_ICONS`], and install the parts of Web Awesome that they use: its theme,
+/// and each widget's component, with the crate's stylesheet for the app around them.
 pub fn register_widgets(registration: &mut dyn DioxusAppRegistration) {
     assets::install_theme(registration);
     button::register(registration);
+    page_layout::register(registration);
+    for (name, _) in VENDORED_ICONS {
+        register_icon(registration, name, icon::vendored_icon_url(name));
+    }
+}
+
+/// Register the icon `name`, drawn from the SVG file at the URL `svg`, with
+/// `registration`, replacing any icon registered with that name before: an
+/// [`icon`](IFACE_ICON) element whose style is `name` is then rendered as a
+/// [`<wa-icon>`](render_icon) of the file.  `svg` is usually one of the app's assets,
+/// `asset!("/assets/icons/rocket.svg")`, say: see [the icons](crate#icons) for how to
+/// get Font Awesome's.  This installs the module of `<wa-icon>` too.
+pub fn register_icon(
+    registration: &mut dyn DioxusAppRegistration,
+    name: &str,
+    svg: impl fmt::Display,
+) {
+    assets::install_component(registration, "icon");
+    registration.register(IFACE_ICON, name, icon::icon_renderer(svg.to_string()));
 }

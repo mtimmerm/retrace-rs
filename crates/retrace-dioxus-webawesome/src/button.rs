@@ -12,6 +12,7 @@ use retrace::{
 use retrace_dioxus::{DioxusAppRegistration, ElementRef, take_focus_on_request};
 
 use crate::assets::install_component;
+use crate::attributes::{flag_attribute, text_attribute};
 
 /// The button variants, which are the first part of a button's style: its color, and
 /// what it means.
@@ -64,18 +65,18 @@ button_styles! {
 
 /// The property for a button's appearance: one of Web Awesome's, `accent` (the
 /// default), `filled`, `outlined`, `filled-outlined`, or `plain`.
-pub const PROP_APPEARANCE: &str = "appearance";
+pub const BUTTON_PROP_APPEARANCE: &str = "appearance";
 
 /// The property for whether a button has rounded ends: a Boolean.
-pub const PROP_PILL: &str = "pill";
+pub const BUTTON_PROP_PILL: &str = "pill";
 
 /// Renders a button as a `<wa-button>`.
 ///
 /// The style is the button's variant and size, separated by a hyphen, as in `brand-m`
 /// ([`BUTTON_STYLE_BRAND_M`]): see [`BUTTON_STYLES`].  The button's label slot is its
 /// content, its icon slot is before the label (`wa-button`'s `start` slot), and its
-/// badge slot is after it (the `end` slot).  Its [`appearance`](PROP_APPEARANCE) and
-/// [`pill`](PROP_PILL) properties are passed on when they are set, and its
+/// badge slot is after it (the `end` slot).  Its [`appearance`](BUTTON_PROP_APPEARANCE) and
+/// [`pill`](BUTTON_PROP_PILL) properties are passed on when they are set, and its
 /// [`class`](retrace_dioxus::PROP_CLASS) is the `wa-button`'s.
 ///
 /// The button is disabled when its element isn't enabled, or when the application
@@ -88,14 +89,8 @@ pub fn render_button(_iface: &str, style: &str, element: ReadSignal<ElementRef>)
     let (variant, size) = style.split_once('-').unwrap_or((style, "m"));
     let enabled =
         element.prop(PROP_ENABLED).as_bool().unwrap_or(true) && element.listens_for(INPUT_CLICK);
-    let appearance = element.prop(PROP_APPEARANCE).as_str().map(str::to_owned);
-    let pill = element.prop(PROP_PILL).as_bool().unwrap_or(false);
     let (icon, badge) = (element.slot(SLOT_ICON), element.slot(SLOT_BADGE));
     let class = Some(element.classes("")).filter(|class| !class.is_empty());
-    // A boolean attribute is on whenever it is present, whatever its value.  Dioxus
-    // knows HTML's own, like `disabled`, and sets or removes them for a `bool`.  A web
-    // component's own, like `pill`, are left out when they are off.
-    let on = |on: bool| on.then_some("");
     let (clicks, focuses, blurs) = (element.clone(), element.clone(), element.clone());
     rsx! {
         wa-button {
@@ -103,8 +98,8 @@ pub fn render_button(_iface: &str, style: &str, element: ReadSignal<ElementRef>)
             "data-retrace-id": "{element.id()}",
             variant,
             size,
-            appearance,
-            pill: on(pill),
+            appearance: text_attribute(&element, BUTTON_PROP_APPEARANCE),
+            pill: flag_attribute(&element, BUTTON_PROP_PILL),
             disabled: !enabled,
             onclick: move |event: MouseEvent| {
                 if enabled {
