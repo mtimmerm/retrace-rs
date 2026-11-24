@@ -36,7 +36,7 @@ fn a_buttons_class_property_is_its_class() {
         button.is_clicked();
     });
     assert!(
-        html.contains("<wa-button class=\"wide\" data-retrace-id=\"1\" variant=\"brand\" size=\"m\">OK</wa-button>"),
+        html.contains("<wa-button data-retrace-id=\"1\" class=\"wide\" variant=\"brand\" size=\"m\">OK</wa-button>"),
         "{html}"
     );
     assert!(errors.is_empty(), "{errors:?}");

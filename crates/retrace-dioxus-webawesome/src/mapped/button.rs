@@ -1,0 +1,207 @@
+//! Buttons: [`<wa-button>`](https://webawesome.com/docs/components/button).
+//!
+//! Generated from the widget mapping `button.yml`: edit the mapping, and generate this
+//! file again, rather than editing it.
+
+use std::sync::Arc;
+
+use dioxus::prelude::*;
+
+/// The values of the first part of a `button` style, separated from the others by `-`.
+pub const BUTTON_VARIANTS: [&str; 5] = ["neutral", "brand", "success", "warning", "danger"];
+
+/// The values of the second part of a `button` style, separated from the others by `-`.
+pub const BUTTON_SIZES: [&str; 5] = ["xs", "s", "m", "l", "xl"];
+
+/// The `button` style `neutral-xs`.
+pub const BUTTON_STYLE_NEUTRAL_XS: &str = "neutral-xs";
+
+/// The `button` style `neutral-s`.
+pub const BUTTON_STYLE_NEUTRAL_S: &str = "neutral-s";
+
+/// The `button` style `neutral-m`.
+pub const BUTTON_STYLE_NEUTRAL_M: &str = "neutral-m";
+
+/// The `button` style `neutral-l`.
+pub const BUTTON_STYLE_NEUTRAL_L: &str = "neutral-l";
+
+/// The `button` style `neutral-xl`.
+pub const BUTTON_STYLE_NEUTRAL_XL: &str = "neutral-xl";
+
+/// The `button` style `brand-xs`.
+pub const BUTTON_STYLE_BRAND_XS: &str = "brand-xs";
+
+/// The `button` style `brand-s`.
+pub const BUTTON_STYLE_BRAND_S: &str = "brand-s";
+
+/// The `button` style `brand-m`.
+pub const BUTTON_STYLE_BRAND_M: &str = "brand-m";
+
+/// The `button` style `brand-l`.
+pub const BUTTON_STYLE_BRAND_L: &str = "brand-l";
+
+/// The `button` style `brand-xl`.
+pub const BUTTON_STYLE_BRAND_XL: &str = "brand-xl";
+
+/// The `button` style `success-xs`.
+pub const BUTTON_STYLE_SUCCESS_XS: &str = "success-xs";
+
+/// The `button` style `success-s`.
+pub const BUTTON_STYLE_SUCCESS_S: &str = "success-s";
+
+/// The `button` style `success-m`.
+pub const BUTTON_STYLE_SUCCESS_M: &str = "success-m";
+
+/// The `button` style `success-l`.
+pub const BUTTON_STYLE_SUCCESS_L: &str = "success-l";
+
+/// The `button` style `success-xl`.
+pub const BUTTON_STYLE_SUCCESS_XL: &str = "success-xl";
+
+/// The `button` style `warning-xs`.
+pub const BUTTON_STYLE_WARNING_XS: &str = "warning-xs";
+
+/// The `button` style `warning-s`.
+pub const BUTTON_STYLE_WARNING_S: &str = "warning-s";
+
+/// The `button` style `warning-m`.
+pub const BUTTON_STYLE_WARNING_M: &str = "warning-m";
+
+/// The `button` style `warning-l`.
+pub const BUTTON_STYLE_WARNING_L: &str = "warning-l";
+
+/// The `button` style `warning-xl`.
+pub const BUTTON_STYLE_WARNING_XL: &str = "warning-xl";
+
+/// The `button` style `danger-xs`.
+pub const BUTTON_STYLE_DANGER_XS: &str = "danger-xs";
+
+/// The `button` style `danger-s`.
+pub const BUTTON_STYLE_DANGER_S: &str = "danger-s";
+
+/// The `button` style `danger-m`.
+pub const BUTTON_STYLE_DANGER_M: &str = "danger-m";
+
+/// The `button` style `danger-l`.
+pub const BUTTON_STYLE_DANGER_L: &str = "danger-l";
+
+/// The `button` style `danger-xl`.
+pub const BUTTON_STYLE_DANGER_XL: &str = "danger-xl";
+
+/// Every style that the widget is registered for.
+pub const BUTTON_STYLES: [&str; 25] = [
+    BUTTON_STYLE_NEUTRAL_XS,
+    BUTTON_STYLE_NEUTRAL_S,
+    BUTTON_STYLE_NEUTRAL_M,
+    BUTTON_STYLE_NEUTRAL_L,
+    BUTTON_STYLE_NEUTRAL_XL,
+    BUTTON_STYLE_BRAND_XS,
+    BUTTON_STYLE_BRAND_S,
+    BUTTON_STYLE_BRAND_M,
+    BUTTON_STYLE_BRAND_L,
+    BUTTON_STYLE_BRAND_XL,
+    BUTTON_STYLE_SUCCESS_XS,
+    BUTTON_STYLE_SUCCESS_S,
+    BUTTON_STYLE_SUCCESS_M,
+    BUTTON_STYLE_SUCCESS_L,
+    BUTTON_STYLE_SUCCESS_XL,
+    BUTTON_STYLE_WARNING_XS,
+    BUTTON_STYLE_WARNING_S,
+    BUTTON_STYLE_WARNING_M,
+    BUTTON_STYLE_WARNING_L,
+    BUTTON_STYLE_WARNING_XL,
+    BUTTON_STYLE_DANGER_XS,
+    BUTTON_STYLE_DANGER_S,
+    BUTTON_STYLE_DANGER_M,
+    BUTTON_STYLE_DANGER_L,
+    BUTTON_STYLE_DANGER_XL,
+];
+
+/// The property for a button's appearance: one of Web Awesome's, `accent` (the
+/// default), `filled`, `outlined`, `filled-outlined`, or `plain`.
+pub const BUTTON_PROP_APPEARANCE: &str = "appearance";
+
+/// The property for whether a button has rounded ends: a Boolean.
+pub const BUTTON_PROP_PILL: &str = "pill";
+
+/// Renders a button as a `<wa-button>`.
+///
+/// The style is the button's variant and size, separated by a hyphen, as in `brand-m`
+/// ([`BUTTON_STYLE_BRAND_M`]): see [`BUTTON_STYLES`].  The button's label slot is its
+/// content, its icon slot is before the label (`wa-button`'s `start` slot), and its
+/// badge slot is after it (the `end` slot).  Its [`appearance`](BUTTON_PROP_APPEARANCE)
+/// and [`pill`](BUTTON_PROP_PILL) properties are passed on when they are set, and its
+/// [`class`](retrace_dioxus::PROP_CLASS) is the `wa-button`'s.
+///
+/// The button is disabled when its element isn't enabled, or when the application
+/// doesn't listen for its clicks.  It reports clicks, and the focus coming and going,
+/// when the application listens for them, and takes the focus when the application asks
+/// it to.
+pub fn render_button(
+    _iface: &str,
+    style: &str,
+    element: ReadSignal<retrace_dioxus::ElementRef>,
+) -> Element {
+    let element = element();
+    retrace_dioxus::take_focus_on_request(&element);
+    let mut parts = style.split('-');
+    let variants = parts.next().unwrap_or_default();
+    let sizes = parts.next().unwrap_or_default();
+    let enabled = element
+        .prop(retrace::PROP_ENABLED)
+        .as_bool()
+        .unwrap_or(true)
+        && element.listens_for(retrace::INPUT_CLICK);
+    let on_click = element.clone();
+    let on_focus = element.clone();
+    let on_blur = element.clone();
+    rsx! {
+        wa-button {
+            "data-retrace-id": "{element.id()}",
+            "class": Some(element.classes("")).filter(|class| !class.is_empty()),
+            "variant": variants,
+            "size": sizes,
+            "appearance": retrace_dioxus::text_attribute(&element, BUTTON_PROP_APPEARANCE),
+            "pill": retrace_dioxus::flag_attribute(&element, BUTTON_PROP_PILL),
+            "disabled": !enabled,
+            onclick: move |event: MouseEvent| {
+                if enabled && on_click.listens_for(retrace::INPUT_CLICK) {
+                    event.stop_propagation();
+                    on_click.send_event(retrace::INPUT_CLICK);
+                }
+            },
+            onfocus: move |_: FocusEvent| {
+                if on_focus.listens_for(retrace::INPUT_FOCUS) {
+                    on_focus.send_event(retrace::INPUT_FOCUS);
+                }
+            },
+            onblur: move |_: FocusEvent| {
+                if on_blur.listens_for(retrace::INPUT_BLUR) {
+                    on_blur.send_event(retrace::INPUT_BLUR);
+                }
+            },
+            if !element.slot(retrace::SLOT_ICON).is_empty() {
+                span {
+                    "slot": "start",
+                    {element.slot(retrace::SLOT_ICON).render()}
+                }
+            }
+            {element.slot(retrace::SLOT_LABEL).render()}
+            if !element.slot(retrace::SLOT_BADGE).is_empty() {
+                span {
+                    "slot": "end",
+                    {element.slot(retrace::SLOT_BADGE).render()}
+                }
+            }
+        }
+    }
+}
+
+/// Register the widget for each style in [`BUTTON_STYLES`], with `registration`, and install
+/// what it is made of: `button`.
+pub(crate) fn register(registration: &mut dyn retrace_dioxus::DioxusAppRegistration) {
+    crate::assets::install_component(registration, "button");
+    for style in BUTTON_STYLES {
+        registration.register(retrace::IFACE_BUTTON, style, Arc::new(render_button));
+    }
+}

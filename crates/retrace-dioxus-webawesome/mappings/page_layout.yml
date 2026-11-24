@@ -1,0 +1,193 @@
+iface: container
+module_doc: "Page layouts: [`<wa-page>`](https://webawesome.com/docs/components/page)."
+doc: |-
+  Renders a page layout as a `<wa-page>`: the scaffold of a whole application page,
+  with a header, navigation, main content, an aside, a footer, and so on.
+
+  The element's main slot is the page's main content, and each of its other slots,
+  named for `<wa-page>`'s slots, is that slot: see [`PAGE_SLOTS`].  A slot is only
+  filled when it has content, since `<wa-page>` leaves out some regions, like the
+  banner and header, when they are empty.  The [`PAGE_PROP_MOBILE_BREAKPOINT`],
+  [`PAGE_PROP_NAVIGATION_PLACEMENT`], [`PAGE_PROP_DISABLE_STICKY`], and
+  [`PAGE_PROP_DISABLE_NAVIGATION_TOGGLE`] properties are passed on when they are set,
+  and the [`class`](retrace_dioxus::PROP_CLASS) is the `wa-page`'s.
+
+  A `<wa-page>` is made to be a whole HTML page, scrolled by the document; a window of
+  an app doesn't scroll.  So the page layout fills the space it's offered, like an
+  app's window, and scrolls its content itself, so that its banner, header, and
+  subheader stick to its top.
+install:
+  - page
+styles:
+  - page
+prefix: PAGE
+props:
+  PROP_CLASS:
+    name: class
+  PROP_MOBILE_BREAKPOINT:
+    name: mobileBreakpoint
+    type: number
+    doc: |-
+      The property for the page width below which the page is narrow (mobile): the
+      navigation collapses into a drawer, opened by the navigation toggle.  A number of
+      pixels, or a CSS length.  Web Awesome's default is 768 pixels.
+  PROP_NAVIGATION_PLACEMENT:
+    name: navigationPlacement
+    doc: |-
+      The property for which side of a narrow (mobile) page the navigation drawer opens
+      on - start (the default) or end.
+  PROP_DISABLE_STICKY:
+    name: disableSticky
+    doc: |-
+      The property for which of the banner, header, and subheader don't stick to the top
+      as the page scrolls - a space-separated list of `banner`, `header`, and `subheader`.
+  PROP_DISABLE_NAVIGATION_TOGGLE:
+    name: disableNavigationToggle
+    type: bool
+    doc: |-
+      The property for whether the default navigation toggle is hidden - a Boolean.
+      Web Awesome hides it itself when the navigation toggle slot has content.
+slots:
+  SLOT_MAIN:
+    name: ""
+    doc: "the page's main content, `<wa-page>`'s default slot."
+  SLOT_BANNER:
+    name: banner
+    doc: the banner shown above the header.  It isn't shown when it has no content.
+  SLOT_HEADER:
+    name: header
+    doc: the header at the top of the page, below the banner if there is one.  It isn't shown when it has no content.
+  SLOT_SUBHEADER:
+    name: subheader
+    doc: "a subheader, below the header: a good place for breadcrumbs, say."
+  SLOT_MENU:
+    name: menu
+    doc: |-
+      the left side of the page.  Content here replaces the navigation slot,
+      and handles navigation itself, though the navigation toggle still works.
+      It sticks to the top as the page scrolls.
+  SLOT_NAVIGATION_HEADER:
+    name: "navigation-header"
+    doc: |-
+      the header of the navigation area, which on a narrow (mobile) page is the
+      header of the navigation drawer.
+  SLOT_NAVIGATION:
+    name: navigation
+    doc: |-
+      the navigation area, on the left side of the page unless the
+      menu slot is used.  It sticks to the top as the page scrolls.  On a
+      narrow (mobile) page, it is in a drawer that the navigation toggle opens.
+  SLOT_NAVIGATION_FOOTER:
+    name: navigation-footer
+    doc: |-
+      the footer of the navigation area, which on a narrow (mobile) page is the
+      footer of the navigation drawer.
+  SLOT_NAVIGATION_TOGGLE:
+    name: navigation-toggle
+    doc: |-
+      a button of your own to toggle the navigation drawer, in place of the default
+      one, a button with a "bars" icon.
+  SLOT_NAVIGATION_TOGGLE_ICON:
+    name: navigation-toggle-icon
+    doc: an icon of your own for the default navigation toggle, in place of its bars icon.
+  SLOT_MAIN_HEADER:
+    name: main-header
+    doc: a header shown inline above the main content.
+  SLOT_MAIN_FOOTER:
+    name: main-footer
+    doc: a footer shown inline below the main content.
+  SLOT_ASIDE:
+    name: aside
+    doc: |-
+      the right side of the page, typically for a table of contents.  It sticks to
+      the top as the page scrolls.
+  SLOT_SKIP_TO_CONTENT:
+    name: skip-to-content
+    doc: |-
+      a "skip to content" link of your own, in place of the default one, or more
+      "skip to" links beside it.
+  SLOT_FOOTER:
+    name: footer
+    doc: the page's footer, which is always below the viewport, so the page always scrolls.
+root:
+  tag: wa-page
+  attributes:
+    class: PROP_CLASS
+    style: "width: 100%; height: 100%; overflow: auto; box-sizing: border-box;"
+    mobile-breakpoint: PROP_MOBILE_BREAKPOINT
+    navigation-placement: PROP_NAVIGATION_PLACEMENT
+    disable-sticky: PROP_DISABLE_STICKY
+    disable-navigation-toggle: PROP_DISABLE_NAVIGATION_TOGGLE
+  content:
+    - tag: div
+      when_slot: SLOT_BANNER
+      slot: banner
+      content:
+        - slot: SLOT_BANNER
+    - tag: div
+      when_slot: SLOT_HEADER
+      slot: header
+      content:
+        - slot: SLOT_HEADER
+    - tag: div
+      when_slot: SLOT_SUBHEADER
+      slot: subheader
+      content:
+        - slot: SLOT_SUBHEADER
+    - tag: div
+      when_slot: SLOT_MENU
+      slot: menu
+      content:
+        - slot: SLOT_MENU
+    - tag: div
+      when_slot: SLOT_NAVIGATION_HEADER
+      slot: navigation-header
+      content:
+        - slot: SLOT_NAVIGATION_HEADER
+    - tag: div
+      when_slot: SLOT_NAVIGATION
+      slot: navigation
+      content:
+        - slot: SLOT_NAVIGATION
+    - tag: div
+      when_slot: SLOT_NAVIGATION_FOOTER
+      slot: navigation-footer
+      content:
+        - slot: SLOT_NAVIGATION_FOOTER
+    - tag: div
+      when_slot: SLOT_NAVIGATION_TOGGLE
+      slot: navigation-toggle
+      content:
+        - slot: SLOT_NAVIGATION_TOGGLE
+    - tag: div
+      when_slot: SLOT_NAVIGATION_TOGGLE_ICON
+      slot: navigation-toggle-icon
+      content:
+        - slot: SLOT_NAVIGATION_TOGGLE_ICON
+    - tag: div
+      when_slot: SLOT_MAIN_HEADER
+      slot: main-header
+      content:
+        - slot: SLOT_MAIN_HEADER
+    - tag: div
+      when_slot: SLOT_MAIN_FOOTER
+      slot: main-footer
+      content:
+        - slot: SLOT_MAIN_FOOTER
+    - tag: div
+      when_slot: SLOT_ASIDE
+      slot: aside
+      content:
+        - slot: SLOT_ASIDE
+    - tag: div
+      when_slot: SLOT_SKIP_TO_CONTENT
+      slot: skip-to-content
+      content:
+        - slot: SLOT_SKIP_TO_CONTENT
+    - tag: div
+      when_slot: SLOT_FOOTER
+      slot: footer
+      content:
+        - slot: SLOT_FOOTER
+    - slot: ""
+  

@@ -95,15 +95,14 @@
 //! [Web Awesome]: https://webawesome.com
 
 mod assets;
-mod attributes;
-mod button;
 mod icon;
-mod page_layout;
+// The widgets generated from the mappings in `mappings`, by the `generate_widgets`
+// example: everything in it is re-exported as the crate's own.
+mod mapped;
 
 pub use assets::*;
-pub use button::*;
 pub use icon::*;
-pub use page_layout::*;
+pub use mapped::*;
 
 use std::fmt;
 
@@ -116,8 +115,7 @@ use retrace_dioxus::DioxusAppRegistration;
 /// and each widget's component, with the crate's stylesheet for the app around them.
 pub fn register_widgets(registration: &mut dyn DioxusAppRegistration) {
     assets::install_theme(registration);
-    button::register(registration);
-    page_layout::register(registration);
+    mapped::register(registration);
     for (name, _) in VENDORED_ICONS {
         register_icon(registration, name, icon::vendored_icon_url(name));
     }

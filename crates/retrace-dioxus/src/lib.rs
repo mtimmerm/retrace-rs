@@ -99,6 +99,9 @@
 
 mod app_root;
 mod assets;
+mod attributes;
+#[cfg(feature = "codegen")]
+mod codegen;
 #[cfg(feature = "desktop")]
 mod desktop;
 mod element;
@@ -110,6 +113,9 @@ mod session;
 mod standard_containers;
 mod windows;
 
+pub use attributes::*;
+#[cfg(feature = "codegen")]
+pub use codegen::*;
 pub use element::*;
 pub use focus::*;
 pub use host::*;

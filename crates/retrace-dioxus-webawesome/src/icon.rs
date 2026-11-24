@@ -9,7 +9,7 @@ use std::sync::Arc;
 use dioxus::prelude::*;
 use retrace_dioxus::ElementRef;
 
-use crate::attributes::{flag_attribute, text_attribute};
+use retrace_dioxus::{flag_attribute, text_attribute};
 
 /// The version of Font Awesome Free that the vendored icons come from: the version that
 /// Web Awesome uses.

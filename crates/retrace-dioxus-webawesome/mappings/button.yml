@@ -1,0 +1,78 @@
+iface: button
+module_doc: "Buttons: [`<wa-button>`](https://webawesome.com/docs/components/button)."
+doc: |-
+  Renders a button as a `<wa-button>`.
+
+  The style is the button's variant and size, separated by a hyphen, as in `brand-m`
+  ([`BUTTON_STYLE_BRAND_M`]): see [`BUTTON_STYLES`].  The button's label slot is its
+  content, its icon slot is before the label (`wa-button`'s `start` slot), and its
+  badge slot is after it (the `end` slot).  Its [`appearance`](BUTTON_PROP_APPEARANCE)
+  and [`pill`](BUTTON_PROP_PILL) properties are passed on when they are set, and its
+  [`class`](retrace_dioxus::PROP_CLASS) is the `wa-button`'s.
+
+  The button is disabled when its element isn't enabled, or when the application
+  doesn't listen for its clicks.  It reports clicks, and the focus coming and going,
+  when the application listens for them, and takes the focus when the application asks
+  it to.
+focusable: true
+install:
+  - button
+style_dimensions:
+  VARIANTS:
+    - neutral
+    - brand
+    - success
+    - warning
+    - danger
+  SIZES: 
+    - xs
+    - s
+    - m
+    - l
+    - xl
+prefix: BUTTON
+props:
+  PROP_CLASS:
+    name: class
+  PROP_APPEARANCE:
+    name: appearance
+    doc: |-
+      The property for a button's appearance: one of Web Awesome's, `accent` (the
+      default), `filled`, `outlined`, `filled-outlined`, or `plain`.
+  PROP_PILL:
+    name: pill
+    type: bool
+    doc: "The property for whether a button has rounded ends: a Boolean."
+enable_prop: enabled
+enable_listeners:
+  - c
+root:
+  tag: wa-button
+  attributes:
+    class: PROP_CLASS
+    variant: VARIANTS
+    size: SIZES
+    appearance: PROP_APPEARANCE
+    pill: PROP_PILL
+    disabled: disabled  # disabled => !enabled according to enable_prop and enable_listeners
+  events:
+    click:
+      when: enabled
+      stop: true
+      send_event: c
+    focus:
+      send_event: "f+"
+    blur:
+      send_event: "f-"
+  content:
+    - tag: span
+      when_slot: icon
+      slot: start
+      content:
+        - slot: icon
+    - slot: label
+    - tag: span
+      when_slot: badge
+      slot: end
+      content:
+        - slot: badge

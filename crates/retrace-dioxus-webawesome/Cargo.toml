@@ -18,6 +18,8 @@ dioxus.workspace = true
 
 [dev-dependencies]
 dioxus-ssr.workspace = true
+# The `generate_widgets` example generates the widgets' code from their mappings.
+retrace-dioxus = { workspace = true, features = ["codegen"] }
 
 [[example]]
 name = "hello_world"

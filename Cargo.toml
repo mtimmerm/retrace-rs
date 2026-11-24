@@ -29,6 +29,10 @@ futures-util = { version = "0.3", default-features = false }
 weak-table = "0.4"
 # Renders a Dioxus virtual DOM to HTML, for testing `retrace-dioxus`.
 dioxus-ssr = "0.7"
+# Reading widget mappings, for generating widgets' code (`retrace-dioxus`'s `codegen`).
+serde = { version = "1", features = ["derive"] }
+serde_yaml = "0.9"
+indexmap = { version = "2", features = ["serde"] }
 
 # Lints shared by every crate (`[lints] workspace = true`).
 [workspace.lints.rust]
