@@ -57,6 +57,8 @@
 //! |---|---|---|
 //! | `button` | [`BUTTON_STYLES`]: each of the [`BUTTON_VARIANTS`] in each of the [`BUTTON_SIZES`], as in `neutral-xs` ([`BUTTON_STYLE_NEUTRAL_XS`]) | [`render_button`] |
 //! | `icon` | the icon's name: the [`VENDORED_ICONS`], as in `house` ([`ICON_HOUSE`]), and those the app [registers](register_icon) | [`render_icon`] |
+//! | `container` | `animation` ([`CONTAINER_STYLE_ANIMATION`]): content animated with one of Web Awesome's animations | [`render_animation`] |
+//! | `container` | [`BADGE_STYLES`]: `badge`, and each of the [`BADGE_VARIANTS`] in each of the [`BADGE_SIZES`], as in `badge-brand-m` ([`CONTAINER_STYLE_BADGE_BRAND_M`]) | [`render_badge`] |
 //! | `container` | `card` ([`CONTAINER_STYLE_CARD`]): related content in a bordered container, with the slots [`CARD_SLOTS`] around its main content | [`render_card`] |
 //! | `container` | `page` ([`CONTAINER_STYLE_PAGE`]): a whole application page, with the slots [`PAGE_SLOTS`] around its main content | [`render_page_layout`] |
 //! | `container` | `scroller` ([`CONTAINER_STYLE_SCROLLER`]): content that scrolls, with shadows where there is more | [`render_scroller`] |

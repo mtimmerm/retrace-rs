@@ -21,7 +21,8 @@ use serde::Deserialize;
 /// - An attribute's value is a property (one of the [`props`](Self::props)' keys), a
 ///   style dimension (one of the [`style_dimensions`](Self::style_dimensions)' keys),
 ///   `enabled` or `disabled` (see [`enable_prop`](Self::enable_prop)), or else a
-///   literal value.
+///   literal value.  A literal can include a style dimension's value as its key in
+///   braces, as in `font-size: var(--wa-font-size-{SIZES})`.
 /// - A slot (in a [`SlotNode`] or a [`TagNode::when_slot`]) is one of the
 ///   [`slots`](Self::slots)' keys, or else the name of a slot, such as `label`, which is
 ///   one of Retrace's standard slots (`retrace::SLOT_LABEL`) if it has that name.
@@ -51,6 +52,10 @@ pub struct WidgetMapping {
     /// by `-`, as in `brand-m`.  The keys name the dimensions, as in `VARIANTS`.
     #[serde(default)]
     pub style_dimensions: IndexMap<String, Vec<String>>,
+    /// What the styles of the [`style_dimensions`](Self::style_dimensions) start with,
+    /// before the first dimension's value, as in `badge` for `badge-brand-m`: for an
+    /// interface whose other styles they would be confused with, such as a container's.
+    pub style_prefix: Option<String>,
     /// The prefix of the names of the constants that the code defines, as in `BUTTON`.
     pub prefix: String,
     /// Whether the widget takes the input focus when the application asks it to: its
@@ -471,7 +476,11 @@ impl<'a> Generator<'a> {
         let m = self.mapping;
         let iface = &m.iface;
         let mut styles: Vec<String> = m.styles.clone();
-        let mut combinations = vec![String::new()];
+        let mut combinations = vec![m.style_prefix.clone().unwrap_or_default()];
+        let after = match &m.style_prefix {
+            Some(prefix) => format!(", after `{prefix}-`"),
+            None => String::new(),
+        };
         for (index, (key, values)) in m.style_dimensions.iter().enumerate() {
             let list = values
                 .iter()
@@ -483,8 +492,8 @@ impl<'a> Generator<'a> {
                 "",
                 "///",
                 &format!(
-                    "The values of the {} part of a `{iface}` style, separated from the \
-                     others by `-`.",
+                    "The values of the {} part of a `{iface}` style{after}, separated from \
+                     the others by `-`.",
                     ordinal(index)
                 ),
             );
@@ -644,6 +653,34 @@ impl<'a> Generator<'a> {
         }
     }
 
+    /// A literal attribute value as the format string that `rsx!` takes an attribute's
+    /// string for: a style dimension's key in braces becomes the local variable of its
+    /// value, and other braces are escaped.
+    fn template(&self, literal: &str) -> String {
+        let mut out = String::new();
+        let mut rest = literal;
+        while let Some(start) = rest.find(['{', '}']) {
+            out.push_str(&rest[..start]);
+            let tail = &rest[start..];
+            let dimension = tail
+                .strip_prefix('{')
+                .and_then(|after| after.find('}').map(|end| &after[..end]))
+                .filter(|key| self.mapping.style_dimensions.contains_key(*key));
+            match dimension {
+                Some(key) => {
+                    let _ = write!(out, "{{{}}}", key.to_lowercase());
+                    rest = &tail[key.len() + 2..];
+                }
+                None => {
+                    out.push_str(if tail.starts_with('{') { "{{" } else { "}}" });
+                    rest = &tail[1..];
+                }
+            }
+        }
+        out.push_str(rest);
+        out
+    }
+
     /// Whether the widget's `enabled` state is used: by an attribute's value, or an
     /// event's condition.
     fn uses_enabled(&self) -> bool {
@@ -682,7 +719,16 @@ impl<'a> Generator<'a> {
                 .push_str("    retrace_dioxus::take_focus_on_request(&element);\n");
         }
         if !m.style_dimensions.is_empty() {
-            self.out.push_str("    let mut parts = style.split('-');\n");
+            match &m.style_prefix {
+                Some(prefix) => {
+                    let _ = writeln!(
+                        self.out,
+                        "    let mut parts = style.split('-').skip({});",
+                        prefix.split('-').count()
+                    );
+                }
+                None => self.out.push_str("    let mut parts = style.split('-');\n"),
+            }
             for key in m.style_dimensions.keys() {
                 let _ = writeln!(
                     self.out,
@@ -769,7 +815,7 @@ impl<'a> Generator<'a> {
                 Value::Dimension(variable) => variable,
                 Value::Enabled(true) => "enabled".to_owned(),
                 Value::Enabled(false) => "!enabled".to_owned(),
-                Value::Literal(literal) => format!("{literal:?}"),
+                Value::Literal(literal) => format!("{:?}", self.template(literal)),
             };
             let _ = writeln!(out, "{attributes}{name:?}: {expression},");
         }
@@ -906,6 +952,20 @@ mod tests {
             "{source}"
         );
         assert!(generate_widgets_module(&["Page-Layout"]).is_err());
+    }
+
+    #[test]
+    fn literals_use_style_dimensions_and_escape_other_braces() {
+        let yaml = "iface: container\nmodule_doc: X.\ndoc: X.\nprefix: X\n\
+                    style_prefix: x\nstyle_dimensions:\n  SIZES: [s, m]\nroot:\n  tag: div\n\
+                    \x20 attributes:\n    style: \"a {SIZES} {b} c\"\n";
+        let source = generate_widget(yaml, "x", "install").unwrap();
+        assert!(
+            source.contains("\"style\": \"a {sizes} {{b}} c\","),
+            "{source}"
+        );
+        assert!(source.contains("style.split('-').skip(1)"), "{source}");
+        assert!(source.contains("\"x-s\""), "{source}");
     }
 
     #[test]

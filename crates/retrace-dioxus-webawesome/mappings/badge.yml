@@ -1,0 +1,79 @@
+iface: container
+module_doc: "Badges: [`<wa-badge>`](https://webawesome.com/docs/components/badge)."
+doc: |-
+  Renders a badge as a `<wa-badge>`: a status, count, or label that draws attention to
+  the content beside it.
+
+  The style is `badge`, then the badge's variant and size, separated by hyphens, as in
+  `badge-brand-m` ([`CONTAINER_STYLE_BADGE_BRAND_M`]): see [`BADGE_STYLES`].  The size
+  is the badge's font size, Web Awesome's of that size.  The element's main slot is the
+  badge's content, its [`BADGE_SLOT_START`] slot is before the content, and its
+  [`BADGE_SLOT_END`] slot is after it: each is only filled when it has content.  Its
+  [`BADGE_PROP_APPEARANCE`], [`BADGE_PROP_PILL`], and [`BADGE_PROP_ATTENTION`]
+  properties are passed on when they are set, and its
+  [`class`](retrace_dioxus::PROP_CLASS) is the `wa-badge`'s.
+install:
+  - badge
+style_prefix: badge
+style_dimensions:
+  VARIANTS:
+    - neutral
+    - brand
+    - success
+    - warning
+    - danger
+  SIZES:
+    - xs
+    - s
+    - m
+    - l
+    - xl
+prefix: BADGE
+props:
+  PROP_CLASS:
+    name: class
+  PROP_APPEARANCE:
+    name: appearance
+    doc: |-
+      The property for a badge's appearance: one of Web Awesome's, `accent` (the
+      default), `filled`, `outlined`, or `filled-outlined`.
+  PROP_PILL:
+    name: pill
+    type: bool
+    doc: "The property for whether a badge has rounded ends: a Boolean."
+  PROP_ATTENTION:
+    name: attention
+    doc: |-
+      The property for an animation that draws attention to a badge: `none` (the
+      default), `pulse`, or `bounce`.
+slots:
+  SLOT_MAIN:
+    name: ""
+    doc: "the badge's content, `<wa-badge>`'s default slot."
+  SLOT_START:
+    name: start
+    doc: something placed before the badge's content, like an icon.
+  SLOT_END:
+    name: end
+    doc: something placed after the badge's content, like an icon.
+root:
+  tag: wa-badge
+  attributes:
+    class: PROP_CLASS
+    variant: VARIANTS
+    style: "font-size: var(--wa-font-size-{SIZES});"
+    appearance: PROP_APPEARANCE
+    pill: PROP_PILL
+    attention: PROP_ATTENTION
+  content:
+    - tag: span
+      when_slot: SLOT_START
+      slot: start
+      content:
+        - slot: SLOT_START
+    - slot: SLOT_MAIN
+    - tag: span
+      when_slot: SLOT_END
+      slot: end
+      content:
+        - slot: SLOT_END
