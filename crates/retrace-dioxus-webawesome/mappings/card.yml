@@ -1,0 +1,90 @@
+iface: container
+module_doc: "Cards: [`<wa-card>`](https://webawesome.com/docs/components/card)."
+doc: |-
+  Renders a card as a `<wa-card>`: related content and actions, grouped in a bordered
+  container, like a product, an article, or a user's profile.
+
+  The element's main slot is the card's main content, and each of its other slots,
+  named for `<wa-card>`'s slots, is that slot: see [`CARD_SLOTS`].  A slot is only
+  filled when it has content.  The [`CARD_PROP_APPEARANCE`] and
+  [`CARD_PROP_ORIENTATION`] properties are passed on when they are set, and the
+  [`class`](retrace_dioxus::PROP_CLASS) is the `wa-card`'s.
+install:
+  - card
+styles:
+  - card
+prefix: CARD
+props:
+  PROP_CLASS:
+    name: class
+  PROP_APPEARANCE:
+    name: appearance
+    doc: |-
+      The property for a card's appearance: one of Web Awesome's, `accent`, `filled`,
+      `outlined` (the default), `filled-outlined`, or `plain`.
+  PROP_ORIENTATION:
+    name: orientation
+    doc: |-
+      The property for a card's orientation: `vertical` (the default), with its media
+      above its content, or `horizontal`, with its media beside it and its actions at
+      the end.
+slots:
+  SLOT_MAIN:
+    name: ""
+    doc: "the card's main content, `<wa-card>`'s default slot."
+  SLOT_MEDIA:
+    name: media
+    doc: media, like an image, shown at the start of the card.
+  SLOT_HEADER:
+    name: header
+    doc: the card's header.
+  SLOT_HEADER_ACTIONS:
+    name: header-actions
+    doc: actions shown in the header of a vertical card.
+  SLOT_FOOTER:
+    name: footer
+    doc: the card's footer.
+  SLOT_FOOTER_ACTIONS:
+    name: footer-actions
+    doc: actions shown in the footer of a vertical card.
+  SLOT_ACTIONS:
+    name: actions
+    doc: actions shown at the end of a horizontal card.
+root:
+  tag: wa-card
+  attributes:
+    class: PROP_CLASS
+    appearance: PROP_APPEARANCE
+    orientation: PROP_ORIENTATION
+  content:
+    - tag: div
+      when_slot: SLOT_MEDIA
+      slot: media
+      content:
+        - slot: SLOT_MEDIA
+    - tag: div
+      when_slot: SLOT_HEADER
+      slot: header
+      content:
+        - slot: SLOT_HEADER
+    - tag: div
+      when_slot: SLOT_HEADER_ACTIONS
+      slot: header-actions
+      content:
+        - slot: SLOT_HEADER_ACTIONS
+    - tag: div
+      when_slot: SLOT_FOOTER
+      slot: footer
+      content:
+        - slot: SLOT_FOOTER
+    - tag: div
+      when_slot: SLOT_FOOTER_ACTIONS
+      slot: footer-actions
+      content:
+        - slot: SLOT_FOOTER_ACTIONS
+    - tag: div
+      when_slot: SLOT_ACTIONS
+      slot: actions
+      content:
+        - slot: SLOT_ACTIONS
+    - slot: SLOT_MAIN

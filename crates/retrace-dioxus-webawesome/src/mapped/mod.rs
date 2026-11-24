@@ -5,14 +5,20 @@
 //! editing it.
 
 mod button;
+mod card;
 mod page_layout;
+mod scroller;
 
 pub use button::*;
+pub use card::*;
 pub use page_layout::*;
+pub use scroller::*;
 
 /// Register every generated widget with `registration`, for all of its styles, and install
 /// what each is made of.
 pub(crate) fn register(registration: &mut dyn retrace_dioxus::DioxusAppRegistration) {
     button::register(registration);
+    card::register(registration);
     page_layout::register(registration);
+    scroller::register(registration);
 }
