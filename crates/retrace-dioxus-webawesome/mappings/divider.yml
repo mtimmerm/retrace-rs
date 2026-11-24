@@ -1,0 +1,38 @@
+iface: display
+module_doc: "Dividers: [`<wa-divider>`](https://webawesome.com/docs/components/divider)."
+doc: |-
+  Renders a divider as a `<wa-divider>`: a horizontal or vertical line that separates
+  or groups the elements around it.
+
+  The style is the divider's orientation: `divider-h` ([`DISPLAY_STYLE_DIVIDER_H`]) for
+  a horizontal line, or `divider-v` ([`DISPLAY_STYLE_DIVIDER_V`]) for a vertical one.
+  Its [`DIVIDER_PROP_TEXT`] is a label shown on the line, and its
+  [`DIVIDER_PROP_LABEL_PLACEMENT`] property is passed on when it is set, and its
+  [`class`](retrace_dioxus::PROP_CLASS) is the `wa-divider`'s.
+install:
+  - divider
+style_prefix: divider
+style_dimensions:
+  ORIENTATIONS:
+    h: horizontal
+    v: vertical
+prefix: DIVIDER
+props:
+  PROP_CLASS:
+    name: class
+  PROP_TEXT:
+    name: text
+    doc: "The property for a label shown on a divider's line: a string."
+  PROP_LABEL_PLACEMENT:
+    name: labelPlacement
+    doc: |-
+      The property for where a divider's label sits along its line: `start`, `center`
+      (the default), or `end`.
+root:
+  tag: wa-divider
+  attributes:
+    class: PROP_CLASS
+    orientation: ORIENTATIONS
+    label-placement: PROP_LABEL_PLACEMENT
+  content:
+    - text: PROP_TEXT

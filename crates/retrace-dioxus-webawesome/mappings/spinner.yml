@@ -1,0 +1,18 @@
+iface: display
+module_doc: "Spinners: [`<wa-spinner>`](https://webawesome.com/docs/components/spinner)."
+doc: |-
+  Renders a spinner as a `<wa-spinner>`: an operation is in progress, for an unknown
+  time.  Its size is the font size, which the app's CSS can set through its
+  [`class`](retrace_dioxus::PROP_CLASS), which is the `wa-spinner`'s.
+install:
+  - spinner
+styles:
+  - spinner
+prefix: SPINNER
+props:
+  PROP_CLASS:
+    name: class
+root:
+  tag: wa-spinner
+  attributes:
+    class: PROP_CLASS

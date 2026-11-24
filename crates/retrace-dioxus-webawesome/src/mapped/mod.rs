@@ -8,15 +8,23 @@ mod animation;
 mod badge;
 mod button;
 mod card;
+mod divider;
 mod page_layout;
+mod qr_code;
 mod scroller;
+mod skeleton;
+mod spinner;
 
 pub use animation::*;
 pub use badge::*;
 pub use button::*;
 pub use card::*;
+pub use divider::*;
 pub use page_layout::*;
+pub use qr_code::*;
 pub use scroller::*;
+pub use skeleton::*;
+pub use spinner::*;
 
 /// Register every generated widget with `registration`, for all of its styles, and install
 /// what each is made of.
@@ -25,6 +33,10 @@ pub(crate) fn register(registration: &mut dyn retrace_dioxus::DioxusAppRegistrat
     badge::register(registration);
     button::register(registration);
     card::register(registration);
+    divider::register(registration);
     page_layout::register(registration);
+    qr_code::register(registration);
     scroller::register(registration);
+    skeleton::register(registration);
+    spinner::register(registration);
 }

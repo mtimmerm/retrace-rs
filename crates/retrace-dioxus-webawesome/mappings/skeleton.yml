@@ -1,0 +1,27 @@
+iface: display
+module_doc: "Skeletons: [`<wa-skeleton>`](https://webawesome.com/docs/components/skeleton)."
+doc: |-
+  Renders a skeleton as a `<wa-skeleton>`: a placeholder shape where content will appear
+  once it has loaded.  It fills the width it's offered, and is at least 1rem high; the
+  app's CSS can give it another size or shape, through its
+  [`class`](retrace_dioxus::PROP_CLASS), which is the `wa-skeleton`'s.
+
+  Its [`SKELETON_PROP_EFFECT`] property is passed on when it is set.
+install:
+  - skeleton
+styles:
+  - skeleton
+prefix: SKELETON
+props:
+  PROP_CLASS:
+    name: class
+  PROP_EFFECT:
+    name: effect
+    doc: |-
+      The property for the effect that shows a skeleton is loading: `none` (the
+      default), `pulse`, or `sheen`.
+root:
+  tag: wa-skeleton
+  attributes:
+    class: PROP_CLASS
+    effect: PROP_EFFECT

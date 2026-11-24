@@ -1,0 +1,88 @@
+iface: display
+module_doc: "QR codes: [`<wa-qr-code>`](https://webawesome.com/docs/components/qr-code)."
+doc: |-
+  Renders a QR code as a `<wa-qr-code>`: a URL or other short text, its
+  [`QR_CODE_PROP_VALUE`], encoded as an image that a phone can scan.
+
+  Its [`QR_CODE_PROP_VALUE`], [`QR_CODE_PROP_LABEL`], [`QR_CODE_PROP_SIZE`],
+  [`QR_CODE_PROP_FILL`], [`QR_CODE_PROP_BACKGROUND`], [`QR_CODE_PROP_RADIUS`],
+  [`QR_CODE_PROP_ERROR_CORRECTION`], [`QR_CODE_PROP_IMAGE`],
+  [`QR_CODE_PROP_IMAGE_BACKGROUND`], [`QR_CODE_PROP_IMAGE_COVERAGE`], and
+  [`QR_CODE_PROP_IMAGE_PADDING`] properties are passed on when they are set, and its
+  [`class`](retrace_dioxus::PROP_CLASS) is the `wa-qr-code`'s.
+install:
+  - qr-code
+styles:
+  - qr-code
+prefix: QR_CODE
+props:
+  PROP_CLASS:
+    name: class
+  PROP_VALUE:
+    name: value
+    doc: "The property for the text that a QR code encodes, like a URL."
+  PROP_LABEL:
+    name: label
+    doc: |-
+      The property for a description of a QR code for assistive technologies.  Its
+      value is used unless this is set.
+  PROP_SIZE:
+    name: size
+    type: number
+    doc: "The property for the size of a QR code, in pixels: 128 by default."
+  PROP_FILL:
+    name: fill
+    doc: |-
+      The property for the color of a QR code's squares: any CSS color, but not a CSS
+      custom property.
+  PROP_BACKGROUND:
+    name: background
+    doc: |-
+      The property for the color behind a QR code's squares: any CSS color, or
+      `transparent`, but not a CSS custom property.
+  PROP_RADIUS:
+    name: radius
+    type: number
+    doc: |-
+      The property for how rounded the corners of a QR code's squares are: from 0 (the
+      default, square) to 0.5.
+  PROP_ERROR_CORRECTION:
+    name: errorCorrection
+    doc: |-
+      The property for a QR code's level of error correction, which lets it be read
+      when it is partly hidden or damaged: `L`, `M`, `Q`, or `H` (the default, the most).
+  PROP_IMAGE:
+    name: image
+    doc: "The property for the URL of an image to draw in the middle of a QR code, like a logo."
+  PROP_IMAGE_BACKGROUND:
+    name: imageBackground
+    doc: |-
+      The property for the color drawn behind a QR code's image: its background color
+      unless this is set.
+  PROP_IMAGE_COVERAGE:
+    name: imageCoverage
+    type: number
+    doc: |-
+      The property for the largest part of a QR code's size that its image covers: 0.5
+      by default.  The image hides squares, which error correction makes up for.
+  PROP_IMAGE_PADDING:
+    name: imagePadding
+    type: number
+    doc: |-
+      The property for the padding around a QR code's image.  Web Awesome 3.15 doesn't
+      use it.
+root:
+  tag: wa-qr-code
+  attributes:
+    class: PROP_CLASS
+    value: PROP_VALUE
+    label: PROP_LABEL
+    size: PROP_SIZE
+    fill: PROP_FILL
+    background: PROP_BACKGROUND
+    radius: PROP_RADIUS
+    error-correction: PROP_ERROR_CORRECTION
+    image: PROP_IMAGE
+    image-background: PROP_IMAGE_BACKGROUND
+    image-coverage: PROP_IMAGE_COVERAGE
+    image-padding: PROP_IMAGE_PADDING

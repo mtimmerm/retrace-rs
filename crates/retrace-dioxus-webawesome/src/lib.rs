@@ -56,6 +56,10 @@
 //! | Interface | Styles | Renderer |
 //! |---|---|---|
 //! | `button` | [`BUTTON_STYLES`]: each of the [`BUTTON_VARIANTS`] in each of the [`BUTTON_SIZES`], as in `neutral-xs` ([`BUTTON_STYLE_NEUTRAL_XS`]) | [`render_button`] |
+//! | `display` | `divider-h` and `divider-v` ([`DISPLAY_STYLE_DIVIDER_H`], [`DISPLAY_STYLE_DIVIDER_V`]): a horizontal or vertical line, with a [`DIVIDER_PROP_TEXT`] label | [`render_divider`] |
+//! | `display` | `qr-code` ([`DISPLAY_STYLE_QR_CODE`]): its [`QR_CODE_PROP_VALUE`] as a QR code | [`render_qr_code`] |
+//! | `display` | `skeleton` ([`DISPLAY_STYLE_SKELETON`]): a placeholder for content that is loading | [`render_skeleton`] |
+//! | `display` | `spinner` ([`DISPLAY_STYLE_SPINNER`]): an operation in progress | [`render_spinner`] |
 //! | `icon` | the icon's name: the [`VENDORED_ICONS`], as in `house` ([`ICON_HOUSE`]), and those the app [registers](register_icon) | [`render_icon`] |
 //! | `container` | `animation` ([`CONTAINER_STYLE_ANIMATION`]): content animated with one of Web Awesome's animations | [`render_animation`] |
 //! | `container` | [`BADGE_STYLES`]: `badge`, and each of the [`BADGE_VARIANTS`] in each of the [`BADGE_SIZES`], as in `badge-brand-m` ([`CONTAINER_STYLE_BADGE_BRAND_M`]) | [`render_badge`] |

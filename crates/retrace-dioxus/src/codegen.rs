@@ -51,7 +51,7 @@ pub struct WidgetMapping {
     /// with its values: the widget is registered for each combination of values, joined
     /// by `-`, as in `brand-m`.  The keys name the dimensions, as in `VARIANTS`.
     #[serde(default)]
-    pub style_dimensions: IndexMap<String, Vec<String>>,
+    pub style_dimensions: IndexMap<String, DimensionValues>,
     /// What the styles of the [`style_dimensions`](Self::style_dimensions) start with,
     /// before the first dimension's value, as in `badge` for `badge-brand-m`: for an
     /// interface whose other styles they would be confused with, such as a container's.
@@ -81,6 +81,26 @@ pub struct WidgetMapping {
     pub slots: IndexMap<String, SlotMapping>,
     /// The HTML element that the widget renders.
     pub root: TagNode,
+}
+
+/// The values of a style dimension: see [`WidgetMapping::style_dimensions`].
+#[derive(Debug, Deserialize)]
+#[serde(untagged)]
+pub enum DimensionValues {
+    /// The values, which are their attributes' values too.
+    List(Vec<String>),
+    /// The values, each with the attribute value it stands for, as in `h: horizontal`.
+    Map(IndexMap<String, String>),
+}
+
+impl DimensionValues {
+    /// The values, as they are in styles.
+    fn values(&self) -> Vec<&str> {
+        match self {
+            Self::List(values) => values.iter().map(String::as_str).collect(),
+            Self::Map(values) => values.keys().map(String::as_str).collect(),
+        }
+    }
 }
 
 /// A property that a widget passes on: see [`WidgetMapping::props`].
@@ -127,6 +147,16 @@ pub enum Node {
     Tag(Box<TagNode>),
     /// The content of a slot.
     Slot(SlotNode),
+    /// A property's text.
+    Text(TextNode),
+}
+
+/// A property's value as text, rendered in place: nothing if the property isn't set.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TextNode {
+    /// The property, one of the [`props`](WidgetMapping::props)' keys.
+    pub text: String,
 }
 
 /// An HTML element that a widget renders.
@@ -482,6 +512,7 @@ impl<'a> Generator<'a> {
             None => String::new(),
         };
         for (index, (key, values)) in m.style_dimensions.iter().enumerate() {
+            let values = values.values();
             let list = values
                 .iter()
                 .map(|v| format!("{v:?}"))
@@ -508,7 +539,7 @@ impl<'a> Generator<'a> {
                 .flat_map(|prefix| {
                     values.iter().map(move |value| {
                         if prefix.is_empty() {
-                            value.clone()
+                            (*value).to_owned()
                         } else {
                             format!("{prefix}-{value}")
                         }
@@ -691,7 +722,7 @@ impl<'a> Generator<'a> {
                 || node.events.values().any(|e| e.when.is_some())
                 || node.content.iter().any(|child| match child {
                     Node::Tag(tag) => uses(tag),
-                    Node::Slot(_) => false,
+                    Node::Slot(_) | Node::Text(_) => false,
                 })
         }
         uses(&self.mapping.root)
@@ -729,12 +760,30 @@ impl<'a> Generator<'a> {
                 }
                 None => self.out.push_str("    let mut parts = style.split('-');\n"),
             }
-            for key in m.style_dimensions.keys() {
-                let _ = writeln!(
-                    self.out,
-                    "    let {} = parts.next().unwrap_or_default();",
-                    key.to_lowercase()
-                );
+            for (key, values) in &m.style_dimensions {
+                let variable = key.to_lowercase();
+                match values {
+                    DimensionValues::List(_) => {
+                        let _ = writeln!(
+                            self.out,
+                            "    let {variable} = parts.next().unwrap_or_default();"
+                        );
+                    }
+                    DimensionValues::Map(values) => {
+                        let _ = writeln!(
+                            self.out,
+                            "    let {variable} = match parts.next().unwrap_or_default() {{"
+                        );
+                        for (value, attribute) in values {
+                            let _ = writeln!(self.out, "        {value:?} => {attribute:?},");
+                        }
+                        self.out.push_str(
+                            "        other => other,
+    };
+",
+                        );
+                    }
+                }
             }
         }
         if self.uses_enabled() {
@@ -865,6 +914,19 @@ impl<'a> Generator<'a> {
                         self.slot(&slot.slot)
                     );
                 }
+                Node::Text(text) => {
+                    if !self.mapping.props.contains_key(&text.text) {
+                        return Err(self.error(&format!(
+                            "renders the text of `{}`, which isn't one of its properties",
+                            text.text
+                        )));
+                    }
+                    let _ = writeln!(
+                        out,
+                        "{attributes}{{retrace_dioxus::text_attribute(&element, {})}}",
+                        self.constant(&text.text)
+                    );
+                }
             }
         }
         let _ = writeln!(out, "{indent}}}");
@@ -966,6 +1028,29 @@ mod tests {
         );
         assert!(source.contains("style.split('-').skip(1)"), "{source}");
         assert!(source.contains("\"x-s\""), "{source}");
+    }
+
+    #[test]
+    fn mapped_dimension_values_and_property_text_are_rendered() {
+        let yaml = "iface: display\nmodule_doc: X.\ndoc: X.\nprefix: X\n\
+                    style_dimensions:\n  SIDES:\n    h: horizontal\n    v: vertical\n\
+                    props:\n  PROP_TEXT:\n    name: text\nroot:\n  tag: div\n\
+                    \x20 attributes:\n    side: SIDES\n  content:\n    - text: PROP_TEXT\n";
+        let source = generate_widget(yaml, "x", "install").unwrap();
+        assert!(
+            source.contains("\"h\" => \"horizontal\",\n        \"v\" => \"vertical\","),
+            "{source}"
+        );
+        assert!(
+            source.contains("pub const X_SIDES: [&str; 2] = [\"h\", \"v\"];"),
+            "{source}"
+        );
+        assert!(
+            source.contains("{retrace_dioxus::text_attribute(&element, X_PROP_TEXT)}"),
+            "{source}"
+        );
+        let unknown = yaml.replace("- text: PROP_TEXT", "- text: PROP_OTHER");
+        assert!(generate_widget(&unknown, "x", "install").is_err());
     }
 
     #[test]
