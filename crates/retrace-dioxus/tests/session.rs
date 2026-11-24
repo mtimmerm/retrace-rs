@@ -16,8 +16,8 @@ use retrace::{
     WindowControl,
 };
 use retrace_dioxus::{
-    AppSession, DioxusAppRegistration, DioxusAppUiHost, ElementRef, Message, PROP_CLASS,
-    RetraceElement,
+    AppSession, BUTTON_STYLE_LINK, CONTAINER_STYLE_LINK, DioxusAppRegistration, DioxusAppUiHost,
+    ElementRef, Message, PROP_CLASS, PROP_HREF, PROP_STYLE, RetraceElement, TYPOGRAPHY_STYLES,
 };
 
 // ---------------------------------------------------------------------------
@@ -244,6 +244,77 @@ fn input_reaches_the_application_and_changes_render_again() {
         f.html()
     );
     assert!(f.errors().is_empty());
+}
+
+#[test]
+fn typographic_containers_wrap_their_content_in_their_elements() {
+    let ds = StandardElementDS::new();
+    let mut f = Fixture::new(move |site| {
+        let list = site.fragment();
+        for (style, _) in TYPOGRAPHY_STYLES {
+            ds.container(list.next(), style).content().text(style);
+        }
+    });
+    let html = f.html();
+    for (style, tag) in TYPOGRAPHY_STYLES {
+        let element = format!("<{tag}>{style}</{tag}>");
+        assert!(html.contains(&element), "{element} in {html}");
+    }
+    assert!(f.errors().is_empty(), "{:?}", f.errors());
+}
+
+#[test]
+fn typographic_containers_and_links_have_their_class_style_and_href() {
+    let ds = StandardElementDS::new();
+    let mut f = Fixture::new(move |site| {
+        let list = site.fragment();
+        let heading = ds.container(list.next(), "h2");
+        heading.set_prop(PROP_CLASS, "title".into());
+        heading.set_prop(PROP_STYLE, "color: red".into());
+        heading.content().text("Heading");
+        let link = ds.container(list.next(), CONTAINER_STYLE_LINK);
+        link.set_prop(PROP_HREF, "https://example.com".into());
+        link.content().text("Example");
+    });
+    let html = f.html();
+    assert!(
+        html.contains("<h2 class=\"title\" style=\"color: red\">Heading</h2>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<a href=\"https://example.com\">Example</a>"),
+        "{html}"
+    );
+    assert!(f.errors().is_empty(), "{:?}", f.errors());
+}
+
+#[test]
+fn a_link_button_is_an_a_that_acts_as_a_button() {
+    let ds = StandardElementDS::new();
+    let mut f = Fixture::new(move |site| {
+        let list = site.fragment();
+        let enabled = ds.button(list.next(), BUTTON_STYLE_LINK, "more");
+        enabled.label().text("More");
+        enabled.is_clicked();
+        // A button whose clicks aren't listened for is disabled.
+        ds.button(list.next(), BUTTON_STYLE_LINK, "less")
+            .label()
+            .text("Less");
+    });
+    let html = f.html();
+    assert!(
+        html.contains("<a data-retrace-id=\"2\" role=\"button\" href=\"#\">More</a>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<a data-retrace-id=\"3\" role=\"button\" aria-disabled=\"true\">Less</a>"),
+        "{html}"
+    );
+
+    // Its clicks reach the application.
+    let clicked = f.session.element(2).unwrap();
+    assert!(clicked.listens_for(INPUT_CLICK));
+    assert!(f.errors().is_empty(), "{:?}", f.errors());
 }
 
 #[test]

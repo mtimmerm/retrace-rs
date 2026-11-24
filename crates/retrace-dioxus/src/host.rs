@@ -7,13 +7,19 @@ use std::sync::Arc;
 use dioxus::prelude::*;
 #[cfg(not(feature = "desktop"))]
 use parking_lot::Mutex;
-use retrace::{ElementAppHandler, ElementUiHost, ErrorReporter, IFACE_CONTAINER, IFACE_WINDOW};
+use retrace::{
+    ElementAppHandler, ElementUiHost, ErrorReporter, IFACE_BUTTON, IFACE_CONTAINER, IFACE_WINDOW,
+};
 
 use crate::assets::InstalledAssets;
 use crate::index::RendererMap;
 use crate::renderer::DioxusRetraceRenderer;
 use crate::session::{AppSession, AppView};
 use crate::standard_containers::{render_col, render_row, render_stack};
+use crate::typography::{
+    BUTTON_STYLE_LINK, CONTAINER_STYLE_LINK, TYPOGRAPHY_STYLES, render_link, render_link_button,
+    render_typography,
+};
 use crate::windows::{render_layer, render_panel, render_popup};
 
 /// The [`ElementUiHost`] for Dioxus: presents an application with Dioxus, on whatever
@@ -21,11 +27,13 @@ use crate::windows::{render_layer, render_panel, render_popup};
 /// so on).
 ///
 /// Before running, [`register`](DioxusAppRegistration::register) a renderer for each exact
-/// `iface`/`style` combination that the application uses, beyond the standard
-/// containers (`container/row`, `container/col`, and `container/stack`; see
-/// [the standard containers](crate#the-standard-containers)), which are registered
-/// from the start.  An element without a renderer is reported to the host's error
-/// reporter and renders nothing.
+/// `iface`/`style` combination that the application uses, beyond those registered from
+/// the start: the standard containers (`container/row`, `container/col`, and
+/// `container/stack`; see [the standard containers](crate#the-standard-containers)),
+/// the [typographic containers](crate#the-typographic-containers), like
+/// `container/para` and `container/link`, and the
+/// [standard windows](crate#the-standard-windows).  An element without a renderer is
+/// reported to the host's error reporter and renders nothing.
 ///
 /// [`run`](ElementUiHost::run) launches Dioxus with the app filling its window.  To put
 /// a Retrace app inside a Dioxus UI of your own instead, make a [`session`](Self::session)
@@ -44,7 +52,7 @@ pub struct DioxusAppUiHost {
 
 impl DioxusAppUiHost {
     /// Create a host that reports errors to `error_reporter`, with the standard
-    /// containers registered.
+    /// containers, the typographic containers, and the standard windows registered.
     pub fn new(error_reporter: Arc<dyn ErrorReporter>) -> Self {
         let mut host = Self {
             renderers: Arc::default(),
@@ -55,6 +63,15 @@ impl DioxusAppUiHost {
         host.register(IFACE_CONTAINER, "row", Arc::new(render_row));
         host.register(IFACE_CONTAINER, "col", Arc::new(render_col));
         host.register(IFACE_CONTAINER, "stack", Arc::new(render_stack));
+        for (style, _) in TYPOGRAPHY_STYLES {
+            host.register(IFACE_CONTAINER, style, Arc::new(render_typography));
+        }
+        host.register(IFACE_CONTAINER, CONTAINER_STYLE_LINK, Arc::new(render_link));
+        host.register(
+            IFACE_BUTTON,
+            BUTTON_STYLE_LINK,
+            Arc::new(render_link_button),
+        );
         host.register(IFACE_WINDOW, "panel", Arc::new(render_panel));
         host.register(IFACE_WINDOW, "layer", Arc::new(render_layer));
         host.register(IFACE_WINDOW, "popup", Arc::new(render_popup));

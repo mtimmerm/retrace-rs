@@ -21,8 +21,10 @@
 //! need; an app enables its own platform instead.
 //!
 //! [`register_widgets`] also installs the parts of Web Awesome that the widgets use in
-//! the host, which puts them in every app the host presents: its default theme, and the
-//! module of each Web Awesome component that a widget is made of.  With them, it
+//! the host, which puts them in every app the host presents: its native styles, which
+//! style HTML's own elements, like the
+//! [typographic containers](retrace_dioxus#the-typographic-containers)', its default
+//! theme, and the module of each Web Awesome component that a widget is made of.  With them, it
 //! installs a stylesheet of the crate's own, which gives the app's root element (and
 //! desktop popups' windows) the theme's surface, text color, and font, and gives layers
 //! the same surface, to hide what's behind them, so the whole app has Web Awesome's

@@ -43,9 +43,13 @@ fn install_module(registration: &mut dyn DioxusAppRegistration, path: &str) {
     registration.install_script(&format!("{WEBAWESOME}/{path}"), true);
 }
 
-/// Install Web Awesome's default theme, which every widget is styled with, and the
-/// crate's stylesheet, which gives the app the theme's look around the widgets.
+/// Install Web Awesome's native styles, which style HTML's own elements, like the
+/// [typographic containers](retrace_dioxus#the-typographic-containers)' headings,
+/// paragraphs, and links, in the theme; its default theme, which every widget is styled
+/// with; and the crate's stylesheet, which gives the app the theme's look around the
+/// widgets.
 pub(crate) fn install_theme(registration: &mut dyn DioxusAppRegistration) {
+    install_stylesheet(registration, "styles/native.css");
     install_stylesheet(registration, "styles/themes/default.css");
     registration.install_stylesheet(&APP_STYLESHEET.to_string());
 }

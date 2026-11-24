@@ -81,6 +81,22 @@
 //! is a CSS value (`justify` is `justify-content`, or `justify-items` for a stack, and
 //! `align` is `align-items`).
 //!
+//! # The typographic containers
+//!
+//! The containers for text are registered from the start too: each wraps the content of
+//! its main slot in one of HTML's elements for text, with [`render_typography`].
+//! `para` is a paragraph (`<p>`), `h1` to `h6` are headings, `b` is strong importance
+//! (`<strong>`), `i` is emphasis (`<em>`), and `blockquote`, `q`, `cite`, `code`,
+//! `small`, `span`, `div`, `mark`, `sub`, and `sup` are the elements of those names:
+//! see [`TYPOGRAPHY_STYLES`].  [`render_link`] renders `link`, a link (`<a>`) to its
+//! [`href`](PROP_HREF).  Each has its [`class`](PROP_CLASS), and its
+//! [`style`](PROP_STYLE), CSS declarations like an HTML `style` attribute.  How they
+//! look is up to the app's CSS, or its widget library's.
+//!
+//! The `button` style `link` ([`BUTTON_STYLE_LINK`]) is registered from the start too:
+//! [`render_link_button`] renders a button as an `<a>` that acts as one, for a button
+//! that looks like a link.
+//!
 //! # The standard windows
 //!
 //! The `window` elements are registered from the start too: [`render_panel`] embeds a
@@ -111,6 +127,7 @@ mod index;
 mod renderer;
 mod session;
 mod standard_containers;
+mod typography;
 mod windows;
 
 pub use attributes::*;
@@ -123,4 +140,5 @@ pub use index::*;
 pub use renderer::*;
 pub use session::*;
 pub use standard_containers::*;
+pub use typography::*;
 pub use windows::*;
