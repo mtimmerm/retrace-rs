@@ -1,30 +1,27 @@
 iface: selection
-module_doc: "Radios: [`<wa-radio>`](https://webawesome.com/docs/components/radio)."
+module_doc: |-
+  Radio buttons: native `<input type="radio">`s, which Web Awesome's native styles give
+  the look of its [`<wa-radio>`](https://webawesome.com/docs/components/radio).
 doc: |-
-  Renders an option of a selection group as a `<wa-radio>`, in a
-  [`<wa-radio-group>`](crate::render_radio_group): a radio button in the `radio` style
-  ([`SELECTION_STYLE_RADIO`]), or a button joined to the others in the `segmented`
-  style ([`SELECTION_STYLE_SEGMENTED`]).
+  Renders an option of a selection group as a native `<input type="radio">`, in a
+  [radio group](crate::render_radio_group): the `radio` style
+  ([`SELECTION_STYLE_RADIO`]).  It has the name that its group provides, which its
+  group's other radio buttons have too, so that checking it unchecks them.
 
-  The radio's value is its element's ID, and it is checked when its element's value
-  is `true`.  The element's icon and label slots are the radio's label, and the text
-  of its description slot is the radio's `aria-description` (elements in the slot are
-  left out).  Its help and error slots aren't shown.  The
-  [`class`](retrace_dioxus::PROP_CLASS) is the `wa-radio`'s.
+  The radio button's value is its element's ID, and it is checked when its element's
+  value is `true`.  It is in a `<label>` with the element's icon and label slots after
+  it, and the text of its description slot is its `aria-description` (elements in the
+  slot are left out).  Its help and error slots aren't shown.  The
+  [`class`](retrace_dioxus::PROP_CLASS) is the `<label>`'s.
 
-  The radio reports the user's changes to it when the application listens for them:
-  the crate's script reports them through the presenter's
-  [DOM event channel](retrace_dioxus::dom_events), since Dioxus can't read them.  It
-  is disabled when its element isn't enabled.  It reports the focus coming and going
-  when the application listens for them, and takes the focus when the application
-  asks it to.
+  The radio button reports the user's checking it when the application listens for it:
+  the group's option that was checked before is unchecked by the group, in the build
+  that follows.  It is disabled when its element isn't enabled.  It reports the focus
+  coming and going when the application listens for them, and takes the focus when the
+  application asks it to.
 focusable: true
-install:
+styles:
   - radio
-style_dimensions:
-  APPEARANCES:
-    radio: default
-    segmented: button
 prefix: RADIO
 props:
   PROP_CLASS:
@@ -34,26 +31,29 @@ props:
   PROP_VALUE:
     name: value
 enable_prop: enabled
-reports:
-  checked:
-    value: bool
-    send_value: "="
-    set_prop: PROP_VALUE
 root:
-  tag: wa-radio
+  tag: label
   attributes:
-    data-retrace-id: [id]
-    class: [prop, PROP_CLASS]
-    appearance: [dimension, APPEARANCES]
-    value: [prop, PROP_ID]
-    data-retrace-checked: [bool, [prop, PROP_VALUE]]
-    disabled: [not, [enabled]]
-    aria-description: [slot, description]
-  events:
-    focus:
-      send_event: "f+"
-    blur:
-      send_event: "f-"
+    class: ["...", retrace-radio, [prop, PROP_CLASS]]
   content:
+    - tag: input
+      attributes:
+        data-retrace-id: [id]
+        type: radio
+        name: [context, group]
+        value: [prop, PROP_ID]
+        checked: [bool, [prop, PROP_VALUE]]
+        disabled: [not, [enabled]]
+        aria-description: [slot, description]
+      events:
+        # A radio button only changes when it is checked.
+        change:
+          value: checked
+          send_value: "="
+          set_prop: PROP_VALUE
+        focus:
+          send_event: "f+"
+        blur:
+          send_event: "f-"
     - slot: icon
     - slot: label

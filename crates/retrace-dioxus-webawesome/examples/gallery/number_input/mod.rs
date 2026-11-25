@@ -1,5 +1,5 @@
-//! Number inputs: `<wa-number-input>`, in the `spinner` style, and `<wa-slider>`, in the
-//! `slider` style.
+//! Number inputs: a native number input, in the `spinner` style, and a native range
+//! input, in the `slider` style, both in Web Awesome's native style.
 //!
 //! A number input and a slider show the same number: each follows the other, through
 //! the application.  The demo has no state of its own: the number is the inputs'.
@@ -9,7 +9,6 @@ use std::sync::Arc;
 use retrace::{ChildPosition, DisplayControlExt, EncapsulatedComponent, StandardDS};
 use retrace_dioxus_webawesome::{
     NUMBER_INPUT_STYLE_SLIDER, NUMBER_INPUT_STYLE_SPINNER, SLIDER_PROP_STEP,
-    SLIDER_PROP_WITH_MARKERS, SLIDER_PROP_WITH_TOOLTIP,
 };
 
 use crate::common::GalleryDS;
@@ -39,8 +38,6 @@ impl EncapsulatedComponent for NumberInputDemo {
         let props = ds.section(column.next(), "Properties");
         let row = ds.row(props.next(), 16.0);
         let step = ds.number_field(row.next(), "step", "Slider step", 1.0, 25.0, 5.0);
-        let markers = ds.checkbox_field(row.next(), "markers", "Markers", false);
-        let tooltip = ds.checkbox_field(row.next(), "tooltip", "Tooltip", true);
         let enabled = ds.checkbox_field(row.next(), "enabled", "Enabled", true);
 
         // The minimum and maximum are fixed when an input is made, like its style.
@@ -65,8 +62,6 @@ impl EncapsulatedComponent for NumberInputDemo {
         );
         slider.label().text("Volume");
         slider.set_number(SLIDER_PROP_STEP, step.value());
-        slider.set_bool(SLIDER_PROP_WITH_MARKERS, markers.value() == Some(true));
-        slider.set_bool(SLIDER_PROP_WITH_TOOLTIP, tooltip.value() == Some(true));
         let enabled = enabled.value() == Some(true);
         spinner.set_enabled(enabled);
         slider.set_enabled(enabled);

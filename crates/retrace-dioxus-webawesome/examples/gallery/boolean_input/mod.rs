@@ -1,5 +1,5 @@
-//! Boolean inputs: `<wa-checkbox>`, in the `checkbox` style, and `<wa-switch>`, in the
-//! `switch` style.
+//! Boolean inputs: a native check box, in the `checkbox` style, and `<wa-switch>`, in
+//! the `switch` style.
 //!
 //! A check box and a switch, side by side, show their values; buttons set them from the
 //! application's side.  The inputs hold their own values, so the demo needs no state.

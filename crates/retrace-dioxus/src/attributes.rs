@@ -7,7 +7,10 @@
 //! An attribute whose property isn't set is left out, so the component's default
 //! applies.
 
+use std::rc::Rc;
+
 use dioxus::core::AttributeValue;
+use dioxus::prelude::{try_consume_context, use_context_provider};
 use retrace::PropValue;
 
 use crate::element::ElementRef;
@@ -126,4 +129,42 @@ pub fn first_truthy<'a, const N: usize>(values: [PropValue<'a>; N]) -> PropValue
 /// there is none.
 pub fn slot_value(element: &ElementRef, slot: &str) -> PropValue<'static> {
     slot_text(element, slot).map_or(PropValue::Null, PropValue::String)
+}
+
+/// The values that widgets provide to the widgets in them, by name: see
+/// [`provide_values`].
+#[derive(Clone, Default)]
+struct ProvidedValues(Rc<Vec<(&'static str, PropValue<'static>)>>);
+
+/// Provide `values`, by name, to the widgets rendered in the calling widget, which read
+/// them with [`context_value`], along with those that the widgets around it provide,
+/// unless it provides a value with the same name.  A radio group provides the name that
+/// its radio buttons share, for one.
+///
+/// It is a hook, which a renderer calls as it renders, every time: the values are those
+/// of the first time.
+pub fn provide_values(values: &[(&'static str, PropValue<'_>)]) {
+    let outer = try_consume_context::<ProvidedValues>();
+    use_context_provider(|| {
+        let mut all: Vec<_> = outer.map(|outer| (*outer.0).clone()).unwrap_or_default();
+        for (name, value) in values {
+            all.retain(|(n, _)| n != name);
+            all.push((name, value.clone_static()));
+        }
+        ProvidedValues(Rc::new(all))
+    });
+}
+
+/// The value named `name` that a widget around the calling widget
+/// [provides](provide_values), or null if none does.
+pub fn context_value(name: &str) -> PropValue<'static> {
+    try_consume_context::<ProvidedValues>()
+        .and_then(|values| {
+            values
+                .0
+                .iter()
+                .find(|(n, _)| *n == name)
+                .map(|(_, value)| value.clone())
+        })
+        .unwrap_or(PropValue::Null)
 }

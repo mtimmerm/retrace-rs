@@ -1,5 +1,5 @@
-//! Selection groups: `<wa-radio-group>`, whose options are `<wa-radio>`s, in the
-//! `radio` and `segmented` styles.
+//! Selection groups: native radio buttons, in the `radio` style, and a `<wa-radio-group>`
+//! of `<wa-radio>` buttons, in the `segmented` style.
 //!
 //! A group of the chosen style shows what is selected; a button selects an option from
 //! the application's side.  The group holds what is selected, so the demo needs no
@@ -11,8 +11,8 @@ use retrace::{
     ChildPosition, DisplayControlExt, EncapsulatedComponent, SelectionControlExt, StandardDS,
 };
 use retrace_dioxus_webawesome::{
-    RADIO_GROUP_PROP_ORIENTATION, RADIO_GROUP_PROP_SIZE, SELECTION_GROUP_STYLE_RADIO,
-    SELECTION_GROUP_STYLE_SEGMENTED,
+    RADIO_GROUP_PROP_ORIENTATION, RADIO_GROUP_PROP_SIZE, SEGMENTED_GROUP_PROP_ORIENTATION,
+    SEGMENTED_GROUP_PROP_SIZE, SELECTION_GROUP_STYLE_RADIO, SELECTION_GROUP_STYLE_SEGMENTED,
 };
 
 use crate::common::GalleryDS;
@@ -68,16 +68,21 @@ impl EncapsulatedComponent for SelectionDemo {
         // another style replaces the group, and its options start over.
         let group = ds.selection(place, style, "flavor", false);
         group.label().text("Flavor");
+        // The radio group is native, and the segmented group is Web Awesome's: each
+        // widget has property constants of its own, even where their names are the
+        // same.
+        let (orientation_prop, size_prop) = if style == SELECTION_GROUP_STYLE_RADIO {
+            (RADIO_GROUP_PROP_ORIENTATION, RADIO_GROUP_PROP_SIZE)
+        } else {
+            (SEGMENTED_GROUP_PROP_ORIENTATION, SEGMENTED_GROUP_PROP_SIZE)
+        };
         group.set_str(
-            RADIO_GROUP_PROP_ORIENTATION,
+            orientation_prop,
             orientation
                 .first_chosen(&ORIENTATIONS)
                 .unwrap_or("vertical"),
         );
-        group.set_str(
-            RADIO_GROUP_PROP_SIZE,
-            size.first_chosen(&SIZES).unwrap_or("m"),
-        );
+        group.set_str(size_prop, size.first_chosen(&SIZES).unwrap_or("m"));
         for flavor in FLAVORS {
             let option = group.add_option(flavor, flavor == "Vanilla");
             option.label().text(flavor);

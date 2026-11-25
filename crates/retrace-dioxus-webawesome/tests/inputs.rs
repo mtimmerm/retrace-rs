@@ -4,7 +4,8 @@ use retrace::{DisplayControlExt, StandardDS, StandardElementDS};
 use retrace_dioxus_webawesome::{
     BOOLEAN_INPUT_STYLE_CHECKBOX, BOOLEAN_INPUT_STYLE_SWITCH, INPUT_PROP_APPEARANCE,
     INPUT_PROP_PILL, INPUT_PROP_SIZE, NUMBER_INPUT_STYLE_SLIDER, NUMBER_INPUT_STYLE_SPINNER,
-    SELECTION_GROUP_STYLE_SEGMENTED, STRING_INPUT_STYLE_MULTILINE, STRING_INPUT_STYLE_PASSWORD,
+    SELECTION_GROUP_STYLE_RADIO, SELECTION_GROUP_STYLE_SEGMENTED, STRING_INPUT_STYLE_MULTILINE,
+    STRING_INPUT_STYLE_PASSWORD,
 };
 
 mod common;
@@ -44,7 +45,7 @@ fn a_string_input_is_a_native_input_of_its_type_in_a_field() {
 }
 
 #[test]
-fn a_multiline_string_input_is_a_wa_textarea() {
+fn a_multiline_string_input_is_a_native_textarea() {
     let ds = StandardElementDS::new();
     let (html, errors) = render(move |site| {
         let input = ds.string_input(site, STRING_INPUT_STYLE_MULTILINE, "notes", false, "");
@@ -53,8 +54,9 @@ fn a_multiline_string_input_is_a_wa_textarea() {
     });
     assert!(
         html.contains(
-            "<wa-textarea data-retrace-id=\"1\" value=\"\" disabled=true>\
-             </wa-textarea>"
+            "<div class=\"retrace-field wa-size-m\"><textarea id=\"retrace-1\" \
+             data-retrace-id=\"1\" class=\"wa-outlined\" value=\"\" disabled=true>\
+             </textarea></div>"
         ),
         "{html}"
     );
@@ -62,7 +64,7 @@ fn a_multiline_string_input_is_a_wa_textarea() {
 }
 
 #[test]
-fn boolean_inputs_are_wa_checkboxes_and_switches() {
+fn boolean_inputs_are_native_checkboxes_and_wa_switches() {
     let ds = StandardElementDS::new();
     let (html, errors) = render(move |site| {
         let list = ds.container(site, "col").content().fragment();
@@ -85,26 +87,23 @@ fn boolean_inputs_are_wa_checkboxes_and_switches() {
         switch.label().text("Switch");
         switch.is_changed();
     });
-    // The label is the default slot.
+    // The check box's label follows it, in a `<label>`.
     assert!(
         html.contains(
-            "<wa-checkbox data-retrace-id=\"2\" checked=true>\
-             Check</wa-checkbox>"
+            "<div class=\"retrace-field wa-size-m\"><label><input id=\"retrace-2\" \
+             data-retrace-id=\"2\" type=\"checkbox\" checked=true/>Check</label></div>"
         ),
         "{html}"
     );
     assert!(
-        html.contains(
-            "<wa-switch data-retrace-id=\"3\">\
-             Switch</wa-switch>"
-        ),
+        html.contains("<wa-switch data-retrace-id=\"3\">Switch</wa-switch>"),
         "{html}"
     );
     assert!(errors.is_empty(), "{errors:?}");
 }
 
 #[test]
-fn number_inputs_are_wa_number_inputs_and_sliders() {
+fn number_inputs_are_native_number_and_range_inputs() {
     let ds = StandardElementDS::new();
     let (html, errors) = render(move |site| {
         let list = ds.container(site, "col").content().fragment();
@@ -130,11 +129,43 @@ fn number_inputs_are_wa_number_inputs_and_sliders() {
         slider.is_changed();
     });
     assert!(
-        html.contains("<wa-number-input data-retrace-id=\"2\" value=\"2.5\" min=\"0\" max=\"10\">"),
+        html.contains(
+            "<input id=\"retrace-2\" data-retrace-id=\"2\" type=\"number\" \
+             class=\"wa-outlined\" value=\"2.5\" min=\"0\" max=\"10\"/>"
+        ),
         "{html}"
     );
     assert!(
-        html.contains("<wa-slider data-retrace-id=\"3\" value=\"50\" min=\"0\" max=\"100\">"),
+        html.contains(
+            "<input id=\"retrace-3\" data-retrace-id=\"3\" type=\"range\" value=\"50\" \
+             min=\"0\" max=\"100\"/>"
+        ),
+        "{html}"
+    );
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn a_radio_group_is_a_fieldset_of_native_radios_that_share_its_name() {
+    let ds = StandardElementDS::new();
+    let (html, errors) = render(move |site| {
+        let group = ds.selection(site, SELECTION_GROUP_STYLE_RADIO, "color", false);
+        group.label().text("Color");
+        for value in ["red", "green"] {
+            let option = group.add_option(value, value == "green");
+            option.label().text(value);
+            option.is_changed();
+        }
+    });
+    // The group provides its name to its radios.
+    assert!(
+        html.contains(
+            "<fieldset class=\"retrace-radio-group wa-size-m\"><legend>Color</legend>\
+             <label class=\"retrace-radio\"><input data-retrace-id=\"2\" type=\"radio\" \
+             name=\"retrace-1\" value=\"color-red\"/>red</label>\
+             <label class=\"retrace-radio\"><input data-retrace-id=\"3\" type=\"radio\" \
+             name=\"retrace-1\" value=\"color-green\" checked=true/>green</label></fieldset>"
+        ),
         "{html}"
     );
     assert!(errors.is_empty(), "{errors:?}");

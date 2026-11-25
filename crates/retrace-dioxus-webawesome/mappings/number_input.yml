@@ -1,29 +1,30 @@
 iface: numberInput
-module_doc: "Number inputs: [`<wa-number-input>`](https://webawesome.com/docs/components/number-input)."
+module_doc: |-
+  Number inputs: native `<input type="number">`s, which Web Awesome's native styles give
+  the look of its [`<wa-number-input>`](https://webawesome.com/docs/components/number-input).
 doc: |-
-  Renders a number input as a `<wa-number-input>`: a number, typed in or stepped up and
-  down with its buttons, between its element's minimum and maximum values.
+  Renders a number input as a native `<input type="number">`, which Web Awesome's
+  native styles give the look of its `<wa-number-input>`: a number, typed in or
+  stepped up and down, between its element's minimum and maximum values.
 
-  The element's label slot is the input's label, and its help and error slots are its
-  hint, the error after the help.  The text of the description slot is its title,
-  which assistive technologies read as its description (and which shows as a
-  tooltip): the component takes it as an attribute, so elements in the slot are left
-  out.  A number input has no placeholder slot: the placeholder is the
-  [`NUMBER_INPUT_PROP_PLACEHOLDER`] property.  The
-  [`NUMBER_INPUT_PROP_STEP`], [`NUMBER_INPUT_PROP_APPEARANCE`],
-  [`NUMBER_INPUT_PROP_SIZE`], [`NUMBER_INPUT_PROP_PILL`], and
-  [`NUMBER_INPUT_PROP_WITHOUT_STEPPERS`] properties are passed on when they are set, and
-  the [`class`](retrace_dioxus::PROP_CLASS) is the `wa-number-input`'s.
+  The input is in a field, with the element's label slot in a `<label>` above it, and
+  its help and error slots below it, as its hint, the error after the help.  An input
+  with an error is invalid, in Web Awesome's danger color.  The text of the
+  description slot is the input's title, which assistive technologies read as its
+  description (and which shows as a tooltip): elements in the slot are left out.  A
+  number input has no placeholder slot: the placeholder is the
+  [`NUMBER_INPUT_PROP_PLACEHOLDER`] property.
+
+  The [`NUMBER_INPUT_PROP_APPEARANCE`], [`NUMBER_INPUT_PROP_SIZE`], and
+  [`NUMBER_INPUT_PROP_PILL`] properties are Web Awesome's classes for them, the
+  [`NUMBER_INPUT_PROP_STEP`] property is passed on when it is set, and the
+  [`class`](retrace_dioxus::PROP_CLASS) is the field's.
 
   The input shows its element's value, and reports the user's changes to it, when the
-  application listens for them and the text is a number: the crate's script reports
-  them through the presenter's [DOM event channel](retrace_dioxus::dom_events), since
-  Dioxus can't read them.  It is disabled when its element
-  isn't enabled.  It reports the focus coming and going when the application listens
-  for them, and takes the focus when the application asks it to.
+  application listens for them and the text is a number.  It is disabled when its
+  element isn't enabled.  It reports the focus coming and going when the application
+  listens for them, and takes the focus when the application asks it to.
 focusable: true
-install:
-  - number-input
 styles:
   - spinner
 prefix: NUMBER_INPUT
@@ -58,56 +59,61 @@ props:
   PROP_PLACEHOLDER:
     name: placeholder
     doc: "The property for the text a number input shows when it is empty."
-  PROP_WITHOUT_STEPPERS:
-    name: withoutSteppers
-    doc: |-
-      The property for whether a number input's buttons that step it up and down are
-      hidden: a Boolean.
 enable_prop: enabled
-reports:
-  value:
-    value: number
-    send_value: "="
-    set_prop: PROP_VALUE
 root:
-  tag: wa-number-input
+  tag: div
   attributes:
-    data-retrace-id: [id]
-    class: [prop, PROP_CLASS]
-    value: [prop, PROP_VALUE]
-    min: [prop, PROP_MIN_VALUE]
-    max: [prop, PROP_MAX_VALUE]
-    step: [prop, PROP_STEP]
-    required: [prop, PROP_REQUIRED]
-    disabled: [not, [enabled]]
-    appearance: [prop, PROP_APPEARANCE]
-    size: [prop, PROP_SIZE]
-    pill: [flag, [prop, PROP_PILL]]
-    placeholder: [prop, PROP_PLACEHOLDER]
-    without-steppers: [flag, [prop, PROP_WITHOUT_STEPPERS]]
-    title: [slot, description]
-  events:
-    focus:
-      send_event: "f+"
-    blur:
-      send_event: "f-"
+    class:
+      - "..."
+      - retrace-field
+      - [concat, "wa-size-", [or, [prop, PROP_SIZE], m]]
+      - [if, [has, error], wa-invalid]
+      - [prop, PROP_CLASS]
   content:
-    - tag: span
+    - tag: label
       when: [has, label]
       attributes:
-        slot: label
+        for: [concat, "retrace-", [id]]
       content:
         - slot: label
-    - tag: span
-      when: [has, help]
+    - tag: input
       attributes:
-        slot: hint
+        id: [concat, "retrace-", [id]]
+        data-retrace-id: [id]
+        type: number
+        class:
+          - "..."
+          - [match, [prop, PROP_APPEARANCE], filled, wa-filled, filled-outlined, "wa-filled wa-outlined", wa-outlined]
+          - [if, [prop, PROP_PILL], wa-pill]
+        value: [prop, PROP_VALUE]
+        min: [prop, PROP_MIN_VALUE]
+        max: [prop, PROP_MAX_VALUE]
+        step: [prop, PROP_STEP]
+        placeholder: [prop, PROP_PLACEHOLDER]
+        title: [slot, description]
+        required: [bool, [prop, PROP_REQUIRED]]
+        disabled: [not, [enabled]]
+        aria-invalid: [if, [has, error], "true"]
+        aria-describedby: [if, [or, [has, help], [has, error]], [concat, "retrace-", [id], "-hint"]]
+      events:
+        input:
+          value: number
+          send_value: "="
+          set_prop: PROP_VALUE
+        focus:
+          send_event: "f+"
+        blur:
+          send_event: "f-"
+    - tag: div
+      when: [or, [has, help], [has, error]]
+      attributes:
+        id: [concat, "retrace-", [id], "-hint"]
+        class: retrace-hint
       content:
         - slot: help
-    - tag: span
-      when: [has, error]
-      attributes:
-        slot: hint
-        class: retrace-error
-      content:
-        - slot: error
+        - tag: span
+          when: [has, error]
+          attributes:
+            class: retrace-error
+          content:
+            - slot: error

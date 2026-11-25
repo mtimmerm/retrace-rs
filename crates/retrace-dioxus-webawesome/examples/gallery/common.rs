@@ -104,7 +104,7 @@ use retrace_dioxus::{PROP_ALIGN, PROP_CLASS, PROP_GAP, PROP_STYLE};
 use retrace_dioxus_webawesome::{
     BOOLEAN_INPUT_STYLE_CHECKBOX, BUTTON_STYLE_NEUTRAL_S, CARD_SLOT_HEADER, CONTAINER_STYLE_CARD,
     INPUT_PROP_SIZE, NUMBER_INPUT_PROP_SIZE, NUMBER_INPUT_STYLE_SPINNER,
-    RADIO_GROUP_PROP_ORIENTATION, RADIO_GROUP_PROP_SIZE, SELECTION_GROUP_STYLE_SEGMENTED,
+    SEGMENTED_GROUP_PROP_ORIENTATION, SEGMENTED_GROUP_PROP_SIZE, SELECTION_GROUP_STYLE_SEGMENTED,
     STRING_INPUT_STYLE_TEXT,
 };
 
@@ -313,8 +313,8 @@ impl GalleryDS {
         // One choice at a time: selecting one turns the previous one off.
         let group = self.selection(site, SELECTION_GROUP_STYLE_SEGMENTED, id, false);
         group.label().text(label);
-        group.init_str(RADIO_GROUP_PROP_ORIENTATION, "horizontal");
-        group.init_str(RADIO_GROUP_PROP_SIZE, "s");
+        group.init_str(SEGMENTED_GROUP_PROP_ORIENTATION, "horizontal");
+        group.init_str(SEGMENTED_GROUP_PROP_SIZE, "s");
         for choice in choices {
             let option = group.add_option(choice, *choice == default_value);
             option.label().text(choice);

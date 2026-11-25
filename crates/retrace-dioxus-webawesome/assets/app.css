@@ -39,3 +39,30 @@
 .retrace-hint .retrace-error {
   display: block;
 }
+
+/*
+ * A native radio group: its options in a column, or a row, without the border of an
+ * ordinary fieldset, and its legend like a form control's label.
+ */
+.retrace-radio-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wa-space-xs);
+  margin: 0;
+  padding: 0;
+  border: none;
+
+  &.retrace-horizontal {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: var(--wa-space-m);
+  }
+
+  & > legend {
+    margin-block-end: 0.5em;
+    padding: 0;
+    color: var(--wa-form-control-label-color);
+    font-weight: var(--wa-form-control-label-font-weight);
+    line-height: var(--wa-form-control-label-line-height);
+  }
+}

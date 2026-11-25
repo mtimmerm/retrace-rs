@@ -1,5 +1,5 @@
-//! Text inputs: `<wa-input>`, in a style for each of its types, and `<wa-textarea>`, in
-//! the `multiline` style.
+//! Text inputs: a native `<input>`, in a style for each of its types, and a native
+//! `<textarea>`, in the `multiline` style, both in Web Awesome's native style.
 //!
 //! One input of the chosen style, whose content and properties can be changed, shows
 //! what the user types.  The input holds its own value, so the demo needs no state.

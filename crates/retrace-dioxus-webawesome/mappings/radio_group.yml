@@ -1,22 +1,21 @@
 iface: selection+
-module_doc: "Radio groups: [`<wa-radio-group>`](https://webawesome.com/docs/components/radio-group)."
+module_doc: |-
+  Radio groups: native `<fieldset>`s of radio buttons, which Web Awesome's native styles
+  give the look of its [`<wa-radio-group>`](https://webawesome.com/docs/components/radio-group).
 doc: |-
-  Renders a selection group as a `<wa-radio-group>`: options of which the user picks
-  one.  The group's options, in its main slot, are [`<wa-radio>`](crate::render_radio)s,
-  in the same style: `radio` ([`SELECTION_GROUP_STYLE_RADIO`]) for radio buttons, or
-  `segmented` ([`SELECTION_GROUP_STYLE_SEGMENTED`]) for buttons joined together.
+  Renders a selection group as a native `<fieldset>` of radio buttons, of which the user
+  picks one: the `radio` style ([`SELECTION_GROUP_STYLE_RADIO`]).  The group's options,
+  in its main slot, are [radio buttons](crate::render_radio), in the same style, which
+  share a name that the group provides, so that checking one unchecks the others, and
+  the arrow keys move between them.
 
-  The element's label slot is the group's label.  Its icon and description slots aren't
-  shown.  The [`RADIO_GROUP_PROP_ORIENTATION`] and [`RADIO_GROUP_PROP_SIZE`] properties
-  are passed on when they are set, and the [`class`](retrace_dioxus::PROP_CLASS) is the
-  `wa-radio-group`'s.  The group checks the option that the application selects, and
-  the crate's script keeps the radio group's own value that option's; the options
-  report the user's changes.
-install:
-  - radio-group
+  The element's label slot is the group's `<legend>`, and the text of its description
+  slot is its `aria-description` (elements in the slot are left out).  Its icon slot
+  isn't shown.  The [`RADIO_GROUP_PROP_ORIENTATION`] and [`RADIO_GROUP_PROP_SIZE`]
+  properties are classes of the group's, and the [`class`](retrace_dioxus::PROP_CLASS)
+  is the `<fieldset>`'s.
 styles:
   - radio
-  - segmented
 prefix: RADIO_GROUP
 props:
   PROP_CLASS:
@@ -31,17 +30,22 @@ props:
     doc: |-
       The property for the size of a radio group's options: `xs`, `s`, `m` (the
       default), `l`, or `xl`.
+provides:
+  # The name that the group's radio buttons share.
+  group: [concat, "retrace-", [id]]
 root:
-  tag: wa-radio-group
+  tag: fieldset
   attributes:
-    class: [prop, PROP_CLASS]
-    orientation: [prop, PROP_ORIENTATION]
-    size: [prop, PROP_SIZE]
+    class:
+      - "..."
+      - retrace-radio-group
+      - [concat, "wa-size-", [or, [prop, PROP_SIZE], m]]
+      - [if, [eq, [prop, PROP_ORIENTATION], horizontal], retrace-horizontal]
+      - [prop, PROP_CLASS]
+    aria-description: [slot, description]
   content:
-    - tag: span
+    - tag: legend
       when: [has, label]
-      attributes:
-        slot: label
       content:
         - slot: label
     - slot: ""

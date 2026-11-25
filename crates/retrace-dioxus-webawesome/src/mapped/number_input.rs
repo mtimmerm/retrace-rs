@@ -1,4 +1,5 @@
-//! Number inputs: [`<wa-number-input>`](https://webawesome.com/docs/components/number-input).
+//! Number inputs: native `<input type="number">`s, which Web Awesome's native styles give
+//! the look of its [`<wa-number-input>`](https://webawesome.com/docs/components/number-input).
 //!
 //! Generated from the widget mapping `number_input.yml`: edit the mapping, and generate this
 //! file again, rather than editing it.
@@ -13,16 +14,16 @@ pub const NUMBER_INPUT_STYLE_SPINNER: &str = "spinner";
 /// Every style that the widget is registered for.
 pub const NUMBER_INPUT_STYLES: [&str; 1] = [NUMBER_INPUT_STYLE_SPINNER];
 
-/// The property `value` of a `numberInput` widget, passed on to the `value` attribute.
+/// The property `value` of a `numberInput` widget.
 pub const NUMBER_INPUT_PROP_VALUE: &str = retrace::PROP_VALUE;
 
-/// The property `minValue` of a `numberInput` widget, passed on to the `min` attribute.
+/// The property `minValue` of a `numberInput` widget.
 pub const NUMBER_INPUT_PROP_MIN_VALUE: &str = retrace::PROP_MIN_VALUE;
 
-/// The property `maxValue` of a `numberInput` widget, passed on to the `max` attribute.
+/// The property `maxValue` of a `numberInput` widget.
 pub const NUMBER_INPUT_PROP_MAX_VALUE: &str = retrace::PROP_MAX_VALUE;
 
-/// The property `required` of a `numberInput` widget, passed on to the `required` attribute.
+/// The property `required` of a `numberInput` widget.
 pub const NUMBER_INPUT_PROP_REQUIRED: &str = retrace::PROP_REQUIRED;
 
 /// The property for the amount a number input steps by: a number (1 by default), or
@@ -42,30 +43,27 @@ pub const NUMBER_INPUT_PROP_PILL: &str = "pill";
 /// The property for the text a number input shows when it is empty.
 pub const NUMBER_INPUT_PROP_PLACEHOLDER: &str = "placeholder";
 
-/// The property for whether a number input's buttons that step it up and down are
-/// hidden: a Boolean.
-pub const NUMBER_INPUT_PROP_WITHOUT_STEPPERS: &str = "withoutSteppers";
-
-/// Renders a number input as a `<wa-number-input>`: a number, typed in or stepped up and
-/// down with its buttons, between its element's minimum and maximum values.
+/// Renders a number input as a native `<input type="number">`, which Web Awesome's
+/// native styles give the look of its `<wa-number-input>`: a number, typed in or
+/// stepped up and down, between its element's minimum and maximum values.
 ///
-/// The element's label slot is the input's label, and its help and error slots are its
-/// hint, the error after the help.  The text of the description slot is its title,
-/// which assistive technologies read as its description (and which shows as a
-/// tooltip): the component takes it as an attribute, so elements in the slot are left
-/// out.  A number input has no placeholder slot: the placeholder is the
-/// [`NUMBER_INPUT_PROP_PLACEHOLDER`] property.  The
-/// [`NUMBER_INPUT_PROP_STEP`], [`NUMBER_INPUT_PROP_APPEARANCE`],
-/// [`NUMBER_INPUT_PROP_SIZE`], [`NUMBER_INPUT_PROP_PILL`], and
-/// [`NUMBER_INPUT_PROP_WITHOUT_STEPPERS`] properties are passed on when they are set, and
-/// the [`class`](retrace_dioxus::PROP_CLASS) is the `wa-number-input`'s.
+/// The input is in a field, with the element's label slot in a `<label>` above it, and
+/// its help and error slots below it, as its hint, the error after the help.  An input
+/// with an error is invalid, in Web Awesome's danger color.  The text of the
+/// description slot is the input's title, which assistive technologies read as its
+/// description (and which shows as a tooltip): elements in the slot are left out.  A
+/// number input has no placeholder slot: the placeholder is the
+/// [`NUMBER_INPUT_PROP_PLACEHOLDER`] property.
+///
+/// The [`NUMBER_INPUT_PROP_APPEARANCE`], [`NUMBER_INPUT_PROP_SIZE`], and
+/// [`NUMBER_INPUT_PROP_PILL`] properties are Web Awesome's classes for them, the
+/// [`NUMBER_INPUT_PROP_STEP`] property is passed on when it is set, and the
+/// [`class`](retrace_dioxus::PROP_CLASS) is the field's.
 ///
 /// The input shows its element's value, and reports the user's changes to it, when the
-/// application listens for them and the text is a number: the crate's script reports
-/// them through the presenter's [DOM event channel](retrace_dioxus::dom_events), since
-/// Dioxus can't read them.  It is disabled when its element
-/// isn't enabled.  It reports the focus coming and going when the application listens
-/// for them, and takes the focus when the application asks it to.
+/// application listens for them and the text is a number.  It is disabled when its
+/// element isn't enabled.  It reports the focus coming and going when the application
+/// listens for them, and takes the focus when the application asks it to.
 pub fn render_number_input(
     _iface: &str,
     _style: &str,
@@ -73,78 +71,77 @@ pub fn render_number_input(
 ) -> Element {
     let element = element();
     retrace_dioxus::take_focus_on_request(&element);
-    element.on_dom_event("value", |element, value| {
-        let number = value
-            .as_number()
-            .or_else(|| value.as_str().and_then(|text| text.trim().parse().ok()));
-        let Some(number) = number else {
-            return;
-        };
-        let value = retrace::PropValue::from(number);
-        element.set_user_prop(NUMBER_INPUT_PROP_VALUE, &value);
-        if element.listens_for(retrace::INPUT_VALUE) {
-            element.send_value(retrace::INPUT_VALUE, &value);
-        }
-    });
     let enabled = element
         .prop(retrace::PROP_ENABLED)
         .as_bool()
         .unwrap_or(true);
+    let on_input = element.clone();
     let on_focus = element.clone();
     let on_blur = element.clone();
     rsx! {
-        wa-number-input {
-            "data-retrace-id": "{element.id()}",
-            "class": retrace_dioxus::attribute(element.prop(retrace_dioxus::PROP_CLASS)),
-            "value": retrace_dioxus::attribute(element.prop(NUMBER_INPUT_PROP_VALUE)),
-            "min": retrace_dioxus::attribute(element.prop(NUMBER_INPUT_PROP_MIN_VALUE)),
-            "max": retrace_dioxus::attribute(element.prop(NUMBER_INPUT_PROP_MAX_VALUE)),
-            "step": retrace_dioxus::attribute(element.prop(NUMBER_INPUT_PROP_STEP)),
-            "required": retrace_dioxus::attribute(element.prop(NUMBER_INPUT_PROP_REQUIRED)),
-            "disabled": !enabled,
-            "appearance": retrace_dioxus::attribute(element.prop(NUMBER_INPUT_PROP_APPEARANCE)),
-            "size": retrace_dioxus::attribute(element.prop(NUMBER_INPUT_PROP_SIZE)),
-            "pill": retrace_dioxus::attribute(if retrace_dioxus::truthy(&element.prop(NUMBER_INPUT_PROP_PILL)) { retrace::PropValue::from("") } else { retrace::PropValue::Null }),
-            "placeholder": retrace_dioxus::attribute(element.prop(NUMBER_INPUT_PROP_PLACEHOLDER)),
-            "without-steppers": retrace_dioxus::attribute(if retrace_dioxus::truthy(&element.prop(NUMBER_INPUT_PROP_WITHOUT_STEPPERS)) { retrace::PropValue::from("") } else { retrace::PropValue::Null }),
-            "title": retrace_dioxus::attribute(retrace_dioxus::slot_value(&element, retrace::SLOT_DESCRIPTION)),
-            onfocus: move |_: FocusEvent| {
-                if on_focus.listens_for(retrace::INPUT_FOCUS) {
-                    on_focus.send_event(retrace::INPUT_FOCUS);
-                }
-            },
-            onblur: move |_: FocusEvent| {
-                if on_blur.listens_for(retrace::INPUT_BLUR) {
-                    on_blur.send_event(retrace::INPUT_BLUR);
-                }
-            },
+        div {
+            "class": retrace_dioxus::attribute(retrace_dioxus::join_words(&[retrace::PropValue::from("retrace-field"), retrace_dioxus::concat(&[retrace::PropValue::from("wa-size-"), retrace_dioxus::first_truthy([element.prop(NUMBER_INPUT_PROP_SIZE), retrace::PropValue::from("m")])]), if !element.slot(retrace::SLOT_ERROR).is_empty() { retrace::PropValue::from("wa-invalid") } else { retrace::PropValue::Null }, element.prop(retrace_dioxus::PROP_CLASS)])),
             if !element.slot(retrace::SLOT_LABEL).is_empty() {
-                span {
-                    "slot": "label",
+                label {
+                    "for": retrace_dioxus::attribute(retrace_dioxus::concat(&[retrace::PropValue::from("retrace-"), retrace::PropValue::from(f64::from(element.id()))])),
                     {element.slot(retrace::SLOT_LABEL).render()}
                 }
             }
-            if !element.slot(retrace::SLOT_HELP).is_empty() {
-                span {
-                    "slot": "hint",
-                    {element.slot(retrace::SLOT_HELP).render()}
-                }
+            input {
+                "id": retrace_dioxus::attribute(retrace_dioxus::concat(&[retrace::PropValue::from("retrace-"), retrace::PropValue::from(f64::from(element.id()))])),
+                "data-retrace-id": "{element.id()}",
+                "type": "number",
+                "class": retrace_dioxus::attribute(retrace_dioxus::join_words(&[match retrace_dioxus::text_of(&element.prop(NUMBER_INPUT_PROP_APPEARANCE)).as_deref() { Some("filled") => retrace::PropValue::from("wa-filled"), Some("filled-outlined") => retrace::PropValue::from("wa-filled wa-outlined"), _ => retrace::PropValue::from("wa-outlined") }, if retrace_dioxus::truthy(&element.prop(NUMBER_INPUT_PROP_PILL)) { retrace::PropValue::from("wa-pill") } else { retrace::PropValue::Null }])),
+                "value": retrace_dioxus::attribute(element.prop(NUMBER_INPUT_PROP_VALUE)),
+                "min": retrace_dioxus::attribute(element.prop(NUMBER_INPUT_PROP_MIN_VALUE)),
+                "max": retrace_dioxus::attribute(element.prop(NUMBER_INPUT_PROP_MAX_VALUE)),
+                "step": retrace_dioxus::attribute(element.prop(NUMBER_INPUT_PROP_STEP)),
+                "placeholder": retrace_dioxus::attribute(element.prop(NUMBER_INPUT_PROP_PLACEHOLDER)),
+                "title": retrace_dioxus::attribute(retrace_dioxus::slot_value(&element, retrace::SLOT_DESCRIPTION)),
+                "required": retrace_dioxus::truthy(&element.prop(NUMBER_INPUT_PROP_REQUIRED)),
+                "disabled": !enabled,
+                "aria-invalid": retrace_dioxus::attribute(if !element.slot(retrace::SLOT_ERROR).is_empty() { retrace::PropValue::from("true") } else { retrace::PropValue::Null }),
+                "aria-describedby": retrace_dioxus::attribute(if !element.slot(retrace::SLOT_HELP).is_empty() || !element.slot(retrace::SLOT_ERROR).is_empty() { retrace_dioxus::concat(&[retrace::PropValue::from("retrace-"), retrace::PropValue::from(f64::from(element.id())), retrace::PropValue::from("-hint")]) } else { retrace::PropValue::Null }),
+                oninput: move |event: FormEvent| {
+                    let Ok(number) = event.value().trim().parse::<f64>() else {
+                        return;
+                    };
+                    let value = retrace::PropValue::from(number);
+                    on_input.set_user_prop(NUMBER_INPUT_PROP_VALUE, &value);
+                    if on_input.listens_for(retrace::INPUT_VALUE) {
+                        on_input.send_value(retrace::INPUT_VALUE, &value);
+                    }
+                },
+                onfocus: move |_: FocusEvent| {
+                    if on_focus.listens_for(retrace::INPUT_FOCUS) {
+                        on_focus.send_event(retrace::INPUT_FOCUS);
+                    }
+                },
+                onblur: move |_: FocusEvent| {
+                    if on_blur.listens_for(retrace::INPUT_BLUR) {
+                        on_blur.send_event(retrace::INPUT_BLUR);
+                    }
+                },
             }
-            if !element.slot(retrace::SLOT_ERROR).is_empty() {
-                span {
-                    "slot": "hint",
-                    "class": "retrace-error",
-                    {element.slot(retrace::SLOT_ERROR).render()}
+            if !element.slot(retrace::SLOT_HELP).is_empty() || !element.slot(retrace::SLOT_ERROR).is_empty() {
+                div {
+                    "id": retrace_dioxus::attribute(retrace_dioxus::concat(&[retrace::PropValue::from("retrace-"), retrace::PropValue::from(f64::from(element.id())), retrace::PropValue::from("-hint")])),
+                    "class": "retrace-hint",
+                    {element.slot(retrace::SLOT_HELP).render()}
+                    if !element.slot(retrace::SLOT_ERROR).is_empty() {
+                        span {
+                            "class": "retrace-error",
+                            {element.slot(retrace::SLOT_ERROR).render()}
+                        }
+                    }
                 }
             }
         }
     }
 }
 
-/// Register the widget for each style in [`NUMBER_INPUT_STYLES`], with `registration`, and install
-/// what it is made of: `number-input`.
+/// Register the widget for each style in [`NUMBER_INPUT_STYLES`], with `registration`.
 pub(crate) fn register(registration: &mut dyn retrace_dioxus::DioxusAppRegistration) {
-    crate::assets::install_component(registration, "number-input");
     for style in NUMBER_INPUT_STYLES {
         registration.register(
             retrace::IFACE_NUMBER_INPUT,

@@ -1,26 +1,28 @@
 iface: stringInput
-module_doc: "Text areas: [`<wa-textarea>`](https://webawesome.com/docs/components/textarea)."
+module_doc: |-
+  Text areas: native `<textarea>`s, which Web Awesome's native styles give the look of
+  its [`<wa-textarea>`](https://webawesome.com/docs/components/textarea).
 doc: |-
-  Renders a string input as a `<wa-textarea>`: text of more than one line.
+  Renders a string input as a native `<textarea>`, which Web Awesome's native styles
+  give the look of its `<wa-textarea>`: text of more than one line.
 
-  The element's label slot is the text area's label, and its help and error slots are
-  its hint, the error after the help.  The text of the placeholder slot is the text
-  area's placeholder, and the text of the description slot is its title, which
-  assistive technologies read as its description (and which shows as a tooltip): the
-  component takes them as attributes, so elements in those slots are left out.  The
-  [`TEXTAREA_PROP_APPEARANCE`], [`TEXTAREA_PROP_SIZE`], [`TEXTAREA_PROP_ROWS`], and
-  [`TEXTAREA_PROP_RESIZE`] properties are passed on when they are set, and the
-  [`class`](retrace_dioxus::PROP_CLASS) is the `wa-textarea`'s.
+  The text area is in a field, with the element's label slot in a `<label>` above it,
+  and its help and error slots below it, as its hint, the error after the help.  A text
+  area with an error is invalid, in Web Awesome's danger color.  The text of the
+  placeholder slot is the text area's placeholder, and the text of the description
+  slot is its title, which assistive technologies read as its description (and which
+  shows as a tooltip): elements in those slots are left out.
+
+  The [`TEXTAREA_PROP_APPEARANCE`] and [`TEXTAREA_PROP_SIZE`] properties are Web
+  Awesome's classes for them, the [`TEXTAREA_PROP_ROWS`] and [`TEXTAREA_PROP_RESIZE`]
+  properties are passed on when they are set, and the
+  [`class`](retrace_dioxus::PROP_CLASS) is the field's.
 
   The text area shows its element's value, and reports the user's changes to it as
-  they type, when the application listens for them: the crate's script reports them
-  through the presenter's [DOM event channel](retrace_dioxus::dom_events), since
-  Dioxus can't read them.  It is disabled when its element isn't
-  enabled.  It reports the focus coming and going when the application listens for
-  them, and takes the focus when the application asks it to.
+  they type, when the application listens for them.  It is disabled when its element
+  isn't enabled.  It reports the focus coming and going when the application listens
+  for them, and takes the focus when the application asks it to.
 focusable: true
-install:
-  - textarea
 styles:
   - multiline
 prefix: TEXTAREA
@@ -42,54 +44,64 @@ props:
       The property for a text area's size: `xs`, `s`, `m` (the default), `l`, or `xl`.
   PROP_ROWS:
     name: rows
-    doc: "The property for the number of lines a text area shows: 4 by default."
+    doc: "The property for the number of lines a text area shows."
   PROP_RESIZE:
     name: resize
     doc: |-
       The property for how the user can resize a text area: `none`, `vertical` (the
-      default), `horizontal`, `both`, or `auto`, to fit its text.
+      default), `horizontal`, or `both`.
 enable_prop: enabled
-reports:
-  value:
-    value: text
-    send_value: "="
-    set_prop: PROP_VALUE
 root:
-  tag: wa-textarea
+  tag: div
   attributes:
-    data-retrace-id: [id]
-    class: [prop, PROP_CLASS]
-    value: [prop, PROP_VALUE]
-    required: [prop, PROP_REQUIRED]
-    disabled: [not, [enabled]]
-    appearance: [prop, PROP_APPEARANCE]
-    size: [prop, PROP_SIZE]
-    rows: [prop, PROP_ROWS]
-    resize: [prop, PROP_RESIZE]
-    placeholder: [slot, placeholder]
-    title: [slot, description]
-  events:
-    focus:
-      send_event: "f+"
-    blur:
-      send_event: "f-"
+    class:
+      - "..."
+      - retrace-field
+      - [concat, "wa-size-", [or, [prop, PROP_SIZE], m]]
+      - [if, [has, error], wa-invalid]
+      - [prop, PROP_CLASS]
   content:
-    - tag: span
+    - tag: label
       when: [has, label]
       attributes:
-        slot: label
+        for: [concat, "retrace-", [id]]
       content:
         - slot: label
-    - tag: span
-      when: [has, help]
+    - tag: textarea
       attributes:
-        slot: hint
+        id: [concat, "retrace-", [id]]
+        data-retrace-id: [id]
+        class:
+          - "..."
+          - [match, [prop, PROP_APPEARANCE], filled, wa-filled, filled-outlined, "wa-filled wa-outlined", wa-outlined]
+        value: [prop, PROP_VALUE]
+        rows: [prop, PROP_ROWS]
+        style: [concat, "resize: ", [prop, PROP_RESIZE]]
+        placeholder: [slot, placeholder]
+        title: [slot, description]
+        required: [bool, [prop, PROP_REQUIRED]]
+        disabled: [not, [enabled]]
+        aria-invalid: [if, [has, error], "true"]
+        aria-describedby: [if, [or, [has, help], [has, error]], [concat, "retrace-", [id], "-hint"]]
+      events:
+        input:
+          value: text
+          send_value: "="
+          set_prop: PROP_VALUE
+        focus:
+          send_event: "f+"
+        blur:
+          send_event: "f-"
+    - tag: div
+      when: [or, [has, help], [has, error]]
+      attributes:
+        id: [concat, "retrace-", [id], "-hint"]
+        class: retrace-hint
       content:
         - slot: help
-    - tag: span
-      when: [has, error]
-      attributes:
-        slot: hint
-        class: retrace-error
-      content:
-        - slot: error
+        - tag: span
+          when: [has, error]
+          attributes:
+            class: retrace-error
+          content:
+            - slot: error

@@ -59,7 +59,7 @@ use retrace_dioxus::{
 };
 use retrace_dioxus_webawesome::{
     BOOLEAN_INPUT_STYLE_SWITCH, CONTAINER_STYLE_PAGE, PAGE_SLOT_HEADER, PAGE_SLOT_NAVIGATION,
-    RADIO_GROUP_PROP_ORIENTATION, SELECTION_GROUP_STYLE_SEGMENTED, register_widgets,
+    SEGMENTED_GROUP_PROP_ORIENTATION, SELECTION_GROUP_STYLE_SEGMENTED, register_widgets,
 };
 
 use crate::common::GalleryDS;
@@ -181,7 +181,7 @@ impl ComponentImpl for GalleryAppInstance {
             "nav",
             false,
         );
-        nav.init_str(RADIO_GROUP_PROP_ORIENTATION, "vertical");
+        nav.init_str(SEGMENTED_GROUP_PROP_ORIENTATION, "vertical");
         nav.init_str(PROP_CLASS, "gallery-nav");
 
         // The demo, in a column in the page's main area: its name, and the demo itself.

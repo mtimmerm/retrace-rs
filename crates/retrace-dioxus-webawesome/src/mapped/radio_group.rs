@@ -1,4 +1,5 @@
-//! Radio groups: [`<wa-radio-group>`](https://webawesome.com/docs/components/radio-group).
+//! Radio groups: native `<fieldset>`s of radio buttons, which Web Awesome's native styles
+//! give the look of its [`<wa-radio-group>`](https://webawesome.com/docs/components/radio-group).
 //!
 //! Generated from the widget mapping `radio_group.yml`: edit the mapping, and generate this
 //! file again, rather than editing it.
@@ -10,12 +11,8 @@ use dioxus::prelude::*;
 /// The `selection+` style `radio`.
 pub const SELECTION_GROUP_STYLE_RADIO: &str = "radio";
 
-/// The `selection+` style `segmented`.
-pub const SELECTION_GROUP_STYLE_SEGMENTED: &str = "segmented";
-
 /// Every style that the widget is registered for.
-pub const RADIO_GROUP_STYLES: [&str; 2] =
-    [SELECTION_GROUP_STYLE_RADIO, SELECTION_GROUP_STYLE_SEGMENTED];
+pub const RADIO_GROUP_STYLES: [&str; 1] = [SELECTION_GROUP_STYLE_RADIO];
 
 /// The property for the direction a radio group's options are laid out in:
 /// `vertical` (the default) or `horizontal`.
@@ -25,31 +22,36 @@ pub const RADIO_GROUP_PROP_ORIENTATION: &str = "orientation";
 /// default), `l`, or `xl`.
 pub const RADIO_GROUP_PROP_SIZE: &str = "size";
 
-/// Renders a selection group as a `<wa-radio-group>`: options of which the user picks
-/// one.  The group's options, in its main slot, are [`<wa-radio>`](crate::render_radio)s,
-/// in the same style: `radio` ([`SELECTION_GROUP_STYLE_RADIO`]) for radio buttons, or
-/// `segmented` ([`SELECTION_GROUP_STYLE_SEGMENTED`]) for buttons joined together.
+/// Renders a selection group as a native `<fieldset>` of radio buttons, of which the user
+/// picks one: the `radio` style ([`SELECTION_GROUP_STYLE_RADIO`]).  The group's options,
+/// in its main slot, are [radio buttons](crate::render_radio), in the same style, which
+/// share a name that the group provides, so that checking one unchecks the others, and
+/// the arrow keys move between them.
 ///
-/// The element's label slot is the group's label.  Its icon and description slots aren't
-/// shown.  The [`RADIO_GROUP_PROP_ORIENTATION`] and [`RADIO_GROUP_PROP_SIZE`] properties
-/// are passed on when they are set, and the [`class`](retrace_dioxus::PROP_CLASS) is the
-/// `wa-radio-group`'s.  The group checks the option that the application selects, and
-/// the crate's script keeps the radio group's own value that option's; the options
-/// report the user's changes.
+/// The element's label slot is the group's `<legend>`, and the text of its description
+/// slot is its `aria-description` (elements in the slot are left out).  Its icon slot
+/// isn't shown.  The [`RADIO_GROUP_PROP_ORIENTATION`] and [`RADIO_GROUP_PROP_SIZE`]
+/// properties are classes of the group's, and the [`class`](retrace_dioxus::PROP_CLASS)
+/// is the `<fieldset>`'s.
 pub fn render_radio_group(
     _iface: &str,
     _style: &str,
     element: ReadSignal<retrace_dioxus::ElementRef>,
 ) -> Element {
     let element = element();
+    retrace_dioxus::provide_values(&[(
+        "group",
+        retrace_dioxus::concat(&[
+            retrace::PropValue::from("retrace-"),
+            retrace::PropValue::from(f64::from(element.id())),
+        ]),
+    )]);
     rsx! {
-        wa-radio-group {
-            "class": retrace_dioxus::attribute(element.prop(retrace_dioxus::PROP_CLASS)),
-            "orientation": retrace_dioxus::attribute(element.prop(RADIO_GROUP_PROP_ORIENTATION)),
-            "size": retrace_dioxus::attribute(element.prop(RADIO_GROUP_PROP_SIZE)),
+        fieldset {
+            "class": retrace_dioxus::attribute(retrace_dioxus::join_words(&[retrace::PropValue::from("retrace-radio-group"), retrace_dioxus::concat(&[retrace::PropValue::from("wa-size-"), retrace_dioxus::first_truthy([element.prop(RADIO_GROUP_PROP_SIZE), retrace::PropValue::from("m")])]), if retrace_dioxus::text_of(&element.prop(RADIO_GROUP_PROP_ORIENTATION)) == retrace_dioxus::text_of(&retrace::PropValue::from("horizontal")) { retrace::PropValue::from("retrace-horizontal") } else { retrace::PropValue::Null }, element.prop(retrace_dioxus::PROP_CLASS)])),
+            "aria-description": retrace_dioxus::attribute(retrace_dioxus::slot_value(&element, retrace::SLOT_DESCRIPTION)),
             if !element.slot(retrace::SLOT_LABEL).is_empty() {
-                span {
-                    "slot": "label",
+                legend {
                     {element.slot(retrace::SLOT_LABEL).render()}
                 }
             }
@@ -58,10 +60,8 @@ pub fn render_radio_group(
     }
 }
 
-/// Register the widget for each style in [`RADIO_GROUP_STYLES`], with `registration`, and install
-/// what it is made of: `radio-group`.
+/// Register the widget for each style in [`RADIO_GROUP_STYLES`], with `registration`.
 pub(crate) fn register(registration: &mut dyn retrace_dioxus::DioxusAppRegistration) {
-    crate::assets::install_component(registration, "radio-group");
     for style in RADIO_GROUP_STYLES {
         registration.register(
             retrace::IFACE_SELECTION_GROUP,

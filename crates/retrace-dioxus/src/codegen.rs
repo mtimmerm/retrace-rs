@@ -91,6 +91,11 @@ pub struct WidgetMapping {
     /// [`stop`](EventMapping::stop).
     #[serde(default)]
     pub reports: IndexMap<String, EventMapping>,
+    /// The values that the widget provides to the widgets rendered in it, by name: what
+    /// `[context, NAME]` is in them, like the name that a radio group's buttons share.
+    /// They are computed when the widget is first rendered.
+    #[serde(default)]
+    pub provides: IndexMap<String, ValueExpression>,
     /// The HTML element that the widget renders.
     pub root: TagNode,
 }
@@ -228,6 +233,9 @@ pub enum EventValue {
     Text,
     /// A number, or a string of one.
     Number,
+    /// For an HTML event: always `true`, as for the `change` of a radio button, which
+    /// only happens when it is checked.
+    Checked,
 }
 
 /// A value in a widget mapping, computed from the element as it is rendered, as a
@@ -243,6 +251,7 @@ pub enum EventValue {
 /// | `[slot, S]` | The text of the element's slot `S`: its runs of text, concatenated, leaving out its elements; null if there is none. |
 /// | `[has, S]` | Whether the element's slot `S` has any content. |
 /// | `[id]` | The element's ID. |
+/// | `[context, N]` | The value named `N` that a widget around the element's [provides](WidgetMapping::provides), or null. |
 /// | `[enabled]` | Whether the element is enabled (see [`enable_prop`](WidgetMapping::enable_prop) and [`enable_listeners`](WidgetMapping::enable_listeners)). |
 /// | `[dimension, D]` | The value of the style dimension `D` (one of the [`style_dimensions`](WidgetMapping::style_dimensions)' keys) in the element's style, as its attribute value. |
 /// | `[..., X...]` | The text of the values that isn't empty, separated by spaces, as for a list of classes; null if there is none. |
@@ -856,6 +865,9 @@ impl<'a> Generator<'a> {
                 "!element.slot({}).is_empty()",
                 self.slot(name(self)?)
             )),
+            "context" => {
+                Compiled::Value(format!("retrace_dioxus::context_value({:?})", name(self)?))
+            }
             "id" if args.is_empty() => {
                 Compiled::Value(format!("{VALUE}::from(f64::from(element.id()))"))
             }
@@ -967,6 +979,10 @@ impl<'a> Generator<'a> {
         // The body first, to find what it uses.
         let mut body = String::new();
         self.node(&mut body, &m.root, "        ")?;
+        let mut provides = Vec::new();
+        for (name, value) in &m.provides {
+            provides.push(format!("({name:?}, {})", self.expression(value)?));
+        }
         let mut reports = String::new();
         for (name, report) in &m.reports {
             if report.value.is_none() || report.when.is_some() || report.stop {
@@ -1066,6 +1082,13 @@ impl<'a> Generator<'a> {
         for (variable, value) in &self.locals {
             let _ = writeln!(self.out, "    let {variable} = {value};");
         }
+        if !provides.is_empty() {
+            let _ = writeln!(
+                self.out,
+                "    retrace_dioxus::provide_values(&[{}]);",
+                provides.join(", ")
+            );
+        }
         for variable in &self.handlers {
             let _ = writeln!(self.out, "    let {variable} = element.clone();");
         }
@@ -1097,7 +1120,9 @@ impl<'a> Generator<'a> {
                 "sends or records the value of `{name}` without saying what it is"
             )));
         }
-        if mapping.send_unchecked.is_some() && mapping.value != Some(EventValue::Bool) {
+        if mapping.send_unchecked.is_some()
+            && !matches!(mapping.value, Some(EventValue::Bool | EventValue::Checked))
+        {
             return Err(self.error(&format!(
                 "sends an input when `{name}` is false, but its value isn't a Boolean"
             )));
@@ -1107,6 +1132,12 @@ impl<'a> Generator<'a> {
             (Some(EventValue::Bool), true) => "let checked = event.checked();\n",
             (Some(EventValue::Text), true) => {
                 "let value = retrace::PropValue::from(event.value());\n"
+            }
+            (Some(EventValue::Checked), true) => "let checked = true;\n",
+            (Some(EventValue::Checked), false) => {
+                return Err(self.error(&format!(
+                    "reports `{name}` with the value `checked`, which is for HTML events"
+                )));
             }
             (Some(EventValue::Number), true) => {
                 "let Ok(number) = event.value().trim().parse::<f64>() else {\n    return;\n};\n"
@@ -1127,7 +1158,7 @@ impl<'a> Generator<'a> {
             let _ = writeln!(out, "{indent}{line}");
         }
         match mapping.value {
-            Some(EventValue::Bool) => {
+            Some(EventValue::Bool | EventValue::Checked) => {
                 let _ = writeln!(
                     out,
                     "{indent}let value = retrace::PropValue::from(checked);"
@@ -1236,11 +1267,11 @@ impl<'a> Generator<'a> {
                 }
                 None => String::new(),
             };
-            let parameter = if mapping.stop || mapping.value.is_some() {
-                "event"
-            } else {
-                "_"
-            };
+            // The event is read for its value, unless that is always `true`.
+            let reads = mapping
+                .value
+                .is_some_and(|value| value != EventValue::Checked);
+            let parameter = if mapping.stop || reads { "event" } else { "_" };
             let _ = writeln!(out, "{attributes}on{event}: move |{parameter}: {kind}| {{");
             self.input(
                 out,
@@ -1472,6 +1503,22 @@ mod tests {
             "[match, x, [y], z]",
         ] {
             assert!(attribute_source(wrong).is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn a_widget_provides_values_that_the_widgets_in_it_read() {
+        let yaml = "iface: selection+\nmodule_doc: X.\ndoc: X.\nprefix: X\nstyles: [x]\n\
+                    provides:\n  group: [concat, g, [id]]\n\
+                    root:\n  tag: div\n  attributes:\n    name: [context, group]\n";
+        let source = generate_widget(yaml, "x", "install").unwrap();
+        for line in [
+            "retrace_dioxus::provide_values(&[(\"group\", retrace_dioxus::concat(&[\
+             retrace::PropValue::from(\"g\"), retrace::PropValue::from(f64::from(element.id()))\
+             ]))]);",
+            "\"name\": retrace_dioxus::attribute(retrace_dioxus::context_value(\"group\")),",
+        ] {
+            assert!(source.contains(line), "{line}\n{source}");
         }
     }
 

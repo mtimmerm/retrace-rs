@@ -64,13 +64,15 @@
 //! The input widgets show their elements' values, and report the user's changes.  A Web
 //! Awesome form control doesn't report its value in a way that Dioxus can read, so the
 //! crate's script reports it through the presenter's
-//! [DOM event channel](retrace_dioxus::dom_events), and its widget handles it.  The text
-//! input is a native `<input>`, which Dioxus reads directly, and which Web Awesome's
-//! native styles give the look of its `<wa-input>`.
+//! [DOM event channel](retrace_dioxus::dom_events), and its widget handles it.  So
+//! wherever there is a native equivalent, the input widgets are native form controls,
+//! which Dioxus reads directly, and which Web Awesome's native styles give the look of
+//! its components: the text input and area, the number input and slider, the check box,
+//! and the radio buttons.
 //!
 //! | Interface | Styles | Renderer |
 //! |---|---|---|
-//! | `booleanInput` | `checkbox` ([`BOOLEAN_INPUT_STYLE_CHECKBOX`]): a check box | [`render_checkbox`] |
+//! | `booleanInput` | `checkbox` ([`BOOLEAN_INPUT_STYLE_CHECKBOX`]): a native check box | [`render_checkbox`] |
 //! | `booleanInput` | `switch` ([`BOOLEAN_INPUT_STYLE_SWITCH`]): a switch | [`render_switch`] |
 //! | `button` | [`BUTTON_STYLES`]: each of the [`BUTTON_VARIANTS`] in each of the [`BUTTON_SIZES`], as in `neutral-xs` ([`BUTTON_STYLE_NEUTRAL_XS`]) | [`render_button`] |
 //! | `display` | `divider-h` and `divider-v` ([`DISPLAY_STYLE_DIVIDER_H`], [`DISPLAY_STYLE_DIVIDER_V`]): a horizontal or vertical line, with a [`DIVIDER_PROP_TEXT`] label | [`render_divider`] |
@@ -83,12 +85,14 @@
 //! | `container` | `card` ([`CONTAINER_STYLE_CARD`]): related content in a bordered container, with the slots [`CARD_SLOTS`] around its main content | [`render_card`] |
 //! | `container` | `page` ([`CONTAINER_STYLE_PAGE`]): a whole application page, with the slots [`PAGE_SLOTS`] around its main content | [`render_page_layout`] |
 //! | `container` | `scroller` ([`CONTAINER_STYLE_SCROLLER`]): content that scrolls, with shadows where there is more | [`render_scroller`] |
-//! | `numberInput` | `spinner` ([`NUMBER_INPUT_STYLE_SPINNER`]): a number, typed in or stepped | [`render_number_input`] |
-//! | `numberInput` | `slider` ([`NUMBER_INPUT_STYLE_SLIDER`]): a number, dragged along a track | [`render_slider`] |
-//! | `selection+` | `radio` and `segmented` ([`SELECTION_GROUP_STYLE_RADIO`], [`SELECTION_GROUP_STYLE_SEGMENTED`]): options of which one is picked | [`render_radio_group`] |
-//! | `selection` | `radio` and `segmented` ([`SELECTION_STYLE_RADIO`], [`SELECTION_STYLE_SEGMENTED`]): a radio button, or a button joined to the others | [`render_radio`] |
+//! | `numberInput` | `spinner` ([`NUMBER_INPUT_STYLE_SPINNER`]): a number, typed in or stepped, as a native input | [`render_number_input`] |
+//! | `numberInput` | `slider` ([`NUMBER_INPUT_STYLE_SLIDER`]): a number, dragged along a track, as a native range input | [`render_slider`] |
+//! | `selection+` | `radio` ([`SELECTION_GROUP_STYLE_RADIO`]): native radio buttons, of which one is picked | [`render_radio_group`] |
+//! | `selection+` | `segmented` ([`SELECTION_GROUP_STYLE_SEGMENTED`]): buttons joined together, of which one is picked | [`render_segmented_group`] |
+//! | `selection` | `radio` ([`SELECTION_STYLE_RADIO`]): a native radio button | [`render_radio`] |
+//! | `selection` | `segmented` ([`SELECTION_STYLE_SEGMENTED`]): a button joined to the others | [`render_segmented`] |
 //! | `stringInput` | [`INPUT_STYLES`]: the input's type, as in `text` ([`STRING_INPUT_STYLE_TEXT`]) or `password`, as a native input in Web Awesome's style | [`render_input`] |
-//! | `stringInput` | `multiline` ([`STRING_INPUT_STYLE_MULTILINE`]): text of more than one line | [`render_textarea`] |
+//! | `stringInput` | `multiline` ([`STRING_INPUT_STYLE_MULTILINE`]): text of more than one line, as a native text area | [`render_textarea`] |
 //! | `expander+` | `accordion` ([`EXPANDER_GROUP_STYLE_ACCORDION`]): a stack of sections that expand and collapse | [`render_accordion`] |
 //! | `expander` | `accordion` ([`EXPANDER_STYLE_ACCORDION`]): a section of an accordion | [`render_accordion_item`] |
 //!

@@ -1,0 +1,58 @@
+iface: selection
+module_doc: |-
+  Segmented selection groups' options: [`<wa-radio>`](https://webawesome.com/docs/components/radio)
+  buttons.
+doc: |-
+  Renders an option of a selection group as a `<wa-radio>` button, joined to the others
+  in a [`<wa-radio-group>`](crate::render_segmented_group): the `segmented` style
+  ([`SELECTION_STYLE_SEGMENTED`]).
+
+  The radio's value is its element's ID, and it is checked when its element's value
+  is `true`.  The element's icon and label slots are the button's label, and the text
+  of its description slot is the radio's `aria-description` (elements in the slot are
+  left out).  Its help and error slots aren't shown.  The
+  [`class`](retrace_dioxus::PROP_CLASS) is the `wa-radio`'s.
+
+  The radio reports the user's changes to it when the application listens for them:
+  the crate's script reports them through the presenter's
+  [DOM event channel](retrace_dioxus::dom_events), since Dioxus can't read them.  It
+  is disabled when its element isn't enabled.  It reports the focus coming and going
+  when the application listens for them, and takes the focus when the application
+  asks it to.
+focusable: true
+install:
+  - radio
+styles:
+  - segmented
+prefix: SEGMENTED
+props:
+  PROP_CLASS:
+    name: class
+  PROP_ID:
+    name: id
+  PROP_VALUE:
+    name: value
+enable_prop: enabled
+reports:
+  checked:
+    value: bool
+    send_value: "="
+    set_prop: PROP_VALUE
+root:
+  tag: wa-radio
+  attributes:
+    data-retrace-id: [id]
+    class: [prop, PROP_CLASS]
+    appearance: button
+    value: [prop, PROP_ID]
+    data-retrace-checked: [bool, [prop, PROP_VALUE]]
+    disabled: [not, [enabled]]
+    aria-description: [slot, description]
+  events:
+    focus:
+      send_event: "f+"
+    blur:
+      send_event: "f-"
+  content:
+    - slot: icon
+    - slot: label

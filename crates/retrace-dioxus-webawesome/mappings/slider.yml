@@ -1,25 +1,28 @@
 iface: numberInput
-module_doc: "Sliders: [`<wa-slider>`](https://webawesome.com/docs/components/slider)."
+module_doc: |-
+  Sliders: native `<input type="range">`s, which Web Awesome's native styles give the
+  look of its [`<wa-slider>`](https://webawesome.com/docs/components/slider).
 doc: |-
-  Renders a number input as a `<wa-slider>`: a number picked by dragging a thumb along
+  Renders a number input as a native `<input type="range">`, which Web Awesome's native
+  styles give the look of its `<wa-slider>`: a number picked by dragging a thumb along
   a track, from its element's minimum value to its maximum.
 
-  The element's label slot is the slider's label, and its help and error slots are its
-  hint, the error after the help.  The description and placeholder slots aren't shown.
-  The [`SLIDER_PROP_STEP`], [`SLIDER_PROP_SIZE`], [`SLIDER_PROP_ORIENTATION`],
-  [`SLIDER_PROP_WITH_MARKERS`], and [`SLIDER_PROP_WITH_TOOLTIP`] properties are passed
-  on when they are set, and the [`class`](retrace_dioxus::PROP_CLASS) is the
-  `wa-slider`'s.
+  The slider is in a field, with the element's label slot in a `<label>` above it, and
+  its help and error slots below it, as its hint, the error after the help.  A slider
+  with an error is invalid, in Web Awesome's danger color.  The text of the
+  description slot is the slider's title, which assistive technologies read as its
+  description (and which shows as a tooltip): elements in the slot are left out.  The
+  placeholder slot isn't shown.
+
+  The [`SLIDER_PROP_SIZE`] property is Web Awesome's class for it, the
+  [`SLIDER_PROP_STEP`] property is passed on when it is set, and the
+  [`class`](retrace_dioxus::PROP_CLASS) is the field's.
 
   The slider shows its element's value, and reports the user's changes to it as they
-  drag, when the application listens for them: the crate's script reports them
-  through the presenter's [DOM event channel](retrace_dioxus::dom_events), since
-  Dioxus can't read them.  It is disabled when its element isn't
+  drag, when the application listens for them.  It is disabled when its element isn't
   enabled.  It reports the focus coming and going when the application listens for
   them, and takes the focus when the application asks it to.
 focusable: true
-install:
-  - slider
 styles:
   - slider
 prefix: SLIDER
@@ -39,61 +42,55 @@ props:
     name: size
     doc: |-
       The property for a slider's size: `xs`, `s`, `m` (the default), `l`, or `xl`.
-  PROP_ORIENTATION:
-    name: orientation
-    doc: |-
-      The property for a slider's orientation: `horizontal` (the default) or
-      `vertical`.
-  PROP_WITH_MARKERS:
-    name: withMarkers
-    doc: "The property for whether a slider shows a marker at each step: a Boolean."
-  PROP_WITH_TOOLTIP:
-    name: withTooltip
-    doc: |-
-      The property for whether a slider shows its value in a tooltip while it is
-      dragged or has the focus: a Boolean.
 enable_prop: enabled
-reports:
-  value:
-    value: number
-    send_value: "="
-    set_prop: PROP_VALUE
 root:
-  tag: wa-slider
+  tag: div
   attributes:
-    data-retrace-id: [id]
-    class: [prop, PROP_CLASS]
-    value: [prop, PROP_VALUE]
-    min: [prop, PROP_MIN_VALUE]
-    max: [prop, PROP_MAX_VALUE]
-    step: [prop, PROP_STEP]
-    disabled: [not, [enabled]]
-    size: [prop, PROP_SIZE]
-    orientation: [prop, PROP_ORIENTATION]
-    with-markers: [flag, [prop, PROP_WITH_MARKERS]]
-    with-tooltip: [flag, [prop, PROP_WITH_TOOLTIP]]
-  events:
-    focus:
-      send_event: "f+"
-    blur:
-      send_event: "f-"
+    class:
+      - "..."
+      - retrace-field
+      - [concat, "wa-size-", [or, [prop, PROP_SIZE], m]]
+      - [if, [has, error], wa-invalid]
+      - [prop, PROP_CLASS]
   content:
-    - tag: span
+    - tag: label
       when: [has, label]
       attributes:
-        slot: label
+        for: [concat, "retrace-", [id]]
       content:
         - slot: label
-    - tag: span
-      when: [has, help]
+    - tag: input
       attributes:
-        slot: hint
+        id: [concat, "retrace-", [id]]
+        data-retrace-id: [id]
+        type: range
+        value: [prop, PROP_VALUE]
+        min: [prop, PROP_MIN_VALUE]
+        max: [prop, PROP_MAX_VALUE]
+        step: [prop, PROP_STEP]
+        title: [slot, description]
+        disabled: [not, [enabled]]
+        aria-invalid: [if, [has, error], "true"]
+        aria-describedby: [if, [or, [has, help], [has, error]], [concat, "retrace-", [id], "-hint"]]
+      events:
+        input:
+          value: number
+          send_value: "="
+          set_prop: PROP_VALUE
+        focus:
+          send_event: "f+"
+        blur:
+          send_event: "f-"
+    - tag: div
+      when: [or, [has, help], [has, error]]
+      attributes:
+        id: [concat, "retrace-", [id], "-hint"]
+        class: retrace-hint
       content:
         - slot: help
-    - tag: span
-      when: [has, error]
-      attributes:
-        slot: hint
-        class: retrace-error
-      content:
-        - slot: error
+        - tag: span
+          when: [has, error]
+          attributes:
+            class: retrace-error
+          content:
+            - slot: error

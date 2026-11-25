@@ -1,4 +1,5 @@
-//! Checkboxes: [`<wa-checkbox>`](https://webawesome.com/docs/components/checkbox).
+//! Checkboxes: native `<input type="checkbox">`s, which Web Awesome's native styles give
+//! the look of its [`<wa-checkbox>`](https://webawesome.com/docs/components/checkbox).
 //!
 //! Generated from the widget mapping `checkbox.yml`: edit the mapping, and generate this
 //! file again, rather than editing it.
@@ -13,32 +14,31 @@ pub const BOOLEAN_INPUT_STYLE_CHECKBOX: &str = "checkbox";
 /// Every style that the widget is registered for.
 pub const CHECKBOX_STYLES: [&str; 1] = [BOOLEAN_INPUT_STYLE_CHECKBOX];
 
-/// The property `value` of a `booleanInput` widget, passed on to the `checked` attribute.
+/// The property `value` of a `booleanInput` widget.
 pub const CHECKBOX_PROP_VALUE: &str = retrace::PROP_VALUE;
 
-/// The property `required` of a `booleanInput` widget, passed on to the `required` attribute.
+/// The property `required` of a `booleanInput` widget.
 pub const CHECKBOX_PROP_REQUIRED: &str = retrace::PROP_REQUIRED;
 
 /// The property for a check box's size: `xs`, `s`, `m` (the default), `l`, or `xl`.
 pub const CHECKBOX_PROP_SIZE: &str = "size";
 
-/// Renders a Boolean input as a `<wa-checkbox>`: a check box, which is on when its element's
-/// value is `true`.
+/// Renders a Boolean input as a native `<input type="checkbox">`, which Web Awesome's
+/// native styles give the look of its `<wa-checkbox>`: a check box, which is checked
+/// when its element's value is `true`.
 ///
-/// The element's label slot is the check box's label, and its help and error slots are its
-/// hint, the error after the help.  The text of the description slot is its title,
-/// which assistive technologies read as its description (and which shows as a
-/// tooltip): the component takes it as an attribute, so elements in the slot are left
-/// out.  The
-/// [`CHECKBOX_PROP_SIZE`] property is passed on when it is set, and the
-/// [`class`](retrace_dioxus::PROP_CLASS) is the `wa-checkbox`'s.
+/// The check box is in a field, in a `<label>` with the element's label slot after it,
+/// and with the element's help and error slots below it, as its hint, the error after
+/// the help.  A check box with an error is invalid, in Web Awesome's danger color.  The
+/// text of the description slot is the check box's title, which assistive technologies
+/// read as its description (and which shows as a tooltip): elements in the slot are left
+/// out.  The [`CHECKBOX_PROP_SIZE`] property is Web Awesome's class for it, and the
+/// [`class`](retrace_dioxus::PROP_CLASS) is the field's.
 ///
-/// The check box reports the user's changes to it when the application listens for them:
-/// the crate's script reports them through the presenter's
-/// [DOM event channel](retrace_dioxus::dom_events), since Dioxus can't read them.  It
-/// is disabled when its element isn't enabled.  It reports the focus coming and going
-/// when the application listens for them, and takes the focus when the application
-/// asks it to.
+/// The check box reports the user's changes to it when the application listens for
+/// them.  It is disabled when its element isn't enabled.  It reports the focus coming
+/// and going when the application listens for them, and takes the focus when the
+/// application asks it to.
 pub fn render_checkbox(
     _iface: &str,
     _style: &str,
@@ -46,63 +46,67 @@ pub fn render_checkbox(
 ) -> Element {
     let element = element();
     retrace_dioxus::take_focus_on_request(&element);
-    element.on_dom_event("checked", |element, value| {
-        let Some(checked) = value.as_bool() else {
-            return;
-        };
-        let value = retrace::PropValue::from(checked);
-        element.set_user_prop(CHECKBOX_PROP_VALUE, &value);
-        if element.listens_for(retrace::INPUT_VALUE) {
-            element.send_value(retrace::INPUT_VALUE, &value);
-        }
-    });
     let enabled = element
         .prop(retrace::PROP_ENABLED)
         .as_bool()
         .unwrap_or(true);
+    let on_change = element.clone();
     let on_focus = element.clone();
     let on_blur = element.clone();
     rsx! {
-        wa-checkbox {
-            "data-retrace-id": "{element.id()}",
-            "class": retrace_dioxus::attribute(element.prop(retrace_dioxus::PROP_CLASS)),
-            "checked": retrace_dioxus::truthy(&element.prop(CHECKBOX_PROP_VALUE)),
-            "required": retrace_dioxus::attribute(element.prop(CHECKBOX_PROP_REQUIRED)),
-            "disabled": !enabled,
-            "size": retrace_dioxus::attribute(element.prop(CHECKBOX_PROP_SIZE)),
-            "title": retrace_dioxus::attribute(retrace_dioxus::slot_value(&element, retrace::SLOT_DESCRIPTION)),
-            onfocus: move |_: FocusEvent| {
-                if on_focus.listens_for(retrace::INPUT_FOCUS) {
-                    on_focus.send_event(retrace::INPUT_FOCUS);
+        div {
+            "class": retrace_dioxus::attribute(retrace_dioxus::join_words(&[retrace::PropValue::from("retrace-field"), retrace_dioxus::concat(&[retrace::PropValue::from("wa-size-"), retrace_dioxus::first_truthy([element.prop(CHECKBOX_PROP_SIZE), retrace::PropValue::from("m")])]), if !element.slot(retrace::SLOT_ERROR).is_empty() { retrace::PropValue::from("wa-invalid") } else { retrace::PropValue::Null }, element.prop(retrace_dioxus::PROP_CLASS)])),
+            label {
+                input {
+                    "id": retrace_dioxus::attribute(retrace_dioxus::concat(&[retrace::PropValue::from("retrace-"), retrace::PropValue::from(f64::from(element.id()))])),
+                    "data-retrace-id": "{element.id()}",
+                    "type": "checkbox",
+                    "checked": retrace_dioxus::truthy(&element.prop(CHECKBOX_PROP_VALUE)),
+                    "title": retrace_dioxus::attribute(retrace_dioxus::slot_value(&element, retrace::SLOT_DESCRIPTION)),
+                    "required": retrace_dioxus::truthy(&element.prop(CHECKBOX_PROP_REQUIRED)),
+                    "disabled": !enabled,
+                    "aria-invalid": retrace_dioxus::attribute(if !element.slot(retrace::SLOT_ERROR).is_empty() { retrace::PropValue::from("true") } else { retrace::PropValue::Null }),
+                    "aria-describedby": retrace_dioxus::attribute(if !element.slot(retrace::SLOT_HELP).is_empty() || !element.slot(retrace::SLOT_ERROR).is_empty() { retrace_dioxus::concat(&[retrace::PropValue::from("retrace-"), retrace::PropValue::from(f64::from(element.id())), retrace::PropValue::from("-hint")]) } else { retrace::PropValue::Null }),
+                    onchange: move |event: FormEvent| {
+                        let checked = event.checked();
+                        let value = retrace::PropValue::from(checked);
+                        on_change.set_user_prop(CHECKBOX_PROP_VALUE, &value);
+                        if on_change.listens_for(retrace::INPUT_VALUE) {
+                            on_change.send_value(retrace::INPUT_VALUE, &value);
+                        }
+                    },
+                    onfocus: move |_: FocusEvent| {
+                        if on_focus.listens_for(retrace::INPUT_FOCUS) {
+                            on_focus.send_event(retrace::INPUT_FOCUS);
+                        }
+                    },
+                    onblur: move |_: FocusEvent| {
+                        if on_blur.listens_for(retrace::INPUT_BLUR) {
+                            on_blur.send_event(retrace::INPUT_BLUR);
+                        }
+                    },
                 }
-            },
-            onblur: move |_: FocusEvent| {
-                if on_blur.listens_for(retrace::INPUT_BLUR) {
-                    on_blur.send_event(retrace::INPUT_BLUR);
-                }
-            },
-            {element.slot(retrace::SLOT_LABEL).render()}
-            if !element.slot(retrace::SLOT_HELP).is_empty() {
-                span {
-                    "slot": "hint",
-                    {element.slot(retrace::SLOT_HELP).render()}
-                }
+                {element.slot(retrace::SLOT_LABEL).render()}
             }
-            if !element.slot(retrace::SLOT_ERROR).is_empty() {
-                span {
-                    "slot": "hint",
-                    "class": "retrace-error",
-                    {element.slot(retrace::SLOT_ERROR).render()}
+            if !element.slot(retrace::SLOT_HELP).is_empty() || !element.slot(retrace::SLOT_ERROR).is_empty() {
+                div {
+                    "id": retrace_dioxus::attribute(retrace_dioxus::concat(&[retrace::PropValue::from("retrace-"), retrace::PropValue::from(f64::from(element.id())), retrace::PropValue::from("-hint")])),
+                    "class": "retrace-hint",
+                    {element.slot(retrace::SLOT_HELP).render()}
+                    if !element.slot(retrace::SLOT_ERROR).is_empty() {
+                        span {
+                            "class": "retrace-error",
+                            {element.slot(retrace::SLOT_ERROR).render()}
+                        }
+                    }
                 }
             }
         }
     }
 }
 
-/// Register the widget for each style in [`CHECKBOX_STYLES`], with `registration`, and install
-/// what it is made of: `checkbox`.
+/// Register the widget for each style in [`CHECKBOX_STYLES`], with `registration`.
 pub(crate) fn register(registration: &mut dyn retrace_dioxus::DioxusAppRegistration) {
-    crate::assets::install_component(registration, "checkbox");
     for style in CHECKBOX_STYLES {
         registration.register(
             retrace::IFACE_BOOLEAN_INPUT,
