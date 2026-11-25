@@ -483,7 +483,6 @@ mod observables;
 mod prop_value;
 mod protocol;
 mod standard_controls;
-mod standard_elements;
 
 pub use components::*;
 pub use core::*;
@@ -496,4 +495,3 @@ pub use observables::*;
 pub use prop_value::*;
 pub use protocol::*;
 pub use standard_controls::*;
-pub use standard_elements::*;
