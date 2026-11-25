@@ -10,16 +10,18 @@ use std::sync::Arc;
 use delegate_trait::{DelegateProvider, delegate_trait};
 
 use super::{
-    BooleanComponent, ButtonComponent, ButtonControl, ContainerComponent, ContainerControl,
+    BooleanComponent, ButtonComponent, ButtonControl, ButtonGroupComponent, ButtonGroupControl,
+    ContainerComponent, ContainerControl, ContainerGroupComponent, ContainerGroupControl,
     DisplayComponent, DisplayControl, ElementBooleanComponent, ElementButtonComponent,
-    ElementContainerComponent, ElementDisplayComponent, ElementExpanderComponent,
+    ElementButtonGroupComponent, ElementContainerComponent, ElementContainerGroupComponent,
+    ElementDisplayComponent, ElementExpanderComponent, ElementExpanderGroupComponent,
     ElementIconComponent, ElementImageComponent, ElementListComponent, ElementNumberComponent,
     ElementNumberFormatterComponent, ElementPageComponent, ElementSelectionComponent,
     ElementStringComponent, ElementStringFormatterComponent, ElementWindowComponent,
-    ExpanderComponent, ExpanderControl, FormatterComponent, IconComponent, ImageComponent,
-    ImageControl, InputControl, ListComponent, NumberComponent, PageComponent, PageControl,
-    SelectionComponent, SelectionControl, StringComponent, StringControl, WindowComponent,
-    WindowControl,
+    ExpanderComponent, ExpanderControl, ExpanderGroupComponent, ExpanderGroupControl,
+    FormatterComponent, IconComponent, ImageComponent, ImageControl, InputControl, ListComponent,
+    NumberComponent, PageComponent, PageControl, SelectionComponent, SelectionControl,
+    StringComponent, StringControl, WindowComponent, WindowControl,
 };
 use crate::core::{ChildPosition, Fragment};
 use crate::inerts::InertComponent;
@@ -209,6 +211,36 @@ pub trait StandardDS: Send + Sync {
         multi: bool,
     ) -> Arc<dyn SelectionControl> {
         SelectionComponent::at(InertComponent::as_ref(), site, style, id, multi)
+    }
+
+    /// Add a container group.  See [`ContainerGroupComponent::at`].
+    fn container_group(
+        &self,
+        site: &dyn ChildPosition,
+        style: &'static str,
+    ) -> Arc<dyn ContainerGroupControl> {
+        ContainerGroupComponent::at(InertComponent::as_ref(), site, style)
+    }
+
+    /// Add an expander group.  See [`ExpanderGroupComponent::at`].
+    fn expander_group(
+        &self,
+        site: &dyn ChildPosition,
+        style: &'static str,
+        id: &str,
+        multi: bool,
+    ) -> Arc<dyn ExpanderGroupControl> {
+        ExpanderGroupComponent::at(InertComponent::as_ref(), site, style, id, multi)
+    }
+
+    /// Add a button group.  See [`ButtonGroupComponent::at`].
+    fn button_group(
+        &self,
+        site: &dyn ChildPosition,
+        style: &'static str,
+        id: &str,
+    ) -> Arc<dyn ButtonGroupControl> {
+        ButtonGroupComponent::at(InertComponent::as_ref(), site, style, id)
     }
 }
 
@@ -404,8 +436,44 @@ where
     ) -> Arc<dyn SelectionControl> {
         self.delegate_ref()
             .standard_components()
-            .selection_impl
+            .selection_group_impl
             .at(site, style, id, multi)
+    }
+
+    fn container_group(
+        &self,
+        site: &dyn ChildPosition,
+        style: &'static str,
+    ) -> Arc<dyn ContainerGroupControl> {
+        self.delegate_ref()
+            .standard_components()
+            .container_group_impl
+            .at(site, style)
+    }
+
+    fn expander_group(
+        &self,
+        site: &dyn ChildPosition,
+        style: &'static str,
+        id: &str,
+        multi: bool,
+    ) -> Arc<dyn ExpanderGroupControl> {
+        self.delegate_ref()
+            .standard_components()
+            .expander_group_impl
+            .at(site, style, id, multi)
+    }
+
+    fn button_group(
+        &self,
+        site: &dyn ChildPosition,
+        style: &'static str,
+        id: &str,
+    ) -> Arc<dyn ButtonGroupControl> {
+        self.delegate_ref()
+            .standard_components()
+            .button_group_impl
+            .at(site, style, id)
     }
 }
 
@@ -449,7 +517,13 @@ pub struct StandardDSComponents {
     /// The [`StringComponent`] implementation.
     pub string_impl: Arc<dyn StringComponent>,
     /// The [`SelectionComponent`] implementation.
-    pub selection_impl: Arc<dyn SelectionComponent>,
+    pub selection_group_impl: Arc<dyn SelectionComponent>,
+    /// The [`ContainerGroupComponent`] implementation.
+    pub container_group_impl: Arc<dyn ContainerGroupComponent>,
+    /// The [`ExpanderGroupComponent`] implementation.
+    pub expander_group_impl: Arc<dyn ExpanderGroupComponent>,
+    /// The [`ButtonGroupComponent`] implementation.
+    pub button_group_impl: Arc<dyn ButtonGroupComponent>,
 }
 
 /// Every component is the no-op implementation, [`InertComponent`]'s.
@@ -470,7 +544,10 @@ impl Default for StandardDSComponents {
             boolean_impl: InertComponent::arc(),
             number_impl: InertComponent::arc(),
             string_impl: InertComponent::arc(),
-            selection_impl: InertComponent::arc(),
+            selection_group_impl: InertComponent::arc(),
+            container_group_impl: InertComponent::arc(),
+            expander_group_impl: InertComponent::arc(),
+            button_group_impl: InertComponent::arc(),
         }
     }
 }
@@ -529,7 +606,10 @@ impl StandardElementDS {
                 boolean_impl: Arc::new(ElementBooleanComponent),
                 number_impl: Arc::new(ElementNumberComponent),
                 string_impl: Arc::new(ElementStringComponent),
-                selection_impl: Arc::new(ElementSelectionComponent),
+                selection_group_impl: Arc::new(ElementSelectionComponent),
+                container_group_impl: Arc::new(ElementContainerGroupComponent),
+                expander_group_impl: Arc::new(ElementExpanderGroupComponent),
+                button_group_impl: Arc::new(ElementButtonGroupComponent),
             },
         }
     }

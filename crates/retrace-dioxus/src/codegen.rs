@@ -313,8 +313,8 @@ const IFACES: &[(&str, &str)] = &[
     ("booleanInput", "IFACE_BOOLEAN_INPUT"),
     ("numberInput", "IFACE_NUMBER_INPUT"),
     ("stringInput", "IFACE_STRING_INPUT"),
-    ("selectionGroup", "IFACE_SELECTION_GROUP"),
-    ("selectionOption", "IFACE_SELECTION_OPTION"),
+    ("selection+", "IFACE_SELECTION_GROUP"),
+    ("selection", "IFACE_SELECTION"),
 ];
 
 /// Retrace's standard slots, by name, with their constants.

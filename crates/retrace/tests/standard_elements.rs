@@ -331,16 +331,16 @@ fn selection_group_tracks_its_options() {
     assert_eq!(
         h.create(),
         [
-            "create #1 selectionGroup/radio",
-            "create #2 selectionOption/radio",
-            "prop #2 id=String(\"color/red\")",
+            "create #1 selection+/radio",
+            "create #2 selection/radio",
+            "prop #2 id=String(\"color-red\")",
             "prop #2 required=Bool(false)",
             "prop #2 value=Bool(false)",
             "prop #2 enabled=Bool(true)",
             "listeners #2 =",
             "slot #2 \"label\" = [\"red\"]",
-            "create #3 selectionOption/radio",
-            "prop #3 id=String(\"color/green\")",
+            "create #3 selection/radio",
+            "prop #3 id=String(\"color-green\")",
             "prop #3 required=Bool(false)",
             "prop #3 value=Bool(false)",
             "prop #3 enabled=Bool(true)",
@@ -389,6 +389,140 @@ fn selection_group_leaves_application_selections_alone() {
     knobs.refresh();
     assert!(h.pong().is_empty());
     assert_eq!(*seen.lock().unwrap(), ["red", "red,green", "red,green"]);
+    assert!(h.errors().is_empty());
+}
+
+#[test]
+fn container_group_keys_its_containers_in_its_style() {
+    let knobs = Arc::new(Knobs {
+        text: Mutex::new("a b".into()),
+        ..Default::default()
+    });
+    let k = knobs.clone();
+    let ds: Arc<dyn StandardDS> = Arc::new(StandardElementDS::new());
+    let mut h = Harness::with_procedure(move |site: &dyn ChildPosition| {
+        k.capture(site);
+        let group = ds.container_group(site, "tabs");
+        group.label().text("Sections");
+        for key in k.text.lock().unwrap().split_whitespace() {
+            group.add(key).content().text(key);
+        }
+    });
+    assert_eq!(
+        h.create(),
+        [
+            "create #1 container+/tabs",
+            "create #2 container/tabs",
+            "slot #2 \"\" = [\"a\"]",
+            "create #3 container/tabs",
+            "slot #3 \"\" = [\"b\"]",
+            "slot #1 \"\" = [#2 #3]",
+            "slot #1 \"label\" = [\"Sections\"]",
+            "slot #0 \"\" = [#1]",
+        ]
+    );
+
+    // The containers are reused by key, in their new order; one that isn't added is
+    // dropped.
+    *knobs.text.lock().unwrap() = "c a".into();
+    knobs.refresh();
+    assert_eq!(
+        h.pong(),
+        [
+            "create #4 container/tabs",
+            "slot #4 \"\" = [\"c\"]",
+            "slot #1 \"\" = [#4 #2]",
+        ]
+    );
+    assert!(h.errors().is_empty());
+}
+
+#[test]
+fn expander_group_prefixes_ids_and_expands_one_at_a_time() {
+    let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+    let s = seen.clone();
+    let ds: Arc<dyn StandardDS> = Arc::new(StandardElementDS::new());
+    let mut h = Harness::with_procedure(move |site: &dyn ChildPosition| {
+        let group = ds.expander_group(site, "accordion", "faq", false);
+        let expanded: Vec<_> = ["a", "b"]
+            .into_iter()
+            .filter(|key| {
+                let expander = group.add(key);
+                expander.label().text(key);
+                expander.is_changed();
+                expander.is_expanded()
+            })
+            .collect();
+        s.lock().unwrap().push(expanded.join(","));
+    });
+    assert_eq!(
+        h.create(),
+        [
+            "create #1 expander+/accordion",
+            "create #2 expander/accordion",
+            "prop #2 id=String(\"faq-a\")",
+            "prop #2 expanded=Bool(false)",
+            "prop #2 enabled=Bool(true)",
+            "listeners #2 +,-",
+            "slot #2 \"label\" = [\"a\"]",
+            "create #3 expander/accordion",
+            "prop #3 id=String(\"faq-b\")",
+            "prop #3 expanded=Bool(false)",
+            "prop #3 enabled=Bool(true)",
+            "listeners #3 +,-",
+            "slot #3 \"label\" = [\"b\"]",
+            "slot #1 \"\" = [#2 #3]",
+            "slot #0 \"\" = [#1]",
+        ]
+    );
+    // The user expands a: nothing is sent back, since the element already shows it.
+    assert_eq!(h.input_event(2, INPUT_EXPAND), Vec::<String>::new());
+    // The user expands b: only one may be expanded, so the group collapses a in the
+    // build that follows, and the build never sees both expanded.
+    assert_eq!(
+        h.input_event(3, INPUT_EXPAND),
+        ["prop #2 expanded=Bool(false)"]
+    );
+    assert_eq!(*seen.lock().unwrap(), ["", "a", "b"]);
+    assert!(h.errors().is_empty());
+}
+
+#[test]
+fn button_group_prefixes_ids_and_reports_clicks() {
+    let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+    let s = seen.clone();
+    let ds: Arc<dyn StandardDS> = Arc::new(StandardElementDS::new());
+    let mut h = Harness::with_procedure(move |site: &dyn ChildPosition| {
+        let group = ds.button_group(site, "toolbar", "edit");
+        for key in ["cut", "copy"] {
+            let button = group.add(key);
+            button.label().text(key);
+            if button.is_clicked() {
+                s.lock().unwrap().push(key.to_owned());
+            }
+        }
+    });
+    assert_eq!(
+        h.create(),
+        [
+            "create #1 button+/toolbar",
+            "create #2 button/toolbar",
+            "prop #2 id=String(\"edit-cut\")",
+            "prop #2 enabled=Bool(true)",
+            "listeners #2 c",
+            "slot #2 \"label\" = [\"cut\"]",
+            "create #3 button/toolbar",
+            "prop #3 id=String(\"edit-copy\")",
+            "prop #3 enabled=Bool(true)",
+            "listeners #3 c",
+            "slot #3 \"label\" = [\"copy\"]",
+            "slot #1 \"\" = [#2 #3]",
+            "slot #0 \"\" = [#1]",
+        ]
+    );
+    // A click is reported by the clicked button alone, and changes nothing.
+    assert!(h.input_event(3, INPUT_CLICK).is_empty());
+    assert_eq!(*seen.lock().unwrap(), ["copy"]);
     assert!(h.errors().is_empty());
 }
 
@@ -519,6 +653,12 @@ fn components_at_ignored_positions_return_inert_controls() {
     assert!(!button.is_clicked());
     let group = ds.selection(ignored, "radio", "group", false);
     assert!(!group.add_option("a", true).value());
+    let sections = ds.container_group(ignored, "tabs");
+    sections.add("a").content().text("x");
+    let faq = ds.expander_group(ignored, "accordion", "faq", false);
+    assert!(!faq.add("a").is_expanded());
+    let tools = ds.button_group(ignored, "toolbar", "edit");
+    assert!(!tools.add("cut").is_clicked());
     assert!(ignored.select("a").get_child().is_ignored());
     assert!(ignored.mapped().next("a").get_child().is_ignored());
 }

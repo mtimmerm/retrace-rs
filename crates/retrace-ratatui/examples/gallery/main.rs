@@ -83,7 +83,7 @@ fn demos(ds: &Arc<GalleryDS>) -> Vec<(&'static str, Arc<dyn EncapsulatedComponen
             Arc::new(number_input::NumberInputDemo::new(ds.clone())),
         ),
         (
-            "selectionGroup",
+            "selection+",
             Arc::new(selection::SelectionDemo::new(ds.clone())),
         ),
         (

@@ -154,7 +154,7 @@ struct ExpanderState {
 
 /// The node of an expander element.
 #[delegate_trait(ElementNodeImplDelegate)]
-struct ExpanderNode {
+pub(super) struct ExpanderNode {
     base: ElementNodeBase,
     id: String,
     state: Mutex<ExpanderState>,
@@ -169,6 +169,47 @@ impl ExpanderNode {
         self.base.init_prop(PROP_ID, self.id.as_str().into());
         self.base.init_prop(PROP_EXPANDED, state.expanded.into());
         self.base.init_prop(PROP_ENABLED, state.enabled.into());
+    }
+
+    /// Put an expander node at `site`: reuse the one there if it has the same `style`
+    /// and `id`, resetting it and then calling `reused` with it, or make a new one.
+    /// Returns `None`, calling nothing, if the site's content is ignored.
+    pub(super) fn place(
+        site: &dyn ChildPosition,
+        style: &'static str,
+        id: &str,
+        reused: impl FnOnce(&ExpanderNode),
+    ) -> Option<Arc<ExpanderNode>> {
+        site.check(
+            |old: &ExpanderNode| {
+                if old.base.style() == style && old.id == id {
+                    old.base.reset();
+                    old.init_props();
+                    reused(old);
+                    true
+                } else {
+                    false
+                }
+            },
+            |ctx| {
+                let node = Arc::new_cyclic(|weak: &Weak<ExpanderNode>| ExpanderNode {
+                    base: ElementNodeBase::new(ctx.clone(), IFACE_EXPANDER, style, weak.clone()),
+                    id: id.to_owned(),
+                    state: Mutex::new(ExpanderState {
+                        expanded: false,
+                        enabled: true,
+                    }),
+                });
+                node.init_props();
+                node
+            },
+        )
+    }
+
+    /// Whether the user expanded the content since the last build, and it is still
+    /// expanded.  The node must not have been reset since then.
+    pub(super) fn just_expanded(&self) -> bool {
+        self.state.lock().expanded && self.base.has_event_incoming(INPUT_EXPAND)
     }
 }
 
@@ -245,29 +286,7 @@ impl ExpanderComponent for ElementExpanderComponent {
         style: &'static str,
         id: &str,
     ) -> Arc<dyn ExpanderControl> {
-        let Some(node) = site.check(
-            |old: &ExpanderNode| {
-                if old.base.style() == style && old.id == id {
-                    old.base.reset();
-                    old.init_props();
-                    true
-                } else {
-                    false
-                }
-            },
-            |ctx| {
-                let node = Arc::new_cyclic(|weak: &Weak<ExpanderNode>| ExpanderNode {
-                    base: ElementNodeBase::new(ctx.clone(), IFACE_EXPANDER, style, weak.clone()),
-                    id: id.to_owned(),
-                    state: Mutex::new(ExpanderState {
-                        expanded: false,
-                        enabled: true,
-                    }),
-                });
-                node.init_props();
-                node
-            },
-        ) else {
+        let Some(node) = ExpanderNode::place(site, style, id, |_| {}) else {
             return InertControl::arc();
         };
         node

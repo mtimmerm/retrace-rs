@@ -1,4 +1,4 @@
-//! The `selectionGroup` and `selectionOption` interfaces: `radio`, `checklist`,
+//! The `selection+` and `selection` interfaces: `radio`, `checklist`,
 //! `tabs`, and `segmented`.
 //!
 //! Each style has the same three options; what is selected in each is shown below.

@@ -12,7 +12,7 @@ use parking_lot::Mutex;
 
 use super::input::{InputBase, SelectionOptionNode};
 use super::{
-    DisplayControl, IFACE_SELECTION_OPTION, InputControl, SLOT_DESCRIPTION, SLOT_ICON, SLOT_LABEL,
+    DisplayControl, IFACE_SELECTION, InputControl, SLOT_DESCRIPTION, SLOT_ICON, SLOT_LABEL,
 };
 use crate::core::{ChildPosition, CompletionContext, MappedFragment};
 use crate::element::{ElementNodeBase, ElementNodeImpl, ElementNodeImplDelegate};
@@ -187,7 +187,7 @@ impl<T: SelectionControl + ?Sized> SelectionControlExt for T {
 //=============================================================================
 
 /// Element interface of [`ElementSelectionComponent`].
-pub const IFACE_SELECTION_GROUP: &str = "selectionGroup";
+pub const IFACE_SELECTION_GROUP: &str = "selection+";
 
 /// The mutable state of a selection group node.
 struct SelectionState {
@@ -203,7 +203,7 @@ struct SelectionState {
 }
 
 /// The node of a selection group element.  Its options are
-/// [`selectionOption`](IFACE_SELECTION_OPTION) elements in its main slot, keyed by
+/// [`selection`](IFACE_SELECTION) elements in its main slot, keyed by
 /// value; what is selected is the state of those options.
 #[delegate_trait(ElementNodeImplDelegate)]
 struct SelectionGroupNode {
@@ -272,7 +272,7 @@ impl SelectionControl for SelectionGroupNode {
 
     /// Add the option as the next element in the main slot, reusing the one with the
     /// same value from the previous build.  A new option is selected if `is_default`;
-    /// an option's ID is the group's ID and the value, separated by a slash.
+    /// an option's ID is the group's ID and the value, separated by a hyphen.
     fn add_option(&self, value: &str, is_default: bool) -> Arc<dyn InputControl<bool>> {
         let (options, prev_exclusive) = {
             let mut st = self.state.lock();
@@ -284,7 +284,7 @@ impl SelectionControl for SelectionGroupNode {
             )
         };
         let style = self.base.style();
-        let option_id = format!("{}/{}", self.id, value);
+        let option_id = format!("{}-{}", self.id, value);
         let node = options.next(value).reuse_or_set(
             |old: &SelectionOptionNode| {
                 if !old.input.try_reset(style, &option_id, false, |_| {}) {
@@ -304,7 +304,7 @@ impl SelectionControl for SelectionGroupNode {
                 Arc::new_cyclic(|weak: &Weak<SelectionOptionNode>| SelectionOptionNode {
                     input: InputBase::new(
                         ctx.clone(),
-                        IFACE_SELECTION_OPTION,
+                        IFACE_SELECTION,
                         style,
                         weak.clone(),
                         &option_id,
@@ -331,13 +331,13 @@ impl SelectionControl for SelectionGroupNode {
     }
 }
 
-/// The standard [`SelectionComponent`]: a [`selectionGroup`](IFACE_SELECTION_GROUP)
+/// The standard [`SelectionComponent`]: a [`selection+`](IFACE_SELECTION_GROUP)
 /// element with `label`, `icon`, and `description` slots, and its options in the main
 /// slot.  The group's `id` isn't sent to the presenter: it identifies the group's
-/// node, and prefixes its options' IDs.  Each option is a [`selectionOption`](IFACE_SELECTION_OPTION)
+/// node, and prefixes its options' IDs.  Each option is a [`selection`](IFACE_SELECTION)
 /// element in the group's style, with the props, slots, and `valueChange` event of a
 /// Boolean input; its `id` is the group's ID and the option value, separated by a
-/// slash.
+/// hyphen.
 ///
 /// What is selected is the state of the options added during the build.  An option
 /// left out of a build is archived, and comes back in its default state if it is
@@ -386,4 +386,3 @@ impl SelectionComponent for ElementSelectionComponent {
         node
     }
 }
-

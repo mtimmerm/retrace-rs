@@ -12,8 +12,8 @@ use ratatui::crossterm::event::{KeyEvent, MouseEvent};
 use ratatui::layout::{Direction, Position, Rect};
 use ratatui::style::Modifier;
 use retrace::{
-    ElementId, ErrorReporter, IFACE_SELECTION_GROUP, IFACE_SELECTION_OPTION, INPUT_VALUE,
-    MSG_FOCUS, PROP_VALUE, PropValue, SLOT_LABEL, SLOT_MAIN,
+    ElementId, ErrorReporter, IFACE_SELECTION, IFACE_SELECTION_GROUP, INPUT_VALUE, MSG_FOCUS,
+    PROP_VALUE, PropValue, SLOT_LABEL, SLOT_MAIN,
 };
 
 use super::control::{Control, activates, is_enabled, is_focusable};
@@ -587,7 +587,7 @@ pub(crate) fn register(host: &mut RatatuiUiHost, theme: &Arc<Theme>) {
         );
         let option_theme = theme.clone();
         host.register(
-            IFACE_SELECTION_OPTION,
+            IFACE_SELECTION,
             style,
             move |id: ElementId, iface: &str, style: &str, errors: Arc<dyn ErrorReporter>| {
                 SelectionOption::new(id, iface, style, errors, option_theme.clone(), variant)

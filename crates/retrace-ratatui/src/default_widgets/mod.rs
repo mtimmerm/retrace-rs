@@ -25,7 +25,7 @@
 //! | `booleanInput` | `checkbox`, `switch`, `toggle` | [`BooleanInput`] |
 //! | `numberInput` | `field`, `spinner`, `slider` | [`NumberInput`] |
 //! | `stringInput` | `text`, `password`, `multiline` | [`StringInput`] |
-//! | `selectionGroup`, `selectionOption` | `radio`, `checklist`, `tabs`, `segmented` | [`SelectionGroup`], [`SelectionOption`] |
+//! | `selection+`, `selection` | `radio`, `checklist`, `tabs`, `segmented` | [`SelectionGroup`], [`SelectionOption`] |
 //!
 //! The widgets share a [`Theme`] for their styles and symbols, the input widgets a
 //! [field frame](#the-field-frame) for their label, help, and error text, and the

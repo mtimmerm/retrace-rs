@@ -361,7 +361,7 @@ pub const IFACE_NUMBER_INPUT: &str = "numberInput";
 pub const IFACE_STRING_INPUT: &str = "stringInput";
 /// Element interface of the options of an
 /// [`ElementSelectionComponent`](crate::ElementSelectionComponent).
-pub const IFACE_SELECTION_OPTION: &str = "selectionOption";
+pub const IFACE_SELECTION: &str = "selection";
 
 /// The mutable state shared by the input nodes, with the value of type `V`.
 pub struct InputState<V> {
@@ -380,7 +380,7 @@ pub struct InputState<V> {
 pub struct InputBase<V> {
     /// The ElementNodeBase
     pub base: ElementNodeBase,
-    /// The input control's ID 
+    /// The input control's ID
     pub id: String,
     /// The current state of the control
     pub state: Mutex<InputState<V>>,

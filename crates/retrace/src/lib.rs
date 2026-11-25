@@ -386,16 +386,25 @@
 //! | [`booleanInput`](IFACE_BOOLEAN_INPUT) | `id`, `required`, `value`, `enabled` | `label`, `description`, `help`, `error` | [`INPUT_VALUE`] |
 //! | [`numberInput`](IFACE_NUMBER_INPUT) | `id`, `required`, `value`, `minValue`, `maxValue`, `enabled` | `label`, `description`, `help`, `error` | [`INPUT_VALUE`] |
 //! | [`stringInput`](IFACE_STRING_INPUT) | `id`, `required`, `value`, `enabled` | `label`, `description`, `help`, `error`, `placeholder` | [`INPUT_VALUE`] |
-//! | [`selectionGroup`](IFACE_SELECTION_GROUP) | | `label`, `icon`, `description`, main (the options) | |
-//! | [`selectionOption`](IFACE_SELECTION_OPTION) | `id`, `required`, `value`, `enabled` | `label`, `icon`, `description`, `help`, `error` | [`INPUT_VALUE`] |
+//! | [`selection+`](IFACE_SELECTION_GROUP) | | `label`, `icon`, `description`, main (the options) | |
+//! | [`container+`](IFACE_CONTAINER_GROUP) | | `label`, `icon`, `description`, main (the containers: `container` elements in the group's style) | |
+//! | [`expander+`](IFACE_EXPANDER_GROUP) | | `label`, `icon`, `description`, main (the expanders: `expander` elements in the group's style) | |
+//! | [`button+`](IFACE_BUTTON_GROUP) | | `label`, `icon`, `description`, main (the buttons: `button` elements in the group's style) | |
+//! | [`selection`](IFACE_SELECTION) | `id`, `required`, `value`, `enabled` | `label`, `icon`, `description`, `help`, `error` | [`INPUT_VALUE`] |
 //!
-//! The `style` of every element is the style passed to `at`; a selection group's options
-//! have the group's style.  A selection group works like a container whose main slot
-//! holds its options, each of which works like a Boolean input.  Unless the group
+//! The `style` of every element is the style passed to `at`; the children of a group
+//! (an interface ending in `+`) have the group's style.  A group works like a container
+//! whose main slot holds its children, each identified by a key.  The group's ID isn't
+//! sent to the presenter; the `id` of each child that has one is the group's ID and the
+//! child's key (an option's value), separated by a hyphen.
+//!
+//! The options of a selection group each work like a Boolean input.  Unless the group
 //! allows multiple selections, when the user selects an option, the group turns the
 //! others off in the build that follows, and sends that to the presenter.  The
 //! presenter only has to show the options' values, and report the user's changes to
-//! them.  Values the application sets are left as they are.
+//! them.  Values the application sets are left as they are.  An expander group works the
+//! same way with its expanders: unless the group allows multiple expansions, when the
+//! user expands one, the group collapses the others.
 //!
 //! # Example: a miniature presenter
 //!
