@@ -26,7 +26,6 @@ props:
     name: class
   PROP_MOBILE_BREAKPOINT:
     name: mobileBreakpoint
-    type: number
     doc: |-
       The property for the page width below which the page is narrow (mobile): the
       navigation collapses into a drawer, opened by the navigation toggle.  A number of
@@ -43,7 +42,6 @@ props:
       as the page scrolls - a space-separated list of `banner`, `header`, and `subheader`.
   PROP_DISABLE_NAVIGATION_TOGGLE:
     name: disableNavigationToggle
-    type: bool
     doc: |-
       The property for whether the default navigation toggle is hidden - a Boolean.
       Web Awesome hides it itself when the navigation toggle slot has content.
@@ -112,81 +110,95 @@ slots:
 root:
   tag: wa-page
   attributes:
-    class: PROP_CLASS
+    class: [prop, PROP_CLASS]
     style: "width: 100%; height: 100%; overflow: auto; box-sizing: border-box;"
-    mobile-breakpoint: PROP_MOBILE_BREAKPOINT
-    navigation-placement: PROP_NAVIGATION_PLACEMENT
-    disable-sticky: PROP_DISABLE_STICKY
-    disable-navigation-toggle: PROP_DISABLE_NAVIGATION_TOGGLE
+    mobile-breakpoint: [prop, PROP_MOBILE_BREAKPOINT]
+    navigation-placement: [prop, PROP_NAVIGATION_PLACEMENT]
+    disable-sticky: [prop, PROP_DISABLE_STICKY]
+    disable-navigation-toggle: [flag, [prop, PROP_DISABLE_NAVIGATION_TOGGLE]]
   content:
     - tag: div
-      when_slot: SLOT_BANNER
-      slot: banner
+      when: [has, SLOT_BANNER]
+      attributes:
+        slot: banner
       content:
         - slot: SLOT_BANNER
     - tag: div
-      when_slot: SLOT_HEADER
-      slot: header
+      when: [has, SLOT_HEADER]
+      attributes:
+        slot: header
       content:
         - slot: SLOT_HEADER
     - tag: div
-      when_slot: SLOT_SUBHEADER
-      slot: subheader
+      when: [has, SLOT_SUBHEADER]
+      attributes:
+        slot: subheader
       content:
         - slot: SLOT_SUBHEADER
     - tag: div
-      when_slot: SLOT_MENU
-      slot: menu
+      when: [has, SLOT_MENU]
+      attributes:
+        slot: menu
       content:
         - slot: SLOT_MENU
     - tag: div
-      when_slot: SLOT_NAVIGATION_HEADER
-      slot: navigation-header
+      when: [has, SLOT_NAVIGATION_HEADER]
+      attributes:
+        slot: navigation-header
       content:
         - slot: SLOT_NAVIGATION_HEADER
     - tag: div
-      when_slot: SLOT_NAVIGATION
-      slot: navigation
+      when: [has, SLOT_NAVIGATION]
+      attributes:
+        slot: navigation
       content:
         - slot: SLOT_NAVIGATION
     - tag: div
-      when_slot: SLOT_NAVIGATION_FOOTER
-      slot: navigation-footer
+      when: [has, SLOT_NAVIGATION_FOOTER]
+      attributes:
+        slot: navigation-footer
       content:
         - slot: SLOT_NAVIGATION_FOOTER
     - tag: div
-      when_slot: SLOT_NAVIGATION_TOGGLE
-      slot: navigation-toggle
+      when: [has, SLOT_NAVIGATION_TOGGLE]
+      attributes:
+        slot: navigation-toggle
       content:
         - slot: SLOT_NAVIGATION_TOGGLE
     - tag: div
-      when_slot: SLOT_NAVIGATION_TOGGLE_ICON
-      slot: navigation-toggle-icon
+      when: [has, SLOT_NAVIGATION_TOGGLE_ICON]
+      attributes:
+        slot: navigation-toggle-icon
       content:
         - slot: SLOT_NAVIGATION_TOGGLE_ICON
     - tag: div
-      when_slot: SLOT_MAIN_HEADER
-      slot: main-header
+      when: [has, SLOT_MAIN_HEADER]
+      attributes:
+        slot: main-header
       content:
         - slot: SLOT_MAIN_HEADER
     - tag: div
-      when_slot: SLOT_MAIN_FOOTER
-      slot: main-footer
+      when: [has, SLOT_MAIN_FOOTER]
+      attributes:
+        slot: main-footer
       content:
         - slot: SLOT_MAIN_FOOTER
     - tag: div
-      when_slot: SLOT_ASIDE
-      slot: aside
+      when: [has, SLOT_ASIDE]
+      attributes:
+        slot: aside
       content:
         - slot: SLOT_ASIDE
     - tag: div
-      when_slot: SLOT_SKIP_TO_CONTENT
-      slot: skip-to-content
+      when: [has, SLOT_SKIP_TO_CONTENT]
+      attributes:
+        slot: skip-to-content
       content:
         - slot: SLOT_SKIP_TO_CONTENT
     - tag: div
-      when_slot: SLOT_FOOTER
-      slot: footer
+      when: [has, SLOT_FOOTER]
+      attributes:
+        slot: footer
       content:
         - slot: SLOT_FOOTER
     - slot: ""

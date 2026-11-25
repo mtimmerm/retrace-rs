@@ -53,38 +53,44 @@ slots:
 root:
   tag: wa-card
   attributes:
-    class: PROP_CLASS
-    appearance: PROP_APPEARANCE
-    orientation: PROP_ORIENTATION
+    class: [prop, PROP_CLASS]
+    appearance: [prop, PROP_APPEARANCE]
+    orientation: [prop, PROP_ORIENTATION]
   content:
     - tag: div
-      when_slot: SLOT_MEDIA
-      slot: media
+      when: [has, SLOT_MEDIA]
+      attributes:
+        slot: media
       content:
         - slot: SLOT_MEDIA
     - tag: div
-      when_slot: SLOT_HEADER
-      slot: header
+      when: [has, SLOT_HEADER]
+      attributes:
+        slot: header
       content:
         - slot: SLOT_HEADER
     - tag: div
-      when_slot: SLOT_HEADER_ACTIONS
-      slot: header-actions
+      when: [has, SLOT_HEADER_ACTIONS]
+      attributes:
+        slot: header-actions
       content:
         - slot: SLOT_HEADER_ACTIONS
     - tag: div
-      when_slot: SLOT_FOOTER
-      slot: footer
+      when: [has, SLOT_FOOTER]
+      attributes:
+        slot: footer
       content:
         - slot: SLOT_FOOTER
     - tag: div
-      when_slot: SLOT_FOOTER_ACTIONS
-      slot: footer-actions
+      when: [has, SLOT_FOOTER_ACTIONS]
+      attributes:
+        slot: footer-actions
       content:
         - slot: SLOT_FOOTER_ACTIONS
     - tag: div
-      when_slot: SLOT_ACTIONS
-      slot: actions
+      when: [has, SLOT_ACTIONS]
+      attributes:
+        slot: actions
       content:
         - slot: SLOT_ACTIONS
     - slot: SLOT_MAIN

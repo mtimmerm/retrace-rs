@@ -64,7 +64,9 @@
 //! The input widgets show their elements' values, and report the user's changes.  A Web
 //! Awesome form control doesn't report its value in a way that Dioxus can read, so the
 //! crate's script reports it through the presenter's
-//! [DOM event channel](retrace_dioxus::dom_events), and its widget handles it.
+//! [DOM event channel](retrace_dioxus::dom_events), and its widget handles it.  The text
+//! input is a native `<input>`, which Dioxus reads directly, and which Web Awesome's
+//! native styles give the look of its `<wa-input>`.
 //!
 //! | Interface | Styles | Renderer |
 //! |---|---|---|
@@ -85,7 +87,7 @@
 //! | `numberInput` | `slider` ([`NUMBER_INPUT_STYLE_SLIDER`]): a number, dragged along a track | [`render_slider`] |
 //! | `selection+` | `radio` and `segmented` ([`SELECTION_GROUP_STYLE_RADIO`], [`SELECTION_GROUP_STYLE_SEGMENTED`]): options of which one is picked | [`render_radio_group`] |
 //! | `selection` | `radio` and `segmented` ([`SELECTION_STYLE_RADIO`], [`SELECTION_STYLE_SEGMENTED`]): a radio button, or a button joined to the others | [`render_radio`] |
-//! | `stringInput` | [`INPUT_STYLES`]: the input's type, as in `text` ([`STRING_INPUT_STYLE_TEXT`]) or `password` | [`render_input`] |
+//! | `stringInput` | [`INPUT_STYLES`]: the input's type, as in `text` ([`STRING_INPUT_STYLE_TEXT`]) or `password`, as a native input in Web Awesome's style | [`render_input`] |
 //! | `stringInput` | `multiline` ([`STRING_INPUT_STYLE_MULTILINE`]): text of more than one line | [`render_textarea`] |
 //! | `expander+` | `accordion` ([`EXPANDER_GROUP_STYLE_ACCORDION`]): a stack of sections that expand and collapse | [`render_accordion`] |
 //! | `expander` | `accordion` ([`EXPANDER_STYLE_ACCORDION`]): a section of an accordion | [`render_accordion_item`] |

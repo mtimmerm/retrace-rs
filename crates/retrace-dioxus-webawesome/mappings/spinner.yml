@@ -15,4 +15,4 @@ props:
 root:
   tag: wa-spinner
   attributes:
-    class: PROP_CLASS
+    class: [prop, PROP_CLASS]

@@ -28,16 +28,12 @@ props:
     name: class
   PROP_VALUE:
     name: value
-    type: number
   PROP_MIN_VALUE:
     name: minValue
-    type: number
   PROP_MAX_VALUE:
     name: maxValue
-    type: number
   PROP_STEP:
     name: step
-    type: number
     doc: "The property for the amount a slider steps by: 1 by default."
   PROP_SIZE:
     name: size
@@ -50,11 +46,9 @@ props:
       `vertical`.
   PROP_WITH_MARKERS:
     name: withMarkers
-    type: bool
     doc: "The property for whether a slider shows a marker at each step: a Boolean."
   PROP_WITH_TOOLTIP:
     name: withTooltip
-    type: bool
     doc: |-
       The property for whether a slider shows its value in a tooltip while it is
       dragged or has the focus: a Boolean.
@@ -67,16 +61,17 @@ reports:
 root:
   tag: wa-slider
   attributes:
-    class: PROP_CLASS
-    value: PROP_VALUE
-    min: PROP_MIN_VALUE
-    max: PROP_MAX_VALUE
-    step: PROP_STEP
-    disabled: disabled
-    size: PROP_SIZE
-    orientation: PROP_ORIENTATION
-    with-markers: PROP_WITH_MARKERS
-    with-tooltip: PROP_WITH_TOOLTIP
+    data-retrace-id: [id]
+    class: [prop, PROP_CLASS]
+    value: [prop, PROP_VALUE]
+    min: [prop, PROP_MIN_VALUE]
+    max: [prop, PROP_MAX_VALUE]
+    step: [prop, PROP_STEP]
+    disabled: [not, [enabled]]
+    size: [prop, PROP_SIZE]
+    orientation: [prop, PROP_ORIENTATION]
+    with-markers: [flag, [prop, PROP_WITH_MARKERS]]
+    with-tooltip: [flag, [prop, PROP_WITH_TOOLTIP]]
   events:
     focus:
       send_event: "f+"
@@ -84,19 +79,21 @@ root:
       send_event: "f-"
   content:
     - tag: span
-      when_slot: label
-      slot: label
+      when: [has, label]
+      attributes:
+        slot: label
       content:
         - slot: label
     - tag: span
-      when_slot: help
-      slot: hint
+      when: [has, help]
+      attributes:
+        slot: hint
       content:
         - slot: help
     - tag: span
-      when_slot: error
-      slot: hint
+      when: [has, error]
       attributes:
+        slot: hint
         class: retrace-error
       content:
         - slot: error

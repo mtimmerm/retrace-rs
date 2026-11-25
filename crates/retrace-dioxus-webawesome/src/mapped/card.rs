@@ -70,9 +70,9 @@ pub fn render_card(
     let element = element();
     rsx! {
         wa-card {
-            "class": Some(element.classes("")).filter(|class| !class.is_empty()),
-            "appearance": retrace_dioxus::text_attribute(&element, CARD_PROP_APPEARANCE),
-            "orientation": retrace_dioxus::text_attribute(&element, CARD_PROP_ORIENTATION),
+            "class": retrace_dioxus::attribute(element.prop(retrace_dioxus::PROP_CLASS)),
+            "appearance": retrace_dioxus::attribute(element.prop(CARD_PROP_APPEARANCE)),
+            "orientation": retrace_dioxus::attribute(element.prop(CARD_PROP_ORIENTATION)),
             if !element.slot(CARD_SLOT_MEDIA).is_empty() {
                 div {
                     "slot": "media",

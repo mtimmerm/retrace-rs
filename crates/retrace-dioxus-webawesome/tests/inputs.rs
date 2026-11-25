@@ -1,17 +1,17 @@
 //! Tests of the inputs, rendered to HTML with `dioxus-ssr`.
 
-use retrace::{StandardDS, StandardElementDS};
+use retrace::{DisplayControlExt, StandardDS, StandardElementDS};
 use retrace_dioxus_webawesome::{
-    BOOLEAN_INPUT_STYLE_CHECKBOX, BOOLEAN_INPUT_STYLE_SWITCH, NUMBER_INPUT_STYLE_SLIDER,
-    NUMBER_INPUT_STYLE_SPINNER, SELECTION_GROUP_STYLE_SEGMENTED, STRING_INPUT_STYLE_MULTILINE,
-    STRING_INPUT_STYLE_PASSWORD,
+    BOOLEAN_INPUT_STYLE_CHECKBOX, BOOLEAN_INPUT_STYLE_SWITCH, INPUT_PROP_APPEARANCE,
+    INPUT_PROP_PILL, INPUT_PROP_SIZE, NUMBER_INPUT_STYLE_SLIDER, NUMBER_INPUT_STYLE_SPINNER,
+    SELECTION_GROUP_STYLE_SEGMENTED, STRING_INPUT_STYLE_MULTILINE, STRING_INPUT_STYLE_PASSWORD,
 };
 
 mod common;
 use common::render;
 
 #[test]
-fn a_string_input_is_a_wa_input_of_its_type() {
+fn a_string_input_is_a_native_input_of_its_type_in_a_field() {
     let ds = StandardElementDS::new();
     let (html, errors) = render(move |site| {
         let input = ds.string_input(site, STRING_INPUT_STYLE_PASSWORD, "secret", true, "abc");
@@ -20,16 +20,23 @@ fn a_string_input_is_a_wa_input_of_its_type() {
         input.description().text("The password you signed up with");
         input.help().text("At least 8 characters");
         input.error().text("Too short");
+        input.set_str(INPUT_PROP_APPEARANCE, "filled");
+        input.set_bool(INPUT_PROP_PILL, true);
+        input.set_str(INPUT_PROP_SIZE, "s");
         input.is_changed();
     });
-    // The help and error are the hint.
+    // The label is above the input, and the help and error are its hint, below it.  An
+    // error makes the field invalid.
     assert!(
         html.contains(
-            "<wa-input data-retrace-id=\"1\" type=\"password\" value=\"abc\" required=true \
-             placeholder=\"Your password\" title=\"The password you signed up with\">\
-             <span slot=\"label\">Password</span>\
-             <span slot=\"hint\">At least 8 characters</span>\
-             <span slot=\"hint\" class=\"retrace-error\">Too short</span></wa-input>"
+            "<div class=\"retrace-field wa-size-s wa-invalid\">\
+             <label for=\"retrace-1\">Password</label>\
+             <input id=\"retrace-1\" data-retrace-id=\"1\" type=\"password\" \
+             class=\"wa-filled wa-pill\" value=\"abc\" placeholder=\"Your password\" \
+             title=\"The password you signed up with\" required=true aria-invalid=\"true\" \
+             aria-describedby=\"retrace-1-hint\"/>\
+             <div id=\"retrace-1-hint\" class=\"retrace-hint\">At least 8 characters\
+             <span class=\"retrace-error\">Too short</span></div></div>"
         ),
         "{html}"
     );

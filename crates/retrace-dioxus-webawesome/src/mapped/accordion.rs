@@ -43,10 +43,10 @@ pub fn render_accordion(
     let element = element();
     rsx! {
         wa-accordion {
-            "class": Some(element.classes("")).filter(|class| !class.is_empty()),
-            "appearance": retrace_dioxus::text_attribute(&element, ACCORDION_PROP_APPEARANCE),
-            "icon-placement": retrace_dioxus::text_attribute(&element, ACCORDION_PROP_ICON_PLACEMENT),
-            "heading-level": retrace_dioxus::text_attribute(&element, ACCORDION_PROP_HEADING_LEVEL),
+            "class": retrace_dioxus::attribute(element.prop(retrace_dioxus::PROP_CLASS)),
+            "appearance": retrace_dioxus::attribute(element.prop(ACCORDION_PROP_APPEARANCE)),
+            "icon-placement": retrace_dioxus::attribute(element.prop(ACCORDION_PROP_ICON_PLACEMENT)),
+            "heading-level": retrace_dioxus::attribute(element.prop(ACCORDION_PROP_HEADING_LEVEL)),
             {element.slot(retrace::SLOT_MAIN).render()}
         }
     }

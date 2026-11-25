@@ -23,3 +23,19 @@
 .retrace-error {
   color: var(--wa-color-danger-on-quiet);
 }
+
+/*
+ * A native input's hint, below it, like Web Awesome's form controls': its help, and
+ * then its error.
+ */
+.retrace-hint {
+  margin-block-start: 0.5em;
+  color: var(--wa-form-control-hint-color);
+  font-size: var(--wa-font-size-smaller);
+  font-weight: var(--wa-form-control-hint-font-weight);
+  line-height: var(--wa-form-control-hint-line-height);
+}
+
+.retrace-hint .retrace-error {
+  display: block;
+}

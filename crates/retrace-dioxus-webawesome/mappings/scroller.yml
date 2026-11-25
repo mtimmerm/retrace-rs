@@ -25,20 +25,18 @@ props:
       or `vertical`.
   PROP_WITHOUT_SCROLLBAR:
     name: withoutScrollbar
-    type: bool
     doc: "The property for whether a scroller's scrollbar is hidden: a Boolean."
   PROP_WITHOUT_SHADOW:
     name: withoutShadow
-    type: bool
     doc: |-
       The property for whether a scroller's shadows, which show that there is more to
       scroll to, are hidden: a Boolean.
 root:
   tag: wa-scroller
   attributes:
-    class: PROP_CLASS
-    orientation: PROP_ORIENTATION
-    without-scrollbar: PROP_WITHOUT_SCROLLBAR
-    without-shadow: PROP_WITHOUT_SHADOW
+    class: [prop, PROP_CLASS]
+    orientation: [prop, PROP_ORIENTATION]
+    without-scrollbar: [flag, [prop, PROP_WITHOUT_SCROLLBAR]]
+    without-shadow: [flag, [prop, PROP_WITHOUT_SHADOW]]
   content:
     - slot: ""

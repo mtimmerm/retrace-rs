@@ -24,7 +24,7 @@ pub fn render_spinner(
     let element = element();
     rsx! {
         wa-spinner {
-            "class": Some(element.classes("")).filter(|class| !class.is_empty()),
+            "class": retrace_dioxus::attribute(element.prop(retrace_dioxus::PROP_CLASS)),
         }
     }
 }

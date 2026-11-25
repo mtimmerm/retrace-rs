@@ -31,8 +31,8 @@ pub fn render_skeleton(
     let element = element();
     rsx! {
         wa-skeleton {
-            "class": Some(element.classes("")).filter(|class| !class.is_empty()),
-            "effect": retrace_dioxus::text_attribute(&element, SKELETON_PROP_EFFECT),
+            "class": retrace_dioxus::attribute(element.prop(retrace_dioxus::PROP_CLASS)),
+            "effect": retrace_dioxus::attribute(element.prop(SKELETON_PROP_EFFECT)),
         }
     }
 }

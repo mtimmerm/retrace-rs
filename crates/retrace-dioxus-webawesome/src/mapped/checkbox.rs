@@ -65,12 +65,12 @@ pub fn render_checkbox(
     rsx! {
         wa-checkbox {
             "data-retrace-id": "{element.id()}",
-            "class": Some(element.classes("")).filter(|class| !class.is_empty()),
-            "checked": retrace_dioxus::bool_property(&element, CHECKBOX_PROP_VALUE),
-            "required": retrace_dioxus::bool_property(&element, CHECKBOX_PROP_REQUIRED),
+            "class": retrace_dioxus::attribute(element.prop(retrace_dioxus::PROP_CLASS)),
+            "checked": retrace_dioxus::truthy(&element.prop(CHECKBOX_PROP_VALUE)),
+            "required": retrace_dioxus::attribute(element.prop(CHECKBOX_PROP_REQUIRED)),
             "disabled": !enabled,
-            "size": retrace_dioxus::text_attribute(&element, CHECKBOX_PROP_SIZE),
-            "title": retrace_dioxus::slot_text(&element, retrace::SLOT_DESCRIPTION),
+            "size": retrace_dioxus::attribute(element.prop(CHECKBOX_PROP_SIZE)),
+            "title": retrace_dioxus::attribute(retrace_dioxus::slot_value(&element, retrace::SLOT_DESCRIPTION)),
             onfocus: move |_: FocusEvent| {
                 if on_focus.listens_for(retrace::INPUT_FOCUS) {
                     on_focus.send_event(retrace::INPUT_FOCUS);

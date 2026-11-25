@@ -16,15 +16,15 @@ use serde::Deserialize;
 /// A widget mapping: how the elements of one interface are rendered as an HTML element,
 /// usually a web component, read from YAML by [`generate_widget`].
 ///
-/// Names in a mapping are resolved like this:
+/// The values of the HTML elements' attributes, of their text, and of the conditions
+/// they are rendered on, are [`ValueExpression`]s, computed from the element as it is
+/// rendered.  Names in a mapping are resolved like this:
 ///
-/// - An attribute's value is a property (one of the [`props`](Self::props)' keys), a
-///   style dimension (one of the [`style_dimensions`](Self::style_dimensions)' keys),
-///   `enabled` or `disabled` (see [`enable_prop`](Self::enable_prop)), or else a
-///   literal value.  A literal can include a style dimension's value as its key in
-///   braces, as in `font-size: var(--wa-font-size-{SIZES})`.
-/// - A slot (in a [`SlotNode`], a [`TagNode::when_slot`], or a
-///   [`TagNode::slot_attributes`]' value) is one of the
+/// - A property (in a `prop` expression, or an event's
+///   [`set_prop`](EventMapping::set_prop)) is one of the [`props`](Self::props)' keys,
+///   or else the name of a property, such as `value`, which is one of Retrace's
+///   standard properties (`retrace::PROP_VALUE`) if it has that name.
+/// - A slot (in a [`SlotNode`], or a `slot` or `has` expression) is one of the
 ///   [`slots`](Self::slots)' keys, or else the name of a slot, such as `label`, which is
 ///   one of Retrace's standard slots (`retrace::SLOT_LABEL`) if it has that name.
 /// - An event's name ([`EventMapping::send_event`]) is one of Retrace's standard
@@ -59,8 +59,9 @@ pub struct WidgetMapping {
     pub style_prefix: Option<String>,
     /// The prefix of the names of the constants that the code defines, as in `BUTTON`.
     pub prefix: String,
-    /// Whether the widget takes the input focus when the application asks it to: its
-    /// root HTML element is the one that takes it.
+    /// Whether the widget takes the input focus when the application asks it to: the
+    /// HTML element whose `data-retrace-id` attribute is the element's ID (`[id]`) is
+    /// the one that takes it.
     #[serde(default)]
     pub focusable: bool,
     /// The properties that the widget passes on, by the name of their constants, without
@@ -82,12 +83,14 @@ pub struct WidgetMapping {
     /// `SLOT_HEADER`.
     #[serde(default)]
     pub slots: IndexMap<String, SlotMapping>,
-    /// The DOM events that the widget's root HTML element reports through the
-    /// presenter's [DOM event channel](crate::dom_events), by the name they are
-    /// reported with, as in `value`: a widget library's script reports them.  The root
-    /// HTML element has the element's ID, as the channel requires.
+    /// The DOM events that the widget reports through the presenter's
+    /// [DOM event channel](crate::dom_events), by the name they are reported with, as
+    /// in `value`: a widget library's script reports them for the HTML element whose
+    /// `data-retrace-id` attribute is the element's ID (`[id]`).  Each must have a
+    /// [`value`](EventMapping::value), and neither a [`when`](EventMapping::when) nor
+    /// [`stop`](EventMapping::stop).
     #[serde(default)]
-    pub reports: IndexMap<String, ReportMapping>,
+    pub reports: IndexMap<String, EventMapping>,
     /// The HTML element that the widget renders.
     pub root: TagNode,
 }
@@ -118,29 +121,8 @@ impl DimensionValues {
 pub struct PropMapping {
     /// The property's name, as in `mobileBreakpoint`.
     pub name: String,
-    /// The type of the property's value.
-    #[serde(default, rename = "type")]
-    pub kind: PropType,
     /// The documentation of the property's constant.
     pub doc: Option<String>,
-}
-
-/// The type of a property's value, which decides how it is passed on to an attribute.
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum PropType {
-    /// A string, passed on as it is.
-    #[default]
-    String,
-    /// A number, or a string: passed on as a number in its shortest form, or as it is.
-    Number,
-    /// A Boolean, passed on as a boolean attribute: present when it is `true`.
-    Bool,
-    /// A Boolean, passed on as `true` or `false`: for one of HTML's own boolean
-    /// attributes, like `required`, which Dioxus sets or removes for a Boolean (and
-    /// removes for an empty value), or an attribute that Dioxus sets as the HTML
-    /// element's property, like `checked`, which is its current state.
-    BoolProperty,
 }
 
 /// A slot of a widget: see [`WidgetMapping::slots`].
@@ -153,7 +135,7 @@ pub struct SlotMapping {
     pub doc: Option<String>,
 }
 
-/// What a widget renders: an HTML element, or the content of a slot.
+/// What a widget renders: an HTML element, the content of a slot, or text.
 #[derive(Debug, Deserialize)]
 #[serde(untagged)]
 pub enum Node {
@@ -161,16 +143,16 @@ pub enum Node {
     Tag(Box<TagNode>),
     /// The content of a slot.
     Slot(SlotNode),
-    /// A property's text.
+    /// Text.
     Text(TextNode),
 }
 
-/// A property's value as text, rendered in place: nothing if the property isn't set.
+/// Text, rendered in place: the text of a value, and nothing for null.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TextNode {
-    /// The property, one of the [`props`](WidgetMapping::props)' keys.
-    pub text: String,
+    /// The value whose text is rendered, as in `[prop, PROP_TEXT]`.
+    pub text: ValueExpression,
 }
 
 /// An HTML element that a widget renders.
@@ -179,20 +161,13 @@ pub struct TextNode {
 pub struct TagNode {
     /// The element's tag, as in `wa-button`.
     pub tag: String,
-    /// A slot that must have content for the element to be rendered at all.
-    pub when_slot: Option<String>,
-    /// The element's `slot` attribute: the slot of its parent web component that it is
-    /// in.
-    pub slot: Option<String>,
-    /// The element's attributes whose values are the text of a slot, by name, with the
-    /// slot (see [`WidgetMapping`]): the slot's runs of text, concatenated, leaving out
-    /// its elements, or no attribute if there is no text.  For a web component that
-    /// takes as an attribute what the element has as a slot, like a placeholder.
+    /// What must be [truthy](crate::truthy) for the element to be rendered at all, as
+    /// in `[has, label]`.
+    pub when: Option<ValueExpression>,
+    /// The element's attributes, by name, with their values.  A null value leaves the
+    /// attribute out.
     #[serde(default)]
-    pub slot_attributes: IndexMap<String, String>,
-    /// The element's attributes, by name, with their values: see [`WidgetMapping`].
-    #[serde(default)]
-    pub attributes: IndexMap<String, String>,
+    pub attributes: IndexMap<String, ValueExpression>,
     /// The events that the element reports, by the name of the HTML event, as in
     /// `click`.
     #[serde(default)]
@@ -210,54 +185,107 @@ pub struct SlotNode {
     pub slot: String,
 }
 
-/// An HTML event that a widget reports to the application, when the application listens
-/// for it.
+/// An event that a widget reports to the application, when the application listens for
+/// it: an HTML event (see [`TagNode::events`]), or a DOM event reported through the
+/// presenter's channel (see [`WidgetMapping::reports`]).
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EventMapping {
-    /// When the event is reported: `enabled` or `disabled` (see
-    /// [`WidgetMapping::enable_prop`]).  Always, if it isn't set.
-    pub when: Option<String>,
-    /// Whether the event stops propagating when it is reported.
+    /// For an HTML event: what must be [truthy](crate::truthy), when the element was
+    /// last rendered, for the event to be reported, as in `[enabled]`.  Always, if it
+    /// isn't set.
+    pub when: Option<ValueExpression>,
+    /// For an HTML event: whether it stops propagating when it is reported.
     #[serde(default)]
     pub stop: bool,
-    /// The input event that is sent to the application, as in `c`.
-    pub send_event: String,
-}
-
-/// A DOM event that a widget's element reports through the presenter's
-/// [DOM event channel](crate::dom_events), with a value: see [`WidgetMapping::reports`].
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ReportMapping {
-    /// What the reported value is.  A report whose value isn't one is ignored.
-    pub value: ReportValue,
-    /// The input event that is sent to the application, as in `+`: with
+    /// What the event's value is: for an HTML event, which must be a form event
+    /// (`input` or `change`), the HTML element's; for a reported DOM event, the value
+    /// reported.  An event whose value isn't one is ignored.
+    pub value: Option<EventValue>,
+    /// The input event that is sent to the application, as in `c`: with
     /// [`send_unchecked`](Self::send_unchecked), only when the value is `true`.
     pub send_event: Option<String>,
     /// For a Boolean value: the input event that is sent instead of
     /// [`send_event`](Self::send_event) when it is `false`, as in `-` for an expander
     /// whose `+` is sent when it is `true`.
     pub send_unchecked: Option<String>,
-    /// The input value that is sent to the application with the reported value, as in
+    /// The input value that is sent to the application with the event's value, as in
     /// `=` (`retrace::INPUT_VALUE`).
     pub send_value: Option<String>,
-    /// The property, one of the [`props`](WidgetMapping::props)' keys, that is the
-    /// value, as the user changed it.  The report records it (see
-    /// `ElementRef::set_user_prop`), whether or not the application listens for it.
+    /// The property that is the event's value, as the user changed it (see
+    /// [`WidgetMapping`]).  The event records it (see `ElementRef::set_user_prop`),
+    /// whether or not the application listens for it.
     pub set_prop: Option<String>,
 }
 
-/// What a reported value is: see [`ReportMapping::value`].
+/// What an event's value is: see [`EventMapping::value`].
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
-pub enum ReportValue {
-    /// A Boolean.
+pub enum EventValue {
+    /// A Boolean: for an HTML event, whether the HTML element (a check box) is checked.
     Bool,
     /// A string.
     Text,
     /// A number, or a string of one.
     Number,
+}
+
+/// A value in a widget mapping, computed from the element as it is rendered, as a
+/// `retrace::PropValue`: a literal, or an operation on other values.
+///
+/// A string, a Boolean, or a number is that value.  A list is an operation, like an
+/// s-expression: its first item is the operation's name, and the others are its
+/// arguments.  The operations are:
+///
+/// | Operation | Value |
+/// |---|---|
+/// | `[prop, P]` | The element's property `P` (see [`WidgetMapping`]), as it is: null if it isn't set. |
+/// | `[slot, S]` | The text of the element's slot `S`: its runs of text, concatenated, leaving out its elements; null if there is none. |
+/// | `[has, S]` | Whether the element's slot `S` has any content. |
+/// | `[id]` | The element's ID. |
+/// | `[enabled]` | Whether the element is enabled (see [`enable_prop`](WidgetMapping::enable_prop) and [`enable_listeners`](WidgetMapping::enable_listeners)). |
+/// | `[dimension, D]` | The value of the style dimension `D` (one of the [`style_dimensions`](WidgetMapping::style_dimensions)' keys) in the element's style, as its attribute value. |
+/// | `[..., X...]` | The text of the values that isn't empty, separated by spaces, as for a list of classes; null if there is none. |
+/// | `[concat, X...]` | The text of the values, concatenated; null if any is null. |
+/// | `[if, C, T, E]` | `T` if `C` is [truthy](crate::truthy), and otherwise `E`, or null without one. |
+/// | `[bool, X]` | Whether `X` is truthy, as a Boolean: for an attribute that is never left out, like `checked`. |
+/// | `[not, X]` | Whether `X` isn't truthy. |
+/// | `[and, X...]` | Whether every value is truthy. |
+/// | `[or, X...]` | The first truthy value; null if none is. |
+/// | `[eq, X, Y]` | Whether the values have the same text. |
+/// | `[match, X, K, V..., D]` | The value `V` after the literal `K` that is the text of `X`, or else the default `D`, or null without one. |
+/// | `[flag, X]` | An empty string if `X` is truthy, and otherwise null: for a web component's boolean attribute, which is on whenever it is present. |
+///
+/// An attribute's value is passed on as it is: a string, a number as text, or a
+/// Boolean, which Dioxus sets or removes for one of HTML's own boolean attributes, like
+/// `disabled`.  A null value leaves the attribute out.
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(untagged)]
+pub enum ValueExpression {
+    /// A Boolean.
+    Bool(bool),
+    /// A number.
+    Number(f64),
+    /// A string.
+    Text(String),
+    /// An operation: its name, then its arguments.
+    List(Vec<ValueExpression>),
+}
+
+impl ValueExpression {
+    /// Whether the expression is, or contains, the operation `[op, arg]`, or `[op]`
+    /// without an argument.
+    fn contains(&self, op: &str, arg: Option<&str>) -> bool {
+        let Self::List(items) = self else {
+            return false;
+        };
+        let matches = match items.as_slice() {
+            [Self::Text(name)] => name == op && arg.is_none(),
+            [Self::Text(name), Self::Text(value)] => name == op && arg == Some(value),
+            _ => false,
+        };
+        matches || items.iter().any(|item| item.contains(op, arg))
+    }
 }
 
 /// A widget mapping that can't be read, or describes something that can't be generated.
@@ -297,6 +325,8 @@ pub fn generate_widget(yaml: &str, module: &str, install_fn: &str) -> Result<Str
         module,
         out: String::new(),
         handlers: Vec::new(),
+        locals: Vec::new(),
+        uses_enabled: false,
     }
     .generate(install_fn)
 }
@@ -462,6 +492,17 @@ fn constant_case(name: &str) -> String {
     out
 }
 
+/// Whether `node`, or an HTML element in it, has the element's ID as its
+/// `data-retrace-id` attribute.
+fn has_id(node: &TagNode) -> bool {
+    let id = ValueExpression::List(vec![ValueExpression::Text("id".to_owned())]);
+    node.attributes.get("data-retrace-id") == Some(&id)
+        || node.content.iter().any(|child| match child {
+            Node::Tag(tag) => has_id(tag),
+            Node::Slot(_) | Node::Text(_) => false,
+        })
+}
+
 /// The ordinal of `index`, counting from zero: "first", "second", ...
 fn ordinal(index: usize) -> String {
     const ORDINALS: [&str; 5] = ["first", "second", "third", "fourth", "fifth"];
@@ -470,18 +511,40 @@ fn ordinal(index: usize) -> String {
         .map_or_else(|| format!("{}th", index + 1), |o| (*o).to_owned())
 }
 
-/// What an attribute's value is.
-enum Value<'a> {
-    /// A property, with its constant's expression and type.
-    Prop(String, PropType),
-    /// The element's classes.
-    Class,
-    /// The value of a style dimension, in the local variable with this name.
-    Dimension(String),
-    /// Whether the widget is enabled (`true`) or disabled (`false`).
-    Enabled(bool),
-    /// A literal.
-    Literal(&'a str),
+/// A compiled [`ValueExpression`]: a Rust expression of its value.
+enum Compiled {
+    /// A `retrace::PropValue`.
+    Value(String),
+    /// A `bool`, for an expression whose value is always a Boolean.
+    Bool(String),
+}
+
+impl Compiled {
+    /// The expression as a `retrace::PropValue`.
+    fn value(self) -> String {
+        match self {
+            Self::Value(value) => value,
+            Self::Bool(test) => format!("retrace::PropValue::from({test})"),
+        }
+    }
+
+    /// The expression as a `bool`: whether its value is [truthy](crate::truthy).
+    fn test(self) -> String {
+        match self {
+            Self::Value(value) => format!("retrace_dioxus::truthy(&{value})"),
+            Self::Bool(test) => test,
+        }
+    }
+
+    /// The expression as a `bool` that can be negated, or combined with `&&`.
+    fn operand(self) -> String {
+        let test = self.test();
+        if test.contains(' ') {
+            format!("({test})")
+        } else {
+            test
+        }
+    }
 }
 
 /// The state of generating a widget's code.
@@ -492,6 +555,11 @@ struct Generator<'a> {
     /// The local variable of each event handler's clone of the element, in the order
     /// they are rendered.
     handlers: Vec<String>,
+    /// The other local variables of the renderer that the elements' events use, with
+    /// their values: whether each event is reported.
+    locals: Vec<(String, String)>,
+    /// Whether the widget's `enabled` state is used.
+    uses_enabled: bool,
 }
 
 impl<'a> Generator<'a> {
@@ -648,7 +716,7 @@ impl<'a> Generator<'a> {
                         .root
                         .attributes
                         .iter()
-                        .find(|(_, value)| *value == key)
+                        .find(|(_, value)| value.contains("prop", Some(key)))
                         .map(|(name, _)| name.as_str());
                     match attribute {
                         Some(attribute) => format!(
@@ -725,67 +793,166 @@ impl<'a> Generator<'a> {
         }
     }
 
-    /// What the attribute value `value` is.
-    fn value(&self, value: &'a str) -> Value<'a> {
-        let m = self.mapping;
-        if let Some(prop) = m.props.get(value) {
-            if prop.name == "class" {
-                return Value::Class;
-            }
-            return Value::Prop(self.constant(value), prop.kind);
-        }
-        if m.style_dimensions.contains_key(value) {
-            return Value::Dimension(value.to_lowercase());
-        }
-        match value {
-            "enabled" => Value::Enabled(true),
-            "disabled" => Value::Enabled(false),
-            _ => Value::Literal(value),
+    /// The expression of the constant of property `prop`: see [`WidgetMapping`].
+    fn prop(&self, prop: &str) -> String {
+        let name = self
+            .mapping
+            .props
+            .get(prop)
+            .map_or(prop, |p| p.name.as_str());
+        if name == "class" {
+            "retrace_dioxus::PROP_CLASS".to_owned()
+        } else if self.mapping.props.contains_key(prop) {
+            self.constant(prop)
+        } else {
+            standard(PROPS, prop)
         }
     }
 
-    /// A literal attribute value as the format string that `rsx!` takes an attribute's
-    /// string for: a style dimension's key in braces becomes the local variable of its
-    /// value, and other braces are escaped.
-    fn template(&self, literal: &str) -> String {
-        let mut out = String::new();
-        let mut rest = literal;
-        while let Some(start) = rest.find(['{', '}']) {
-            out.push_str(&rest[..start]);
-            let tail = &rest[start..];
-            let dimension = tail
-                .strip_prefix('{')
-                .and_then(|after| after.find('}').map(|end| &after[..end]))
-                .filter(|key| self.mapping.style_dimensions.contains_key(*key));
-            match dimension {
-                Some(key) => {
-                    let _ = write!(out, "{{{}}}", key.to_lowercase());
-                    rest = &tail[key.len() + 2..];
-                }
-                None => {
-                    out.push_str(if tail.starts_with('{') { "{{" } else { "}}" });
-                    rest = &tail[1..];
-                }
-            }
-        }
-        out.push_str(rest);
-        out
+    /// The Rust expression of the value of `expression`: a `retrace::PropValue`,
+    /// computed from `element`, the element's `ElementRef`, and the renderer's locals.
+    fn expression(&mut self, expression: &ValueExpression) -> Result<String, MappingError> {
+        Ok(self.compile(expression)?.value())
     }
 
-    /// Whether the widget's `enabled` state is used: by an attribute's value, or an
-    /// event's condition.
-    fn uses_enabled(&self) -> bool {
-        fn uses(node: &TagNode) -> bool {
-            node.attributes
-                .values()
-                .any(|v| v == "enabled" || v == "disabled")
-                || node.events.values().any(|e| e.when.is_some())
-                || node.content.iter().any(|child| match child {
-                    Node::Tag(tag) => uses(tag),
-                    Node::Slot(_) | Node::Text(_) => false,
-                })
-        }
-        uses(&self.mapping.root)
+    /// The Rust expression of whether `expression` is [truthy](crate::truthy): a `bool`.
+    fn test(&mut self, expression: &ValueExpression) -> Result<String, MappingError> {
+        Ok(self.compile(expression)?.test())
+    }
+
+    /// Compile `expression`: see [`expression`](Self::expression).
+    fn compile(&mut self, expression: &ValueExpression) -> Result<Compiled, MappingError> {
+        const VALUE: &str = "retrace::PropValue";
+        let items = match expression {
+            ValueExpression::Bool(flag) => return Ok(Compiled::Bool(flag.to_string())),
+            ValueExpression::Number(number) => {
+                return Ok(Compiled::Value(format!("{VALUE}::from({number:?}_f64)")));
+            }
+            ValueExpression::Text(text) => {
+                return Ok(Compiled::Value(format!("{VALUE}::from({text:?})")));
+            }
+            ValueExpression::List(items) => items,
+        };
+        let Some((ValueExpression::Text(op), args)) = items.split_first() else {
+            return Err(self.error(&format!(
+                "has the operation {expression:?}, which doesn't start with its name"
+            )));
+        };
+        // The name that is the only argument, as in `[prop, PROP_VALUE]`.
+        let name = |this: &Self| match args {
+            [ValueExpression::Text(name)] => Ok(name.as_str()),
+            _ => Err(this.error(&format!("has `{op}` without a single name to apply it to"))),
+        };
+        let values = |this: &mut Self| -> Result<Vec<String>, MappingError> {
+            args.iter().map(|arg| this.expression(arg)).collect()
+        };
+        Ok(match op.as_str() {
+            "prop" => Compiled::Value(format!("element.prop({})", self.prop(name(self)?))),
+            "slot" => Compiled::Value(format!(
+                "retrace_dioxus::slot_value(&element, {})",
+                self.slot(name(self)?)
+            )),
+            "has" => Compiled::Bool(format!(
+                "!element.slot({}).is_empty()",
+                self.slot(name(self)?)
+            )),
+            "id" if args.is_empty() => {
+                Compiled::Value(format!("{VALUE}::from(f64::from(element.id()))"))
+            }
+            "enabled" if args.is_empty() => {
+                self.uses_enabled = true;
+                Compiled::Bool("enabled".to_owned())
+            }
+            "dimension" => {
+                let key = name(self)?;
+                if !self.mapping.style_dimensions.contains_key(key) {
+                    return Err(self.error(&format!(
+                        "uses the dimension `{key}`, which isn't one of its style dimensions"
+                    )));
+                }
+                Compiled::Value(format!("{VALUE}::from({})", key.to_lowercase()))
+            }
+            "..." => Compiled::Value(format!(
+                "retrace_dioxus::join_words(&[{}])",
+                values(self)?.join(", ")
+            )),
+            "concat" => Compiled::Value(format!(
+                "retrace_dioxus::concat(&[{}])",
+                values(self)?.join(", ")
+            )),
+            "or" if !args.is_empty() => {
+                let compiled = args
+                    .iter()
+                    .map(|arg| self.compile(arg))
+                    .collect::<Result<Vec<_>, MappingError>>()?;
+                if compiled.iter().all(|c| matches!(c, Compiled::Bool(_))) {
+                    // Booleans: whether any is true.
+                    let tests: Vec<String> = compiled.into_iter().map(Compiled::operand).collect();
+                    Compiled::Bool(tests.join(" || "))
+                } else {
+                    let values: Vec<String> = compiled.into_iter().map(Compiled::value).collect();
+                    Compiled::Value(format!(
+                        "retrace_dioxus::first_truthy([{}])",
+                        values.join(", ")
+                    ))
+                }
+            }
+            "and" if !args.is_empty() => {
+                let tests = args
+                    .iter()
+                    .map(|arg| Ok(self.compile(arg)?.operand()))
+                    .collect::<Result<Vec<_>, MappingError>>()?;
+                Compiled::Bool(tests.join(" && "))
+            }
+            "bool" if args.len() == 1 => Compiled::Bool(self.test(&args[0])?),
+            "not" if args.len() == 1 => {
+                Compiled::Bool(format!("!{}", self.compile(&args[0])?.operand()))
+            }
+            "flag" if args.len() == 1 => Compiled::Value(format!(
+                "if {} {{ {VALUE}::from(\"\") }} else {{ {VALUE}::Null }}",
+                self.test(&args[0])?
+            )),
+            "eq" if args.len() == 2 => Compiled::Bool(format!(
+                "retrace_dioxus::text_of(&{}) == retrace_dioxus::text_of(&{})",
+                self.expression(&args[0])?,
+                self.expression(&args[1])?
+            )),
+            "if" if matches!(args.len(), 2 | 3) => {
+                let otherwise = match args.get(2) {
+                    Some(arg) => self.expression(arg)?,
+                    None => format!("{VALUE}::Null"),
+                };
+                Compiled::Value(format!(
+                    "if {} {{ {} }} else {{ {otherwise} }}",
+                    self.test(&args[0])?,
+                    self.expression(&args[1])?
+                ))
+            }
+            "match" if !args.is_empty() => {
+                let mut arms = String::new();
+                let mut cases = args[1..].chunks_exact(2);
+                for case in cases.by_ref() {
+                    let ValueExpression::Text(key) = &case[0] else {
+                        return Err(self.error("has a `match` case that isn't a literal string"));
+                    };
+                    let _ = write!(arms, "Some({key:?}) => {}, ", self.expression(&case[1])?);
+                }
+                let default = match cases.remainder() {
+                    [default] => self.expression(default)?,
+                    _ => format!("{VALUE}::Null"),
+                };
+                Compiled::Value(format!(
+                    "match retrace_dioxus::text_of(&{}).as_deref() {{ {arms}_ => {default} }}",
+                    self.expression(&args[0])?
+                ))
+            }
+            _ => {
+                return Err(self.error(&format!(
+                    "has the operation {expression:?}, which isn't one that it knows, with \
+                     those arguments"
+                )));
+            }
+        })
     }
 
     /// The renderer.
@@ -797,6 +964,30 @@ impl<'a> Generator<'a> {
         } else {
             "style"
         };
+        // The body first, to find what it uses.
+        let mut body = String::new();
+        self.node(&mut body, &m.root, "        ")?;
+        let mut reports = String::new();
+        for (name, report) in &m.reports {
+            if report.value.is_none() || report.when.is_some() || report.stop {
+                return Err(self.error(&format!(
+                    "reports `{name}` without a value, or with `when` or `stop`"
+                )));
+            }
+            let _ = writeln!(
+                reports,
+                "    element.on_dom_event({name:?}, |element, value| {{"
+            );
+            self.input(&mut reports, "        ", "element", name, report, false, "")?;
+            reports.push_str("    });\n");
+        }
+        if (m.focusable || !m.reports.is_empty()) && !has_id(&m.root) {
+            return Err(self.error(
+                "takes the focus or reports DOM events, but no HTML element has the element's \
+                 ID as its `data-retrace-id` attribute",
+            ));
+        }
+
         self.out.push('\n');
         self.doc("", "///", &m.doc);
         let _ = writeln!(
@@ -809,7 +1000,7 @@ impl<'a> Generator<'a> {
             self.out
                 .push_str("    retrace_dioxus::take_focus_on_request(&element);\n");
         }
-        self.reports()?;
+        self.out.push_str(&reports);
         if !m.style_dimensions.is_empty() {
             match &m.style_prefix {
                 Some(prefix) => {
@@ -847,7 +1038,7 @@ impl<'a> Generator<'a> {
                 }
             }
         }
-        if self.uses_enabled() {
+        if self.uses_enabled {
             let mut conditions = Vec::new();
             if let Some(prop) = &m.enable_prop {
                 conditions.push(format!(
@@ -862,9 +1053,9 @@ impl<'a> Generator<'a> {
                 ));
             }
             if conditions.is_empty() {
-                return Err(self.error(
-                    "uses `enabled` or `disabled` without an `enable_prop` or `enable_listeners`",
-                ));
+                return Err(
+                    self.error("uses `enabled` without an `enable_prop` or `enable_listeners`")
+                );
             }
             let _ = writeln!(
                 self.out,
@@ -872,8 +1063,9 @@ impl<'a> Generator<'a> {
                 conditions.join("\n            && ")
             );
         }
-        let mut body = String::new();
-        self.node(&mut body, &m.root, "        ", true)?;
+        for (variable, value) in &self.locals {
+            let _ = writeln!(self.out, "    let {variable} = {value};");
+        }
         for variable in &self.handlers {
             let _ = writeln!(self.out, "    let {variable} = element.clone();");
         }
@@ -881,88 +1073,109 @@ impl<'a> Generator<'a> {
         Ok(())
     }
 
-    /// The registration of the handler of each DOM event that the widget reports
-    /// through the presenter's channel.
-    fn reports(&mut self) -> Result<(), MappingError> {
-        let m = self.mapping;
-        for (name, report) in &m.reports {
-            if report.send_event.is_none() && report.send_value.is_none() {
-                return Err(self.error(&format!("reports `{name}` as nothing")));
+    /// Append the handling of an event with `mapping`, named `name`, to `out`, indented
+    /// by `indent`: its value (from `event`, an HTML event, if `html`, and otherwise
+    /// from `value`, a reported value), recorded and sent to the application through
+    /// `element`, the variable of the element.  `guard` is the condition, followed by
+    /// `&&`, that the event is reported on, if any.
+    #[allow(clippy::too_many_arguments)]
+    fn input(
+        &self,
+        out: &mut String,
+        indent: &str,
+        element: &str,
+        name: &str,
+        mapping: &EventMapping,
+        html: bool,
+        guard: &str,
+    ) -> Result<(), MappingError> {
+        if mapping.send_event.is_none() && mapping.send_value.is_none() {
+            return Err(self.error(&format!("reports `{name}` as nothing")));
+        }
+        if mapping.value.is_none() && (mapping.send_value.is_some() || mapping.set_prop.is_some()) {
+            return Err(self.error(&format!(
+                "sends or records the value of `{name}` without saying what it is"
+            )));
+        }
+        if mapping.send_unchecked.is_some() && mapping.value != Some(EventValue::Bool) {
+            return Err(self.error(&format!(
+                "sends an input when `{name}` is false, but its value isn't a Boolean"
+            )));
+        }
+        let read = match (mapping.value, html) {
+            (None, _) => "",
+            (Some(EventValue::Bool), true) => "let checked = event.checked();\n",
+            (Some(EventValue::Text), true) => {
+                "let value = retrace::PropValue::from(event.value());\n"
             }
-            if report.send_unchecked.is_some() && report.value != ReportValue::Bool {
-                return Err(self.error(&format!(
-                    "sends an input when `{name}` is false, but it isn't a Boolean"
-                )));
+            (Some(EventValue::Number), true) => {
+                "let Ok(number) = event.value().trim().parse::<f64>() else {\n    return;\n};\n"
             }
+            (Some(EventValue::Bool), false) => {
+                "let Some(checked) = value.as_bool() else {\n    return;\n};\n"
+            }
+            (Some(EventValue::Text), false) => {
+                "let Some(text) = value.as_str() else {\n    return;\n};\n\
+                 let value = retrace::PropValue::from(text);\n"
+            }
+            (Some(EventValue::Number), false) => {
+                "let number = value\n    .as_number()\n    .or_else(|| value.as_str().and_then(|text| text.trim().parse().ok()));\n\
+                 let Some(number) = number else {\n    return;\n};\n"
+            }
+        };
+        for line in read.lines() {
+            let _ = writeln!(out, "{indent}{line}");
+        }
+        match mapping.value {
+            Some(EventValue::Bool) => {
+                let _ = writeln!(
+                    out,
+                    "{indent}let value = retrace::PropValue::from(checked);"
+                );
+            }
+            Some(EventValue::Number) => {
+                let _ = writeln!(out, "{indent}let value = retrace::PropValue::from(number);");
+            }
+            _ => {}
+        }
+        if let Some(prop) = &mapping.set_prop {
             let _ = writeln!(
-                self.out,
-                "    element.on_dom_event({name:?}, |element, value| {{"
+                out,
+                "{indent}{element}.set_user_prop({}, &value);",
+                self.prop(prop)
             );
-            match report.value {
-                ReportValue::Bool => self.out.push_str(
-                    "        let Some(checked) = value.as_bool() else {\n\
-                     \x20           return;\n\
-                     \x20       };\n\
-                     \x20       let value = retrace::PropValue::from(checked);\n",
-                ),
-                ReportValue::Text => self.out.push_str(
-                    "        let Some(text) = value.as_str() else {\n\
-                     \x20           return;\n\
-                     \x20       };\n\
-                     \x20       let value = retrace::PropValue::from(text);\n",
-                ),
-                ReportValue::Number => self.out.push_str(
-                    "        let number = value\n\
-                     \x20           .as_number()\n\
-                     \x20           .or_else(|| value.as_str().and_then(|text| text.trim().parse().ok()));\n\
-                     \x20       let Some(number) = number else {\n\
-                     \x20           return;\n\
-                     \x20       };\n\
-                     \x20       let value = retrace::PropValue::from(number);\n",
-                ),
-            }
-            if let Some(prop) = &report.set_prop {
-                if !m.props.contains_key(prop) {
-                    return Err(self.error(&format!(
-                        "records `{name}` in `{prop}`, which isn't one of its properties"
-                    )));
+        }
+        let stop = if mapping.stop {
+            format!("{indent}    event.stop_propagation();\n")
+        } else {
+            String::new()
+        };
+        if let Some(event) = &mapping.send_event {
+            let input = match &mapping.send_unchecked {
+                Some(unchecked) => {
+                    let _ = writeln!(
+                        out,
+                        "{indent}let input = if checked {{ {} }} else {{ {} }};",
+                        standard(INPUTS, event),
+                        standard(INPUTS, unchecked)
+                    );
+                    "input".to_owned()
                 }
-                let _ = writeln!(
-                    self.out,
-                    "        element.set_user_prop({}, &value);",
-                    self.constant(prop)
-                );
-            }
-            if let Some(event) = &report.send_event {
-                let input = match &report.send_unchecked {
-                    Some(unchecked) => {
-                        let _ = writeln!(
-                            self.out,
-                            "        let input = if checked {{ {} }} else {{ {} }};",
-                            standard(INPUTS, event),
-                            standard(INPUTS, unchecked)
-                        );
-                        "input".to_owned()
-                    }
-                    None => standard(INPUTS, event),
-                };
-                let _ = writeln!(
-                    self.out,
-                    "        if element.listens_for({input}) {{\n\
-                     \x20           element.send_event({input});\n\
-                     \x20       }}"
-                );
-            }
-            if let Some(input) = &report.send_value {
-                let input = standard(INPUTS, input);
-                let _ = writeln!(
-                    self.out,
-                    "        if element.listens_for({input}) {{\n\
-                     \x20           element.send_value({input}, &value);\n\
-                     \x20       }}"
-                );
-            }
-            self.out.push_str("    });\n");
+                None => standard(INPUTS, event),
+            };
+            let _ = write!(
+                out,
+                "{indent}if {guard}{element}.listens_for({input}) {{\n{stop}\
+                 {indent}    {element}.send_event({input});\n{indent}}}\n"
+            );
+        }
+        if let Some(input) = &mapping.send_value {
+            let input = standard(INPUTS, input);
+            let _ = write!(
+                out,
+                "{indent}if {guard}{element}.listens_for({input}) {{\n{stop}\
+                 {indent}    {element}.send_value({input}, &value);\n{indent}}}\n"
+            );
         }
         Ok(())
     }
@@ -973,97 +1186,77 @@ impl<'a> Generator<'a> {
         out: &mut String,
         node: &'a TagNode,
         indent: &str,
-        root: bool,
     ) -> Result<(), MappingError> {
-        let (indent, inner) = match &node.when_slot {
-            Some(slot) => {
-                let _ = writeln!(
-                    out,
-                    "{indent}if !element.slot({}).is_empty() {{",
-                    self.slot(slot)
-                );
+        let (indent, inner) = match &node.when {
+            Some(condition) => {
+                let condition = self.test(condition)?;
+                let _ = writeln!(out, "{indent}if {condition} {{");
                 (format!("{indent}    "), true)
             }
             None => (indent.to_owned(), false),
         };
         let attributes = format!("{indent}    ");
         let _ = writeln!(out, "{indent}{} {{", node.tag);
-        if root && (self.mapping.focusable || !self.mapping.reports.is_empty()) {
-            let _ = writeln!(
-                out,
-                "{attributes}\"data-retrace-id\": \"{{element.id()}}\","
-            );
-        }
-        if let Some(slot) = &node.slot {
-            let _ = writeln!(out, "{attributes}\"slot\": {slot:?},");
-        }
         for (name, value) in &node.attributes {
-            let expression = match self.value(value) {
-                Value::Prop(constant, PropType::Bool) => {
-                    format!("retrace_dioxus::flag_attribute(&element, {constant})")
+            // A literal string, the ID, and a Boolean are passed on as they are, and
+            // anything else through a value.  A literal string is a format string to
+            // `rsx!`, so its braces are escaped.
+            let id = ValueExpression::List(vec![ValueExpression::Text("id".to_owned())]);
+            let expression = match value {
+                ValueExpression::Text(text) => {
+                    format!("{:?}", text.replace('{', "{{").replace('}', "}}"))
                 }
-                Value::Prop(constant, PropType::BoolProperty) => {
-                    format!("retrace_dioxus::bool_property(&element, {constant})")
-                }
-                Value::Prop(constant, _) => {
-                    format!("retrace_dioxus::text_attribute(&element, {constant})")
-                }
-                Value::Class => {
-                    "Some(element.classes(\"\")).filter(|class| !class.is_empty())".to_owned()
-                }
-                Value::Dimension(variable) => variable,
-                Value::Enabled(true) => "enabled".to_owned(),
-                Value::Enabled(false) => "!enabled".to_owned(),
-                Value::Literal(literal) => format!("{:?}", self.template(literal)),
+                _ if *value == id => "\"{element.id()}\"".to_owned(),
+                _ => match self.compile(value)? {
+                    Compiled::Bool(test) => test,
+                    Compiled::Value(value) => format!("retrace_dioxus::attribute({value})"),
+                },
             };
             let _ = writeln!(out, "{attributes}{name:?}: {expression},");
-        }
-        for (name, slot) in &node.slot_attributes {
-            let _ = writeln!(
-                out,
-                "{attributes}{name:?}: retrace_dioxus::slot_text(&element, {}),",
-                self.slot(slot)
-            );
         }
         for (event, mapping) in &node.events {
             let Some((_, kind)) = EVENTS.iter().find(|(name, _)| *name == event) else {
                 return Err(self.error(&format!("reports the unknown event `{event}`")));
             };
+            if mapping.value.is_some() && *kind != "FormEvent" {
+                return Err(self.error(&format!(
+                    "reads the value of `{event}`, but it isn't a form event"
+                )));
+            }
             let variable = format!("on_{}", event.replace('-', "_"));
             if self.handlers.contains(&variable) {
                 return Err(self.error(&format!("reports the event `{event}` twice")));
             }
-            let input = standard(INPUTS, &mapping.send_event);
-            let mut condition = match mapping.when.as_deref() {
-                None => String::new(),
-                Some("enabled") => "enabled && ".to_owned(),
-                Some("disabled") => "!enabled && ".to_owned(),
-                Some(other) => {
-                    return Err(self.error(&format!(
-                        "reports `{event}` when `{other}`, which isn't `enabled` or `disabled`"
-                    )));
+            let guard = match &mapping.when {
+                Some(condition) => {
+                    let condition = self.test(condition)?;
+                    let local = format!("{variable}_when");
+                    self.locals.push((local.clone(), condition));
+                    format!("{local} && ")
                 }
+                None => String::new(),
             };
-            let _ = write!(condition, "{variable}.listens_for({input})");
-            let parameter = if mapping.stop { "event" } else { "_" };
-            let _ = writeln!(
+            let parameter = if mapping.stop || mapping.value.is_some() {
+                "event"
+            } else {
+                "_"
+            };
+            let _ = writeln!(out, "{attributes}on{event}: move |{parameter}: {kind}| {{");
+            self.input(
                 out,
-                "{attributes}on{event}: move |{parameter}: {kind}| {{\n\
-                 {attributes}    if {condition} {{"
-            );
-            if mapping.stop {
-                let _ = writeln!(out, "{attributes}        event.stop_propagation();");
-            }
-            let _ = writeln!(
-                out,
-                "{attributes}        {variable}.send_event({input});\n\
-                 {attributes}    }}\n{attributes}}},"
-            );
+                &format!("{attributes}    "),
+                &variable,
+                event,
+                mapping,
+                true,
+                &guard,
+            )?;
+            let _ = writeln!(out, "{attributes}}},");
             self.handlers.push(variable);
         }
         for child in &node.content {
             match child {
-                Node::Tag(tag) => self.node(out, tag, &attributes, false)?,
+                Node::Tag(tag) => self.node(out, tag, &attributes)?,
                 Node::Slot(slot) => {
                     let _ = writeln!(
                         out,
@@ -1072,16 +1265,10 @@ impl<'a> Generator<'a> {
                     );
                 }
                 Node::Text(text) => {
-                    if !self.mapping.props.contains_key(&text.text) {
-                        return Err(self.error(&format!(
-                            "renders the text of `{}`, which isn't one of its properties",
-                            text.text
-                        )));
-                    }
+                    let value = self.expression(&text.text)?;
                     let _ = writeln!(
                         out,
-                        "{attributes}{{retrace_dioxus::text_attribute(&element, {})}}",
-                        self.constant(&text.text)
+                        "{attributes}{{retrace_dioxus::text_of(&{value}).unwrap_or_default()}}"
                     );
                 }
             }
@@ -1174,13 +1361,19 @@ mod tests {
     }
 
     #[test]
-    fn literals_use_style_dimensions_and_escape_other_braces() {
+    fn literals_are_as_they_are_and_style_dimensions_are_their_values() {
         let yaml = "iface: container\nmodule_doc: X.\ndoc: X.\nprefix: X\n\
                     style_prefix: x\nstyle_dimensions:\n  SIZES: [s, m]\nroot:\n  tag: div\n\
-                    \x20 attributes:\n    style: \"a {SIZES} {b} c\"\n";
+                    \x20 attributes:\n    style: \"a {b} c\"\n\
+                    \x20   size: [concat, \"size-\", [dimension, SIZES]]\n";
         let source = generate_widget(yaml, "x", "install").unwrap();
+        // A literal string's braces are escaped for `rsx!`.
+        assert!(source.contains("\"style\": \"a {{b}} c\","), "{source}");
         assert!(
-            source.contains("\"style\": \"a {sizes} {{b}} c\","),
+            source.contains(
+                "\"size\": retrace_dioxus::attribute(retrace_dioxus::concat(&[\
+                 retrace::PropValue::from(\"size-\"), retrace::PropValue::from(sizes)])),"
+            ),
             "{source}"
         );
         assert!(source.contains("style.split('-').skip(1)"), "{source}");
@@ -1192,7 +1385,8 @@ mod tests {
         let yaml = "iface: display\nmodule_doc: X.\ndoc: X.\nprefix: X\n\
                     style_dimensions:\n  SIDES:\n    h: horizontal\n    v: vertical\n\
                     props:\n  PROP_TEXT:\n    name: text\nroot:\n  tag: div\n\
-                    \x20 attributes:\n    side: SIDES\n  content:\n    - text: PROP_TEXT\n";
+                    \x20 attributes:\n    side: [dimension, SIDES]\n\
+                    \x20 content:\n    - text: [prop, PROP_TEXT]\n";
         let source = generate_widget(yaml, "x", "install").unwrap();
         assert!(
             source.contains("\"h\" => \"horizontal\",\n        \"v\" => \"vertical\","),
@@ -1203,20 +1397,110 @@ mod tests {
             "{source}"
         );
         assert!(
-            source.contains("{retrace_dioxus::text_attribute(&element, X_PROP_TEXT)}"),
+            source.contains(
+                "{retrace_dioxus::text_of(&element.prop(X_PROP_TEXT)).unwrap_or_default()}"
+            ),
             "{source}"
         );
-        let unknown = yaml.replace("- text: PROP_TEXT", "- text: PROP_OTHER");
+        let unknown = yaml.replace("[dimension, SIDES]", "[dimension, OTHER]");
         assert!(generate_widget(&unknown, "x", "install").is_err());
+    }
+
+    /// The source of a `div` whose attribute `a` is `expression`, in a widget with a
+    /// property `PROP_P`, and the `enabled` property.
+    fn attribute_source(expression: &str) -> Result<String, MappingError> {
+        let yaml = format!(
+            "iface: display\nmodule_doc: X.\ndoc: X.\nprefix: X\nstyles: [x]\n\
+             props:\n  PROP_P:\n    name: p\nenable_prop: enabled\n\
+             root:\n  tag: div\n  attributes:\n    a: {expression}\n"
+        );
+        generate_widget(&yaml, "x", "install")
+    }
+
+    #[test]
+    fn expressions_compute_values_and_booleans() {
+        let cases = [
+            ("true", "\"a\": true,"),
+            ("[id]", "\"a\": \"{element.id()}\","),
+            ("[not, [enabled]]", "\"a\": !enabled,"),
+            (
+                "[and, [has, label], [enabled]]",
+                "\"a\": !element.slot(retrace::SLOT_LABEL).is_empty() && enabled,",
+            ),
+            (
+                "[or, [has, label], [not, [enabled]]]",
+                "\"a\": !element.slot(retrace::SLOT_LABEL).is_empty() || !enabled,",
+            ),
+            (
+                "[bool, [prop, PROP_P]]",
+                "\"a\": retrace_dioxus::truthy(&element.prop(X_PROP_P)),",
+            ),
+            (
+                "[flag, [prop, value]]",
+                "\"a\": retrace_dioxus::attribute(if retrace_dioxus::truthy(&element.prop(\
+                 retrace::PROP_VALUE)) { retrace::PropValue::from(\"\") } else { \
+                 retrace::PropValue::Null }),",
+            ),
+            (
+                "[\"...\", x, [slot, description]]",
+                "\"a\": retrace_dioxus::attribute(retrace_dioxus::join_words(&[\
+                 retrace::PropValue::from(\"x\"), retrace_dioxus::slot_value(&element, \
+                 retrace::SLOT_DESCRIPTION)])),",
+            ),
+            (
+                "[match, [prop, PROP_P], a, 1, b]",
+                "\"a\": retrace_dioxus::attribute(match retrace_dioxus::text_of(&element.prop(\
+                 X_PROP_P)).as_deref() { Some(\"a\") => retrace::PropValue::from(1.0_f64), _ => \
+                 retrace::PropValue::from(\"b\") }),",
+            ),
+            (
+                "[if, [eq, [prop, PROP_P], 2], yes]",
+                "\"a\": retrace_dioxus::attribute(if retrace_dioxus::text_of(&element.prop(\
+                 X_PROP_P)) == retrace_dioxus::text_of(&retrace::PropValue::from(2.0_f64)) { \
+                 retrace::PropValue::from(\"yes\") } else { retrace::PropValue::Null }),",
+            ),
+        ];
+        for (expression, line) in cases {
+            let source = attribute_source(expression).unwrap();
+            assert!(source.contains(line), "{expression}: {line}\n{source}");
+        }
+        for wrong in [
+            "[frobnicate, x]",
+            "[not]",
+            "[prop, a, b]",
+            "[1, 2]",
+            "[match, x, [y], z]",
+        ] {
+            assert!(attribute_source(wrong).is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn a_form_event_reads_its_value() {
+        let yaml = "iface: stringInput\nmodule_doc: X.\ndoc: X.\nprefix: X\nstyles: [x]\n\
+                    root:\n  tag: input\n  events:\n    input:\n      value: number\n\
+                    \x20     send_value: \"=\"\n      set_prop: value\n";
+        let source = generate_widget(yaml, "x", "install").unwrap();
+        for line in [
+            "oninput: move |event: FormEvent| {",
+            "let Ok(number) = event.value().trim().parse::<f64>() else {",
+            "on_input.set_user_prop(retrace::PROP_VALUE, &value);",
+            "on_input.send_value(retrace::INPUT_VALUE, &value);",
+        ] {
+            assert!(source.contains(line), "{line}\n{source}");
+        }
+        // Only a form event has a value.
+        let click = yaml.replace("    input:", "    click:");
+        assert!(generate_widget(&click, "x", "install").is_err());
     }
 
     #[test]
     fn a_report_records_its_property_and_picks_its_input() {
         let yaml = "iface: expander+\nmodule_doc: X.\ndoc: X.\nprefix: X\nstyles: [x]\n\
-                    props:\n  PROP_EXPANDED:\n    name: expanded\n    type: bool\n\
+                    props:\n  PROP_EXPANDED:\n    name: expanded\n\
                     reports:\n  expanded:\n    value: bool\n    send_event: \"+\"\n\
                     \x20   send_unchecked: \"-\"\n    set_prop: PROP_EXPANDED\n\
-                    root:\n  tag: div\n";
+                    root:\n  tag: div\n  attributes:\n    data-retrace-id: [id]\n";
         let source = generate_widget(yaml, "x", "install").unwrap();
         // A group interface's styles, and a standard property's constant.
         assert!(
@@ -1234,14 +1518,15 @@ mod tests {
             "let input = if checked { retrace::INPUT_EXPAND } else { retrace::INPUT_COLLAPSE };",
             "if element.listens_for(input) {",
             "element.send_event(input);",
-            // The channel finds the element by its ID.
-            "\"data-retrace-id\": \"{element.id()}\",",
         ] {
             assert!(source.contains(line), "{line}\n{source}");
         }
         // Only a Boolean has an input for false.
         let text = yaml.replace("value: bool", "value: text");
         assert!(generate_widget(&text, "x", "install").is_err());
+        // The channel finds the element by its ID, which an HTML element must have.
+        let anonymous = yaml.replace("  attributes:\n    data-retrace-id: [id]\n", "");
+        assert!(generate_widget(&anonymous, "x", "install").is_err());
     }
 
     #[test]

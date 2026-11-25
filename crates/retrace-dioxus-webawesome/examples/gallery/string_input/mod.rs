@@ -10,9 +10,8 @@ use retrace::{
     ChildPosition, DisplayControlExt, EncapsulatedComponent, SelectionControlExt, StandardDS,
 };
 use retrace_dioxus_webawesome::{
-    INPUT_PROP_APPEARANCE, INPUT_PROP_PASSWORD_TOGGLE, INPUT_PROP_PILL, INPUT_PROP_SIZE,
-    INPUT_PROP_WITH_CLEAR, INPUT_STYLES, STRING_INPUT_STYLE_MULTILINE, TEXTAREA_PROP_APPEARANCE,
-    TEXTAREA_PROP_SIZE,
+    INPUT_PROP_APPEARANCE, INPUT_PROP_PILL, INPUT_PROP_SIZE, INPUT_STYLES,
+    STRING_INPUT_STYLE_MULTILINE, TEXTAREA_PROP_APPEARANCE, TEXTAREA_PROP_SIZE,
 };
 
 use crate::common::GalleryDS;
@@ -68,7 +67,6 @@ impl EncapsulatedComponent for StringInputDemo {
         let size = ds.choice_field(props.next(), "size", "Size", &["s", "m", "l"], "m");
         let row = ds.row(props.next(), 24.0);
         let pill = ds.checkbox_field(row.next(), "pill", "Pill", false);
-        let clear = ds.checkbox_field(row.next(), "clear", "Clear button", false);
         let required = ds.checkbox_field(row.next(), "required", "Required", false);
         let enabled = ds.checkbox_field(row.next(), "enabled", "Enabled", true);
 
@@ -115,8 +113,6 @@ impl EncapsulatedComponent for StringInputDemo {
             input.set_str(INPUT_PROP_APPEARANCE, appearance);
             input.set_str(INPUT_PROP_SIZE, size);
             input.set_bool(INPUT_PROP_PILL, pill.value() == Some(true));
-            input.set_bool(INPUT_PROP_WITH_CLEAR, clear.value() == Some(true));
-            input.set_bool(INPUT_PROP_PASSWORD_TOGGLE, true);
         }
 
         // Asking whether the user changed it is what makes the presenter report what

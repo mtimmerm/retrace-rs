@@ -71,18 +71,18 @@ pub fn render_qr_code(
     let element = element();
     rsx! {
         wa-qr-code {
-            "class": Some(element.classes("")).filter(|class| !class.is_empty()),
-            "value": retrace_dioxus::text_attribute(&element, QR_CODE_PROP_VALUE),
-            "label": retrace_dioxus::text_attribute(&element, QR_CODE_PROP_LABEL),
-            "size": retrace_dioxus::text_attribute(&element, QR_CODE_PROP_SIZE),
-            "fill": retrace_dioxus::text_attribute(&element, QR_CODE_PROP_FILL),
-            "background": retrace_dioxus::text_attribute(&element, QR_CODE_PROP_BACKGROUND),
-            "radius": retrace_dioxus::text_attribute(&element, QR_CODE_PROP_RADIUS),
-            "error-correction": retrace_dioxus::text_attribute(&element, QR_CODE_PROP_ERROR_CORRECTION),
-            "image": retrace_dioxus::text_attribute(&element, QR_CODE_PROP_IMAGE),
-            "image-background": retrace_dioxus::text_attribute(&element, QR_CODE_PROP_IMAGE_BACKGROUND),
-            "image-coverage": retrace_dioxus::text_attribute(&element, QR_CODE_PROP_IMAGE_COVERAGE),
-            "image-padding": retrace_dioxus::text_attribute(&element, QR_CODE_PROP_IMAGE_PADDING),
+            "class": retrace_dioxus::attribute(element.prop(retrace_dioxus::PROP_CLASS)),
+            "value": retrace_dioxus::attribute(element.prop(QR_CODE_PROP_VALUE)),
+            "label": retrace_dioxus::attribute(element.prop(QR_CODE_PROP_LABEL)),
+            "size": retrace_dioxus::attribute(element.prop(QR_CODE_PROP_SIZE)),
+            "fill": retrace_dioxus::attribute(element.prop(QR_CODE_PROP_FILL)),
+            "background": retrace_dioxus::attribute(element.prop(QR_CODE_PROP_BACKGROUND)),
+            "radius": retrace_dioxus::attribute(element.prop(QR_CODE_PROP_RADIUS)),
+            "error-correction": retrace_dioxus::attribute(element.prop(QR_CODE_PROP_ERROR_CORRECTION)),
+            "image": retrace_dioxus::attribute(element.prop(QR_CODE_PROP_IMAGE)),
+            "image-background": retrace_dioxus::attribute(element.prop(QR_CODE_PROP_IMAGE_BACKGROUND)),
+            "image-coverage": retrace_dioxus::attribute(element.prop(QR_CODE_PROP_IMAGE_COVERAGE)),
+            "image-padding": retrace_dioxus::attribute(element.prop(QR_CODE_PROP_IMAGE_PADDING)),
         }
     }
 }

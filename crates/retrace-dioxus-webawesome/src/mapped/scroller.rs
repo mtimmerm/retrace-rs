@@ -41,10 +41,10 @@ pub fn render_scroller(
     let element = element();
     rsx! {
         wa-scroller {
-            "class": Some(element.classes("")).filter(|class| !class.is_empty()),
-            "orientation": retrace_dioxus::text_attribute(&element, SCROLLER_PROP_ORIENTATION),
-            "without-scrollbar": retrace_dioxus::flag_attribute(&element, SCROLLER_PROP_WITHOUT_SCROLLBAR),
-            "without-shadow": retrace_dioxus::flag_attribute(&element, SCROLLER_PROP_WITHOUT_SHADOW),
+            "class": retrace_dioxus::attribute(element.prop(retrace_dioxus::PROP_CLASS)),
+            "orientation": retrace_dioxus::attribute(element.prop(SCROLLER_PROP_ORIENTATION)),
+            "without-scrollbar": retrace_dioxus::attribute(if retrace_dioxus::truthy(&element.prop(SCROLLER_PROP_WITHOUT_SCROLLBAR)) { retrace::PropValue::from("") } else { retrace::PropValue::Null }),
+            "without-shadow": retrace_dioxus::attribute(if retrace_dioxus::truthy(&element.prop(SCROLLER_PROP_WITHOUT_SHADOW)) { retrace::PropValue::from("") } else { retrace::PropValue::Null }),
             {element.slot(retrace::SLOT_MAIN).render()}
         }
     }

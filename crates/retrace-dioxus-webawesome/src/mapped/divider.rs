@@ -48,10 +48,10 @@ pub fn render_divider(
     };
     rsx! {
         wa-divider {
-            "class": Some(element.classes("")).filter(|class| !class.is_empty()),
-            "orientation": orientations,
-            "label-placement": retrace_dioxus::text_attribute(&element, DIVIDER_PROP_LABEL_PLACEMENT),
-            {retrace_dioxus::text_attribute(&element, DIVIDER_PROP_TEXT)}
+            "class": retrace_dioxus::attribute(element.prop(retrace_dioxus::PROP_CLASS)),
+            "orientation": retrace_dioxus::attribute(retrace::PropValue::from(orientations)),
+            "label-placement": retrace_dioxus::attribute(element.prop(DIVIDER_PROP_LABEL_PLACEMENT)),
+            {retrace_dioxus::text_of(&element.prop(DIVIDER_PROP_TEXT)).unwrap_or_default()}
         }
     }
 }

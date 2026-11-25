@@ -44,9 +44,9 @@ pub fn render_radio_group(
     let element = element();
     rsx! {
         wa-radio-group {
-            "class": Some(element.classes("")).filter(|class| !class.is_empty()),
-            "orientation": retrace_dioxus::text_attribute(&element, RADIO_GROUP_PROP_ORIENTATION),
-            "size": retrace_dioxus::text_attribute(&element, RADIO_GROUP_PROP_SIZE),
+            "class": retrace_dioxus::attribute(element.prop(retrace_dioxus::PROP_CLASS)),
+            "orientation": retrace_dioxus::attribute(element.prop(RADIO_GROUP_PROP_ORIENTATION)),
+            "size": retrace_dioxus::attribute(element.prop(RADIO_GROUP_PROP_SIZE)),
             if !element.slot(retrace::SLOT_LABEL).is_empty() {
                 span {
                     "slot": "label",

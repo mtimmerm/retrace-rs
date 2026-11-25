@@ -1,28 +1,30 @@
 iface: stringInput
-module_doc: "Text inputs: [`<wa-input>`](https://webawesome.com/docs/components/input)."
+module_doc: |-
+  Text inputs: native `<input>`s, which Web Awesome's native styles give the look of its
+  [`<wa-input>`](https://webawesome.com/docs/components/input).
 doc: |-
-  Renders a string input as a `<wa-input>`: a single line of text.
+  Renders a string input as a native `<input>`, which Web Awesome's native styles give
+  the look of its `<wa-input>`: a single line of text.
 
   The style is the input's type: `text` ([`STRING_INPUT_STYLE_TEXT`]), `password`,
-  `email`, `url`, `tel`, or `search`: see [`INPUT_TYPES`].  The element's label slot is
-  the input's label, and its help and error slots are the input's hint, the error after
-  the help.  The text of the placeholder slot is the input's placeholder, and the text
-  of the description slot is its title, which assistive technologies read as its
-  description (and which shows as a tooltip): the component takes them as attributes,
-  so elements in those slots are left out.  The [`INPUT_PROP_APPEARANCE`],
-  [`INPUT_PROP_SIZE`], [`INPUT_PROP_PILL`], [`INPUT_PROP_WITH_CLEAR`], and
-  [`INPUT_PROP_PASSWORD_TOGGLE`] properties are passed on when they are set, and the
-  [`class`](retrace_dioxus::PROP_CLASS) is the `wa-input`'s.
+  `email`, `url`, `tel`, or `search`: see [`INPUT_TYPES`].  The input is in a field,
+  with the element's label slot in a `<label>` above it, and its help and error slots
+  below it, as its hint, the error after the help.  An input with an error is invalid,
+  in Web Awesome's danger color.  The text of the placeholder slot is the input's
+  placeholder, and the text of the description slot is its title, which assistive
+  technologies read as its description (and which shows as a tooltip): elements in
+  those slots are left out.
+
+  The [`INPUT_PROP_APPEARANCE`], [`INPUT_PROP_SIZE`], and [`INPUT_PROP_PILL`]
+  properties are Web Awesome's classes for them, and the
+  [`class`](retrace_dioxus::PROP_CLASS) is the field's.
 
   The input shows its element's value, and reports the user's changes to it as they
-  type, when the application listens for them: the crate's script reports them
-  through the presenter's [DOM event channel](retrace_dioxus::dom_events), since
-  Dioxus can't read them.  It is disabled when its element isn't
-  enabled.  It reports the focus coming and going when the application listens for
-  them, and takes the focus when the application asks it to.
+  type, when the application listens for them: Dioxus reads a native input's value
+  itself.  It is disabled when its element isn't enabled.  It reports the focus coming
+  and going when the application listens for them, and takes the focus when the
+  application asks it to.
 focusable: true
-install:
-  - input
 style_dimensions:
   TYPES:
     - text
@@ -39,7 +41,6 @@ props:
     name: value
   PROP_REQUIRED:
     name: required
-    type: bool_property
   PROP_APPEARANCE:
     name: appearance
     doc: |-
@@ -51,62 +52,62 @@ props:
       The property for an input's size: `xs`, `s`, `m` (the default), `l`, or `xl`.
   PROP_PILL:
     name: pill
-    type: bool
     doc: "The property for whether an input has rounded ends: a Boolean."
-  PROP_WITH_CLEAR:
-    name: withClear
-    type: bool
-    doc: |-
-      The property for whether an input has a button that clears it when it isn't
-      empty: a Boolean.
-  PROP_PASSWORD_TOGGLE:
-    name: passwordToggle
-    type: bool
-    doc: |-
-      The property for whether a password input has a button that shows and hides the
-      password: a Boolean.
 enable_prop: enabled
-reports:
-  value:
-    value: text
-    send_value: "="
-    set_prop: PROP_VALUE
 root:
-  tag: wa-input
+  # The field: its size sizes everything in it, and an error makes it invalid.
+  tag: div
   attributes:
-    class: PROP_CLASS
-    type: TYPES
-    value: PROP_VALUE
-    required: PROP_REQUIRED
-    disabled: disabled
-    appearance: PROP_APPEARANCE
-    size: PROP_SIZE
-    pill: PROP_PILL
-    with-clear: PROP_WITH_CLEAR
-    password-toggle: PROP_PASSWORD_TOGGLE
-  slot_attributes:
-    placeholder: placeholder
-    title: description
-  events:
-    focus:
-      send_event: "f+"
-    blur:
-      send_event: "f-"
+    class:
+      - "..."
+      - retrace-field
+      - [concat, "wa-size-", [or, [prop, PROP_SIZE], m]]
+      - [if, [has, error], wa-invalid]
+      - [prop, PROP_CLASS]
   content:
-    - tag: span
-      when_slot: label
-      slot: label
+    - tag: label
+      when: [has, label]
+      attributes:
+        for: [concat, "retrace-", [id]]
       content:
         - slot: label
-    - tag: span
-      when_slot: help
-      slot: hint
+    - tag: input
+      attributes:
+        id: [concat, "retrace-", [id]]
+        data-retrace-id: [id]
+        type: [dimension, TYPES]
+        class:
+          - "..."
+          - [match, [prop, PROP_APPEARANCE], filled, wa-filled, filled-outlined, "wa-filled wa-outlined", wa-outlined]
+          - [if, [prop, PROP_PILL], wa-pill]
+        value: [prop, PROP_VALUE]
+        placeholder: [slot, placeholder]
+        title: [slot, description]
+        required: [bool, [prop, PROP_REQUIRED]]
+        disabled: [not, [enabled]]
+        aria-invalid: [if, [has, error], "true"]
+        aria-describedby: [if, [or, [has, help], [has, error]], [concat, "retrace-", [id], "-hint"]]
+      events:
+        # The input already shows the value: it is recorded, so that the application
+        # changing it back is rendered.
+        input:
+          value: text
+          send_value: "="
+          set_prop: PROP_VALUE
+        focus:
+          send_event: "f+"
+        blur:
+          send_event: "f-"
+    - tag: div
+      when: [or, [has, help], [has, error]]
+      attributes:
+        id: [concat, "retrace-", [id], "-hint"]
+        class: retrace-hint
       content:
         - slot: help
-    - tag: span
-      when_slot: error
-      slot: hint
-      attributes:
-        class: retrace-error
-      content:
-        - slot: error
+        - tag: span
+          when: [has, error]
+          attributes:
+            class: retrace-error
+          content:
+            - slot: error

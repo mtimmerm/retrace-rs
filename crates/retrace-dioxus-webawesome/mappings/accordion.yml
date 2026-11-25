@@ -31,16 +31,15 @@ props:
       expanded is: `start` or `end` (the default) of their headings.
   PROP_HEADING_LEVEL:
     name: headingLevel
-    type: number
     doc: |-
       The property for the level of the headings of an accordion's items, from 1 to 6
       (3 is the default), or `none` for no heading elements.
 root:
   tag: wa-accordion
   attributes:
-    class: PROP_CLASS
-    appearance: PROP_APPEARANCE
-    icon-placement: PROP_ICON_PLACEMENT
-    heading-level: PROP_HEADING_LEVEL
+    class: [prop, PROP_CLASS]
+    appearance: [prop, PROP_APPEARANCE]
+    icon-placement: [prop, PROP_ICON_PLACEMENT]
+    heading-level: [prop, PROP_HEADING_LEVEL]
   content:
     - slot: ""

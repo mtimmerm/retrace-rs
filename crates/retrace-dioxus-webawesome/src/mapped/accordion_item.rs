@@ -56,8 +56,8 @@ pub fn render_accordion_item(
     rsx! {
         wa-accordion-item {
             "data-retrace-id": "{element.id()}",
-            "class": Some(element.classes("")).filter(|class| !class.is_empty()),
-            "expanded": retrace_dioxus::flag_attribute(&element, ACCORDION_ITEM_PROP_EXPANDED),
+            "class": retrace_dioxus::attribute(element.prop(retrace_dioxus::PROP_CLASS)),
+            "expanded": retrace_dioxus::attribute(if retrace_dioxus::truthy(&element.prop(ACCORDION_ITEM_PROP_EXPANDED)) { retrace::PropValue::from("") } else { retrace::PropValue::Null }),
             "disabled": !enabled,
             if !element.slot(retrace::SLOT_LABEL).is_empty() {
                 span {

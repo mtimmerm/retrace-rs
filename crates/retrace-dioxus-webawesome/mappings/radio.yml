@@ -33,7 +33,6 @@ props:
     name: id
   PROP_VALUE:
     name: value
-    type: bool_property
 enable_prop: enabled
 reports:
   checked:
@@ -43,13 +42,13 @@ reports:
 root:
   tag: wa-radio
   attributes:
-    class: PROP_CLASS
-    appearance: APPEARANCES
-    value: PROP_ID
-    data-retrace-checked: PROP_VALUE
-    disabled: disabled
-  slot_attributes:
-    aria-description: description
+    data-retrace-id: [id]
+    class: [prop, PROP_CLASS]
+    appearance: [dimension, APPEARANCES]
+    value: [prop, PROP_ID]
+    data-retrace-checked: [bool, [prop, PROP_VALUE]]
+    disabled: [not, [enabled]]
+    aria-description: [slot, description]
   events:
     focus:
       send_event: "f+"

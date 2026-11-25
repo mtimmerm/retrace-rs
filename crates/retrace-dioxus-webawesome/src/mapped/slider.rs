@@ -84,16 +84,16 @@ pub fn render_slider(
     rsx! {
         wa-slider {
             "data-retrace-id": "{element.id()}",
-            "class": Some(element.classes("")).filter(|class| !class.is_empty()),
-            "value": retrace_dioxus::text_attribute(&element, SLIDER_PROP_VALUE),
-            "min": retrace_dioxus::text_attribute(&element, SLIDER_PROP_MIN_VALUE),
-            "max": retrace_dioxus::text_attribute(&element, SLIDER_PROP_MAX_VALUE),
-            "step": retrace_dioxus::text_attribute(&element, SLIDER_PROP_STEP),
+            "class": retrace_dioxus::attribute(element.prop(retrace_dioxus::PROP_CLASS)),
+            "value": retrace_dioxus::attribute(element.prop(SLIDER_PROP_VALUE)),
+            "min": retrace_dioxus::attribute(element.prop(SLIDER_PROP_MIN_VALUE)),
+            "max": retrace_dioxus::attribute(element.prop(SLIDER_PROP_MAX_VALUE)),
+            "step": retrace_dioxus::attribute(element.prop(SLIDER_PROP_STEP)),
             "disabled": !enabled,
-            "size": retrace_dioxus::text_attribute(&element, SLIDER_PROP_SIZE),
-            "orientation": retrace_dioxus::text_attribute(&element, SLIDER_PROP_ORIENTATION),
-            "with-markers": retrace_dioxus::flag_attribute(&element, SLIDER_PROP_WITH_MARKERS),
-            "with-tooltip": retrace_dioxus::flag_attribute(&element, SLIDER_PROP_WITH_TOOLTIP),
+            "size": retrace_dioxus::attribute(element.prop(SLIDER_PROP_SIZE)),
+            "orientation": retrace_dioxus::attribute(element.prop(SLIDER_PROP_ORIENTATION)),
+            "with-markers": retrace_dioxus::attribute(if retrace_dioxus::truthy(&element.prop(SLIDER_PROP_WITH_MARKERS)) { retrace::PropValue::from("") } else { retrace::PropValue::Null }),
+            "with-tooltip": retrace_dioxus::attribute(if retrace_dioxus::truthy(&element.prop(SLIDER_PROP_WITH_TOOLTIP)) { retrace::PropValue::from("") } else { retrace::PropValue::Null }),
             onfocus: move |_: FocusEvent| {
                 if on_focus.listens_for(retrace::INPUT_FOCUS) {
                     on_focus.send_event(retrace::INPUT_FOCUS);

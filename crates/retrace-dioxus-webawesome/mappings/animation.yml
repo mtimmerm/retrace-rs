@@ -28,7 +28,6 @@ props:
       [the animations](https://webawesome.com/docs/components/animation).
   PROP_PLAY:
     name: play
-    type: bool
     doc: |-
       The property for whether the animation plays: a Boolean.  It is paused unless
       this is `true`.  An animation that finishes stops playing, but the property stays
@@ -36,7 +35,6 @@ props:
       build.
   PROP_DELAY:
     name: delay
-    type: number
     doc: "The property for the number of milliseconds before the animation starts: 0 by default."
   PROP_DIRECTION:
     name: direction
@@ -46,7 +44,6 @@ props:
       `alternate-reverse`, as for CSS `animation-direction`.
   PROP_DURATION:
     name: duration
-    type: number
     doc: "The property for the number of milliseconds each iteration takes: 1000 by default."
   PROP_EASING:
     name: easing
@@ -55,7 +52,6 @@ props:
       function like `cubic-bezier(0, 1, .76, 1.14)`.  `linear` by default.
   PROP_END_DELAY:
     name: endDelay
-    type: number
     doc: "The property for the number of milliseconds after the animation ends: 0 by default."
   PROP_FILL:
     name: fill
@@ -65,19 +61,16 @@ props:
       `animation-fill-mode`.
   PROP_ITERATIONS:
     name: iterations
-    type: number
     doc: |-
       The property for the number of iterations before the animation finishes.  Unless
       it is set, the animation loops forever.
   PROP_ITERATION_START:
     name: iterationStart
-    type: number
     doc: |-
       The property for the point in the iteration that the animation starts at, usually
       from 0 (the start, the default) to 1 (the end).
   PROP_PLAYBACK_RATE:
     name: playbackRate
-    type: number
     doc: |-
       The property for the speed the animation plays at: 1 (the default) is normal,
       2 twice as fast, and a negative rate plays it backwards.  It can change without
@@ -85,17 +78,17 @@ props:
 root:
   tag: wa-animation
   attributes:
-    class: PROP_CLASS
-    name: PROP_NAME
-    play: PROP_PLAY
-    delay: PROP_DELAY
-    direction: PROP_DIRECTION
-    duration: PROP_DURATION
-    easing: PROP_EASING
-    end-delay: PROP_END_DELAY
-    fill: PROP_FILL
-    iterations: PROP_ITERATIONS
-    iteration-start: PROP_ITERATION_START
-    playback-rate: PROP_PLAYBACK_RATE
+    class: [prop, PROP_CLASS]
+    name: [prop, PROP_NAME]
+    play: [flag, [prop, PROP_PLAY]]
+    delay: [prop, PROP_DELAY]
+    direction: [prop, PROP_DIRECTION]
+    duration: [prop, PROP_DURATION]
+    easing: [prop, PROP_EASING]
+    end-delay: [prop, PROP_END_DELAY]
+    fill: [prop, PROP_FILL]
+    iterations: [prop, PROP_ITERATIONS]
+    iteration-start: [prop, PROP_ITERATION_START]
+    playback-rate: [prop, PROP_PLAYBACK_RATE]
   content:
     - slot: ""

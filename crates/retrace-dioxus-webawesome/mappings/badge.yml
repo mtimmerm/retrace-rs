@@ -39,7 +39,6 @@ props:
       default), `filled`, `outlined`, or `filled-outlined`.
   PROP_PILL:
     name: pill
-    type: bool
     doc: "The property for whether a badge has rounded ends: a Boolean."
   PROP_ATTENTION:
     name: attention
@@ -59,21 +58,23 @@ slots:
 root:
   tag: wa-badge
   attributes:
-    class: PROP_CLASS
-    variant: VARIANTS
-    style: "font-size: var(--wa-font-size-{SIZES});"
-    appearance: PROP_APPEARANCE
-    pill: PROP_PILL
-    attention: PROP_ATTENTION
+    class: [prop, PROP_CLASS]
+    variant: [dimension, VARIANTS]
+    style: [concat, "font-size: var(--wa-font-size-", [dimension, SIZES], ");"]
+    appearance: [prop, PROP_APPEARANCE]
+    pill: [flag, [prop, PROP_PILL]]
+    attention: [prop, PROP_ATTENTION]
   content:
     - tag: span
-      when_slot: SLOT_START
-      slot: start
+      when: [has, SLOT_START]
+      attributes:
+        slot: start
       content:
         - slot: SLOT_START
     - slot: SLOT_MAIN
     - tag: span
-      when_slot: SLOT_END
-      slot: end
+      when: [has, SLOT_END]
+      attributes:
+        slot: end
       content:
         - slot: SLOT_END

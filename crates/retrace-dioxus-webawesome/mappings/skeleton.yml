@@ -23,5 +23,5 @@ props:
 root:
   tag: wa-skeleton
   attributes:
-    class: PROP_CLASS
-    effect: PROP_EFFECT
+    class: [prop, PROP_CLASS]
+    effect: [prop, PROP_EFFECT]

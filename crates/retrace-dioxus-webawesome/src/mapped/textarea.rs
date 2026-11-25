@@ -76,16 +76,16 @@ pub fn render_textarea(
     rsx! {
         wa-textarea {
             "data-retrace-id": "{element.id()}",
-            "class": Some(element.classes("")).filter(|class| !class.is_empty()),
-            "value": retrace_dioxus::text_attribute(&element, TEXTAREA_PROP_VALUE),
-            "required": retrace_dioxus::bool_property(&element, TEXTAREA_PROP_REQUIRED),
+            "class": retrace_dioxus::attribute(element.prop(retrace_dioxus::PROP_CLASS)),
+            "value": retrace_dioxus::attribute(element.prop(TEXTAREA_PROP_VALUE)),
+            "required": retrace_dioxus::attribute(element.prop(TEXTAREA_PROP_REQUIRED)),
             "disabled": !enabled,
-            "appearance": retrace_dioxus::text_attribute(&element, TEXTAREA_PROP_APPEARANCE),
-            "size": retrace_dioxus::text_attribute(&element, TEXTAREA_PROP_SIZE),
-            "rows": retrace_dioxus::text_attribute(&element, TEXTAREA_PROP_ROWS),
-            "resize": retrace_dioxus::text_attribute(&element, TEXTAREA_PROP_RESIZE),
-            "placeholder": retrace_dioxus::slot_text(&element, retrace::SLOT_PLACEHOLDER),
-            "title": retrace_dioxus::slot_text(&element, retrace::SLOT_DESCRIPTION),
+            "appearance": retrace_dioxus::attribute(element.prop(TEXTAREA_PROP_APPEARANCE)),
+            "size": retrace_dioxus::attribute(element.prop(TEXTAREA_PROP_SIZE)),
+            "rows": retrace_dioxus::attribute(element.prop(TEXTAREA_PROP_ROWS)),
+            "resize": retrace_dioxus::attribute(element.prop(TEXTAREA_PROP_RESIZE)),
+            "placeholder": retrace_dioxus::attribute(retrace_dioxus::slot_value(&element, retrace::SLOT_PLACEHOLDER)),
+            "title": retrace_dioxus::attribute(retrace_dioxus::slot_value(&element, retrace::SLOT_DESCRIPTION)),
             onfocus: move |_: FocusEvent| {
                 if on_focus.listens_for(retrace::INPUT_FOCUS) {
                     on_focus.send_event(retrace::INPUT_FOCUS);

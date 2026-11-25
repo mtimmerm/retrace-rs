@@ -28,7 +28,6 @@ props:
       value is used unless this is set.
   PROP_SIZE:
     name: size
-    type: number
     doc: "The property for the size of a QR code, in pixels: 128 by default."
   PROP_FILL:
     name: fill
@@ -42,7 +41,6 @@ props:
       `transparent`, but not a CSS custom property.
   PROP_RADIUS:
     name: radius
-    type: number
     doc: |-
       The property for how rounded the corners of a QR code's squares are: from 0 (the
       default, square) to 0.5.
@@ -61,28 +59,26 @@ props:
       unless this is set.
   PROP_IMAGE_COVERAGE:
     name: imageCoverage
-    type: number
     doc: |-
       The property for the largest part of a QR code's size that its image covers: 0.5
       by default.  The image hides squares, which error correction makes up for.
   PROP_IMAGE_PADDING:
     name: imagePadding
-    type: number
     doc: |-
       The property for the padding around a QR code's image.  Web Awesome 3.15 doesn't
       use it.
 root:
   tag: wa-qr-code
   attributes:
-    class: PROP_CLASS
-    value: PROP_VALUE
-    label: PROP_LABEL
-    size: PROP_SIZE
-    fill: PROP_FILL
-    background: PROP_BACKGROUND
-    radius: PROP_RADIUS
-    error-correction: PROP_ERROR_CORRECTION
-    image: PROP_IMAGE
-    image-background: PROP_IMAGE_BACKGROUND
-    image-coverage: PROP_IMAGE_COVERAGE
-    image-padding: PROP_IMAGE_PADDING
+    class: [prop, PROP_CLASS]
+    value: [prop, PROP_VALUE]
+    label: [prop, PROP_LABEL]
+    size: [prop, PROP_SIZE]
+    fill: [prop, PROP_FILL]
+    background: [prop, PROP_BACKGROUND]
+    radius: [prop, PROP_RADIUS]
+    error-correction: [prop, PROP_ERROR_CORRECTION]
+    image: [prop, PROP_IMAGE]
+    image-background: [prop, PROP_IMAGE_BACKGROUND]
+    image-coverage: [prop, PROP_IMAGE_COVERAGE]
+    image-padding: [prop, PROP_IMAGE_PADDING]

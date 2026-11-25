@@ -31,8 +31,8 @@ props:
 root:
   tag: wa-divider
   attributes:
-    class: PROP_CLASS
-    orientation: ORIENTATIONS
-    label-placement: PROP_LABEL_PLACEMENT
+    class: [prop, PROP_CLASS]
+    orientation: [dimension, ORIENTATIONS]
+    label-placement: [prop, PROP_LABEL_PLACEMENT]
   content:
-    - text: PROP_TEXT
+    - text: [prop, PROP_TEXT]

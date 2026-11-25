@@ -7,6 +7,9 @@
 //! An attribute whose property isn't set is left out, so the component's default
 //! applies.
 
+use dioxus::core::AttributeValue;
+use retrace::PropValue;
+
 use crate::element::ElementRef;
 
 /// The value of an attribute from the property `prop` of `element`: a string as it is,
@@ -44,4 +47,83 @@ pub fn bool_property(element: &ElementRef, prop: &str) -> bool {
 /// for a `bool`.
 pub fn flag_attribute(element: &ElementRef, prop: &str) -> Option<&'static str> {
     element.prop(prop).as_bool().unwrap_or(false).then_some("")
+}
+
+//=============================================================================
+// Values of generated widgets' expressions
+//=============================================================================
+//
+// A generated widget computes its attributes' values, and its text, from its mapping's
+// value expressions (see `ValueExpression`, with the `codegen` feature), each as a
+// `PropValue`: these are what that code uses.
+
+/// The value of an attribute: a string as it is, a number in its shortest decimal form
+/// (`600`, `0.5`), a Boolean as one, and a pair of coordinates as `x,y`.  Null leaves
+/// the attribute out.
+pub fn attribute(value: PropValue<'_>) -> AttributeValue {
+    match value {
+        PropValue::Null => AttributeValue::None,
+        PropValue::Bool(flag) => AttributeValue::Bool(flag),
+        PropValue::String(text) => AttributeValue::Text(text),
+        other => text_of(&other).map_or(AttributeValue::None, AttributeValue::Text),
+    }
+}
+
+/// Whether `value` counts as true: a Boolean that is, a number other than zero, a
+/// non-empty string, or coordinates.  Null doesn't.
+pub fn truthy(value: &PropValue<'_>) -> bool {
+    match value {
+        PropValue::Null => false,
+        PropValue::Bool(flag) => *flag,
+        PropValue::Number(number) => *number != 0.0 && !number.is_nan(),
+        PropValue::Coords(_) => true,
+        PropValue::String(_) | PropValue::Str(_) => value.as_str().is_some_and(|s| !s.is_empty()),
+    }
+}
+
+/// `value` as text: a string as it is, a number in its shortest decimal form, a Boolean
+/// as `true` or `false`, and a pair of coordinates as `x,y`.  `None` for null.
+pub fn text_of(value: &PropValue<'_>) -> Option<String> {
+    match value {
+        PropValue::Null => None,
+        PropValue::Bool(flag) => Some(flag.to_string()),
+        PropValue::Number(number) => Some(number.to_string()),
+        PropValue::Coords((x, y)) => Some(format!("{x},{y}")),
+        PropValue::String(_) | PropValue::Str(_) => value.as_str().map(str::to_owned),
+    }
+}
+
+/// The text of `values` that isn't empty, separated by spaces, as in a list of classes;
+/// null if there is none.
+pub fn join_words(values: &[PropValue<'_>]) -> PropValue<'static> {
+    let words: Vec<String> = values
+        .iter()
+        .filter_map(text_of)
+        .filter(|word| !word.trim().is_empty())
+        .collect();
+    if words.is_empty() {
+        PropValue::Null
+    } else {
+        PropValue::String(words.join(" "))
+    }
+}
+
+/// The text of `values`, concatenated; null if any of them is null.
+pub fn concat(values: &[PropValue<'_>]) -> PropValue<'static> {
+    values
+        .iter()
+        .map(text_of)
+        .collect::<Option<String>>()
+        .map_or(PropValue::Null, PropValue::String)
+}
+
+/// The first of `values` that is [truthy], or null if none is.
+pub fn first_truthy<'a, const N: usize>(values: [PropValue<'a>; N]) -> PropValue<'a> {
+    values.into_iter().find(truthy).unwrap_or(PropValue::Null)
+}
+
+/// The text of the slot `slot` of `element`, like [`slot_text`], as a value: null when
+/// there is none.
+pub fn slot_value(element: &ElementRef, slot: &str) -> PropValue<'static> {
+    slot_text(element, slot).map_or(PropValue::Null, PropValue::String)
 }

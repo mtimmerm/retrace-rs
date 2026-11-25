@@ -32,19 +32,14 @@ props:
     name: class
   PROP_VALUE:
     name: value
-    type: number
   PROP_MIN_VALUE:
     name: minValue
-    type: number
   PROP_MAX_VALUE:
     name: maxValue
-    type: number
   PROP_REQUIRED:
     name: required
-    type: bool_property
   PROP_STEP:
     name: step
-    type: number
     doc: |-
       The property for the amount a number input steps by: a number (1 by default), or
       `any`.
@@ -59,14 +54,12 @@ props:
       The property for a number input's size: `xs`, `s`, `m` (the default), `l`, or `xl`.
   PROP_PILL:
     name: pill
-    type: bool
     doc: "The property for whether a number input has rounded ends: a Boolean."
   PROP_PLACEHOLDER:
     name: placeholder
     doc: "The property for the text a number input shows when it is empty."
   PROP_WITHOUT_STEPPERS:
     name: withoutSteppers
-    type: bool
     doc: |-
       The property for whether a number input's buttons that step it up and down are
       hidden: a Boolean.
@@ -79,20 +72,20 @@ reports:
 root:
   tag: wa-number-input
   attributes:
-    class: PROP_CLASS
-    value: PROP_VALUE
-    min: PROP_MIN_VALUE
-    max: PROP_MAX_VALUE
-    step: PROP_STEP
-    required: PROP_REQUIRED
-    disabled: disabled
-    appearance: PROP_APPEARANCE
-    size: PROP_SIZE
-    pill: PROP_PILL
-    placeholder: PROP_PLACEHOLDER
-    without-steppers: PROP_WITHOUT_STEPPERS
-  slot_attributes:
-    title: description
+    data-retrace-id: [id]
+    class: [prop, PROP_CLASS]
+    value: [prop, PROP_VALUE]
+    min: [prop, PROP_MIN_VALUE]
+    max: [prop, PROP_MAX_VALUE]
+    step: [prop, PROP_STEP]
+    required: [prop, PROP_REQUIRED]
+    disabled: [not, [enabled]]
+    appearance: [prop, PROP_APPEARANCE]
+    size: [prop, PROP_SIZE]
+    pill: [flag, [prop, PROP_PILL]]
+    placeholder: [prop, PROP_PLACEHOLDER]
+    without-steppers: [flag, [prop, PROP_WITHOUT_STEPPERS]]
+    title: [slot, description]
   events:
     focus:
       send_event: "f+"
@@ -100,19 +93,21 @@ root:
       send_event: "f-"
   content:
     - tag: span
-      when_slot: label
-      slot: label
+      when: [has, label]
+      attributes:
+        slot: label
       content:
         - slot: label
     - tag: span
-      when_slot: help
-      slot: hint
+      when: [has, help]
+      attributes:
+        slot: hint
       content:
         - slot: help
     - tag: span
-      when_slot: error
-      slot: hint
+      when: [has, error]
       attributes:
+        slot: hint
         class: retrace-error
       content:
         - slot: error

@@ -74,12 +74,12 @@ pub fn render_radio(
     rsx! {
         wa-radio {
             "data-retrace-id": "{element.id()}",
-            "class": Some(element.classes("")).filter(|class| !class.is_empty()),
-            "appearance": appearances,
-            "value": retrace_dioxus::text_attribute(&element, RADIO_PROP_ID),
-            "data-retrace-checked": retrace_dioxus::bool_property(&element, RADIO_PROP_VALUE),
+            "class": retrace_dioxus::attribute(element.prop(retrace_dioxus::PROP_CLASS)),
+            "appearance": retrace_dioxus::attribute(retrace::PropValue::from(appearances)),
+            "value": retrace_dioxus::attribute(element.prop(RADIO_PROP_ID)),
+            "data-retrace-checked": retrace_dioxus::truthy(&element.prop(RADIO_PROP_VALUE)),
             "disabled": !enabled,
-            "aria-description": retrace_dioxus::slot_text(&element, retrace::SLOT_DESCRIPTION),
+            "aria-description": retrace_dioxus::attribute(retrace_dioxus::slot_value(&element, retrace::SLOT_DESCRIPTION)),
             onfocus: move |_: FocusEvent| {
                 if on_focus.listens_for(retrace::INPUT_FOCUS) {
                     on_focus.send_event(retrace::INPUT_FOCUS);

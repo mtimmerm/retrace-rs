@@ -95,19 +95,19 @@ pub fn render_number_input(
     rsx! {
         wa-number-input {
             "data-retrace-id": "{element.id()}",
-            "class": Some(element.classes("")).filter(|class| !class.is_empty()),
-            "value": retrace_dioxus::text_attribute(&element, NUMBER_INPUT_PROP_VALUE),
-            "min": retrace_dioxus::text_attribute(&element, NUMBER_INPUT_PROP_MIN_VALUE),
-            "max": retrace_dioxus::text_attribute(&element, NUMBER_INPUT_PROP_MAX_VALUE),
-            "step": retrace_dioxus::text_attribute(&element, NUMBER_INPUT_PROP_STEP),
-            "required": retrace_dioxus::bool_property(&element, NUMBER_INPUT_PROP_REQUIRED),
+            "class": retrace_dioxus::attribute(element.prop(retrace_dioxus::PROP_CLASS)),
+            "value": retrace_dioxus::attribute(element.prop(NUMBER_INPUT_PROP_VALUE)),
+            "min": retrace_dioxus::attribute(element.prop(NUMBER_INPUT_PROP_MIN_VALUE)),
+            "max": retrace_dioxus::attribute(element.prop(NUMBER_INPUT_PROP_MAX_VALUE)),
+            "step": retrace_dioxus::attribute(element.prop(NUMBER_INPUT_PROP_STEP)),
+            "required": retrace_dioxus::attribute(element.prop(NUMBER_INPUT_PROP_REQUIRED)),
             "disabled": !enabled,
-            "appearance": retrace_dioxus::text_attribute(&element, NUMBER_INPUT_PROP_APPEARANCE),
-            "size": retrace_dioxus::text_attribute(&element, NUMBER_INPUT_PROP_SIZE),
-            "pill": retrace_dioxus::flag_attribute(&element, NUMBER_INPUT_PROP_PILL),
-            "placeholder": retrace_dioxus::text_attribute(&element, NUMBER_INPUT_PROP_PLACEHOLDER),
-            "without-steppers": retrace_dioxus::flag_attribute(&element, NUMBER_INPUT_PROP_WITHOUT_STEPPERS),
-            "title": retrace_dioxus::slot_text(&element, retrace::SLOT_DESCRIPTION),
+            "appearance": retrace_dioxus::attribute(element.prop(NUMBER_INPUT_PROP_APPEARANCE)),
+            "size": retrace_dioxus::attribute(element.prop(NUMBER_INPUT_PROP_SIZE)),
+            "pill": retrace_dioxus::attribute(if retrace_dioxus::truthy(&element.prop(NUMBER_INPUT_PROP_PILL)) { retrace::PropValue::from("") } else { retrace::PropValue::Null }),
+            "placeholder": retrace_dioxus::attribute(element.prop(NUMBER_INPUT_PROP_PLACEHOLDER)),
+            "without-steppers": retrace_dioxus::attribute(if retrace_dioxus::truthy(&element.prop(NUMBER_INPUT_PROP_WITHOUT_STEPPERS)) { retrace::PropValue::from("") } else { retrace::PropValue::Null }),
+            "title": retrace_dioxus::attribute(retrace_dioxus::slot_value(&element, retrace::SLOT_DESCRIPTION)),
             onfocus: move |_: FocusEvent| {
                 if on_focus.listens_for(retrace::INPUT_FOCUS) {
                     on_focus.send_event(retrace::INPUT_FOCUS);

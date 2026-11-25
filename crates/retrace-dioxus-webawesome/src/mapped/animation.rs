@@ -79,18 +79,18 @@ pub fn render_animation(
     let element = element();
     rsx! {
         wa-animation {
-            "class": Some(element.classes("")).filter(|class| !class.is_empty()),
-            "name": retrace_dioxus::text_attribute(&element, ANIMATION_PROP_NAME),
-            "play": retrace_dioxus::flag_attribute(&element, ANIMATION_PROP_PLAY),
-            "delay": retrace_dioxus::text_attribute(&element, ANIMATION_PROP_DELAY),
-            "direction": retrace_dioxus::text_attribute(&element, ANIMATION_PROP_DIRECTION),
-            "duration": retrace_dioxus::text_attribute(&element, ANIMATION_PROP_DURATION),
-            "easing": retrace_dioxus::text_attribute(&element, ANIMATION_PROP_EASING),
-            "end-delay": retrace_dioxus::text_attribute(&element, ANIMATION_PROP_END_DELAY),
-            "fill": retrace_dioxus::text_attribute(&element, ANIMATION_PROP_FILL),
-            "iterations": retrace_dioxus::text_attribute(&element, ANIMATION_PROP_ITERATIONS),
-            "iteration-start": retrace_dioxus::text_attribute(&element, ANIMATION_PROP_ITERATION_START),
-            "playback-rate": retrace_dioxus::text_attribute(&element, ANIMATION_PROP_PLAYBACK_RATE),
+            "class": retrace_dioxus::attribute(element.prop(retrace_dioxus::PROP_CLASS)),
+            "name": retrace_dioxus::attribute(element.prop(ANIMATION_PROP_NAME)),
+            "play": retrace_dioxus::attribute(if retrace_dioxus::truthy(&element.prop(ANIMATION_PROP_PLAY)) { retrace::PropValue::from("") } else { retrace::PropValue::Null }),
+            "delay": retrace_dioxus::attribute(element.prop(ANIMATION_PROP_DELAY)),
+            "direction": retrace_dioxus::attribute(element.prop(ANIMATION_PROP_DIRECTION)),
+            "duration": retrace_dioxus::attribute(element.prop(ANIMATION_PROP_DURATION)),
+            "easing": retrace_dioxus::attribute(element.prop(ANIMATION_PROP_EASING)),
+            "end-delay": retrace_dioxus::attribute(element.prop(ANIMATION_PROP_END_DELAY)),
+            "fill": retrace_dioxus::attribute(element.prop(ANIMATION_PROP_FILL)),
+            "iterations": retrace_dioxus::attribute(element.prop(ANIMATION_PROP_ITERATIONS)),
+            "iteration-start": retrace_dioxus::attribute(element.prop(ANIMATION_PROP_ITERATION_START)),
+            "playback-rate": retrace_dioxus::attribute(element.prop(ANIMATION_PROP_PLAYBACK_RATE)),
             {element.slot(retrace::SLOT_MAIN).render()}
         }
     }

@@ -1,4 +1,5 @@
-//! Text inputs: [`<wa-input>`](https://webawesome.com/docs/components/input).
+//! Text inputs: native `<input>`s, which Web Awesome's native styles give the look of its
+//! [`<wa-input>`](https://webawesome.com/docs/components/input).
 //!
 //! Generated from the widget mapping `input.yml`: edit the mapping, and generate this
 //! file again, rather than editing it.
@@ -38,10 +39,10 @@ pub const INPUT_STYLES: [&str; 6] = [
     STRING_INPUT_STYLE_SEARCH,
 ];
 
-/// The property `value` of a `stringInput` widget, passed on to the `value` attribute.
+/// The property `value` of a `stringInput` widget.
 pub const INPUT_PROP_VALUE: &str = retrace::PROP_VALUE;
 
-/// The property `required` of a `stringInput` widget, passed on to the `required` attribute.
+/// The property `required` of a `stringInput` widget.
 pub const INPUT_PROP_REQUIRED: &str = retrace::PROP_REQUIRED;
 
 /// The property for an input's appearance: one of Web Awesome's, `filled`,
@@ -54,33 +55,27 @@ pub const INPUT_PROP_SIZE: &str = "size";
 /// The property for whether an input has rounded ends: a Boolean.
 pub const INPUT_PROP_PILL: &str = "pill";
 
-/// The property for whether an input has a button that clears it when it isn't
-/// empty: a Boolean.
-pub const INPUT_PROP_WITH_CLEAR: &str = "withClear";
-
-/// The property for whether a password input has a button that shows and hides the
-/// password: a Boolean.
-pub const INPUT_PROP_PASSWORD_TOGGLE: &str = "passwordToggle";
-
-/// Renders a string input as a `<wa-input>`: a single line of text.
+/// Renders a string input as a native `<input>`, which Web Awesome's native styles give
+/// the look of its `<wa-input>`: a single line of text.
 ///
 /// The style is the input's type: `text` ([`STRING_INPUT_STYLE_TEXT`]), `password`,
-/// `email`, `url`, `tel`, or `search`: see [`INPUT_TYPES`].  The element's label slot is
-/// the input's label, and its help and error slots are the input's hint, the error after
-/// the help.  The text of the placeholder slot is the input's placeholder, and the text
-/// of the description slot is its title, which assistive technologies read as its
-/// description (and which shows as a tooltip): the component takes them as attributes,
-/// so elements in those slots are left out.  The [`INPUT_PROP_APPEARANCE`],
-/// [`INPUT_PROP_SIZE`], [`INPUT_PROP_PILL`], [`INPUT_PROP_WITH_CLEAR`], and
-/// [`INPUT_PROP_PASSWORD_TOGGLE`] properties are passed on when they are set, and the
-/// [`class`](retrace_dioxus::PROP_CLASS) is the `wa-input`'s.
+/// `email`, `url`, `tel`, or `search`: see [`INPUT_TYPES`].  The input is in a field,
+/// with the element's label slot in a `<label>` above it, and its help and error slots
+/// below it, as its hint, the error after the help.  An input with an error is invalid,
+/// in Web Awesome's danger color.  The text of the placeholder slot is the input's
+/// placeholder, and the text of the description slot is its title, which assistive
+/// technologies read as its description (and which shows as a tooltip): elements in
+/// those slots are left out.
+///
+/// The [`INPUT_PROP_APPEARANCE`], [`INPUT_PROP_SIZE`], and [`INPUT_PROP_PILL`]
+/// properties are Web Awesome's classes for them, and the
+/// [`class`](retrace_dioxus::PROP_CLASS) is the field's.
 ///
 /// The input shows its element's value, and reports the user's changes to it as they
-/// type, when the application listens for them: the crate's script reports them
-/// through the presenter's [DOM event channel](retrace_dioxus::dom_events), since
-/// Dioxus can't read them.  It is disabled when its element isn't
-/// enabled.  It reports the focus coming and going when the application listens for
-/// them, and takes the focus when the application asks it to.
+/// type, when the application listens for them: Dioxus reads a native input's value
+/// itself.  It is disabled when its element isn't enabled.  It reports the focus coming
+/// and going when the application listens for them, and takes the focus when the
+/// application asks it to.
 pub fn render_input(
     _iface: &str,
     style: &str,
@@ -88,76 +83,73 @@ pub fn render_input(
 ) -> Element {
     let element = element();
     retrace_dioxus::take_focus_on_request(&element);
-    element.on_dom_event("value", |element, value| {
-        let Some(text) = value.as_str() else {
-            return;
-        };
-        let value = retrace::PropValue::from(text);
-        element.set_user_prop(INPUT_PROP_VALUE, &value);
-        if element.listens_for(retrace::INPUT_VALUE) {
-            element.send_value(retrace::INPUT_VALUE, &value);
-        }
-    });
     let mut parts = style.split('-');
     let types = parts.next().unwrap_or_default();
     let enabled = element
         .prop(retrace::PROP_ENABLED)
         .as_bool()
         .unwrap_or(true);
+    let on_input = element.clone();
     let on_focus = element.clone();
     let on_blur = element.clone();
     rsx! {
-        wa-input {
-            "data-retrace-id": "{element.id()}",
-            "class": Some(element.classes("")).filter(|class| !class.is_empty()),
-            "type": types,
-            "value": retrace_dioxus::text_attribute(&element, INPUT_PROP_VALUE),
-            "required": retrace_dioxus::bool_property(&element, INPUT_PROP_REQUIRED),
-            "disabled": !enabled,
-            "appearance": retrace_dioxus::text_attribute(&element, INPUT_PROP_APPEARANCE),
-            "size": retrace_dioxus::text_attribute(&element, INPUT_PROP_SIZE),
-            "pill": retrace_dioxus::flag_attribute(&element, INPUT_PROP_PILL),
-            "with-clear": retrace_dioxus::flag_attribute(&element, INPUT_PROP_WITH_CLEAR),
-            "password-toggle": retrace_dioxus::flag_attribute(&element, INPUT_PROP_PASSWORD_TOGGLE),
-            "placeholder": retrace_dioxus::slot_text(&element, retrace::SLOT_PLACEHOLDER),
-            "title": retrace_dioxus::slot_text(&element, retrace::SLOT_DESCRIPTION),
-            onfocus: move |_: FocusEvent| {
-                if on_focus.listens_for(retrace::INPUT_FOCUS) {
-                    on_focus.send_event(retrace::INPUT_FOCUS);
-                }
-            },
-            onblur: move |_: FocusEvent| {
-                if on_blur.listens_for(retrace::INPUT_BLUR) {
-                    on_blur.send_event(retrace::INPUT_BLUR);
-                }
-            },
+        div {
+            "class": retrace_dioxus::attribute(retrace_dioxus::join_words(&[retrace::PropValue::from("retrace-field"), retrace_dioxus::concat(&[retrace::PropValue::from("wa-size-"), retrace_dioxus::first_truthy([element.prop(INPUT_PROP_SIZE), retrace::PropValue::from("m")])]), if !element.slot(retrace::SLOT_ERROR).is_empty() { retrace::PropValue::from("wa-invalid") } else { retrace::PropValue::Null }, element.prop(retrace_dioxus::PROP_CLASS)])),
             if !element.slot(retrace::SLOT_LABEL).is_empty() {
-                span {
-                    "slot": "label",
+                label {
+                    "for": retrace_dioxus::attribute(retrace_dioxus::concat(&[retrace::PropValue::from("retrace-"), retrace::PropValue::from(f64::from(element.id()))])),
                     {element.slot(retrace::SLOT_LABEL).render()}
                 }
             }
-            if !element.slot(retrace::SLOT_HELP).is_empty() {
-                span {
-                    "slot": "hint",
-                    {element.slot(retrace::SLOT_HELP).render()}
-                }
+            input {
+                "id": retrace_dioxus::attribute(retrace_dioxus::concat(&[retrace::PropValue::from("retrace-"), retrace::PropValue::from(f64::from(element.id()))])),
+                "data-retrace-id": "{element.id()}",
+                "type": retrace_dioxus::attribute(retrace::PropValue::from(types)),
+                "class": retrace_dioxus::attribute(retrace_dioxus::join_words(&[match retrace_dioxus::text_of(&element.prop(INPUT_PROP_APPEARANCE)).as_deref() { Some("filled") => retrace::PropValue::from("wa-filled"), Some("filled-outlined") => retrace::PropValue::from("wa-filled wa-outlined"), _ => retrace::PropValue::from("wa-outlined") }, if retrace_dioxus::truthy(&element.prop(INPUT_PROP_PILL)) { retrace::PropValue::from("wa-pill") } else { retrace::PropValue::Null }])),
+                "value": retrace_dioxus::attribute(element.prop(INPUT_PROP_VALUE)),
+                "placeholder": retrace_dioxus::attribute(retrace_dioxus::slot_value(&element, retrace::SLOT_PLACEHOLDER)),
+                "title": retrace_dioxus::attribute(retrace_dioxus::slot_value(&element, retrace::SLOT_DESCRIPTION)),
+                "required": retrace_dioxus::truthy(&element.prop(INPUT_PROP_REQUIRED)),
+                "disabled": !enabled,
+                "aria-invalid": retrace_dioxus::attribute(if !element.slot(retrace::SLOT_ERROR).is_empty() { retrace::PropValue::from("true") } else { retrace::PropValue::Null }),
+                "aria-describedby": retrace_dioxus::attribute(if !element.slot(retrace::SLOT_HELP).is_empty() || !element.slot(retrace::SLOT_ERROR).is_empty() { retrace_dioxus::concat(&[retrace::PropValue::from("retrace-"), retrace::PropValue::from(f64::from(element.id())), retrace::PropValue::from("-hint")]) } else { retrace::PropValue::Null }),
+                oninput: move |event: FormEvent| {
+                    let value = retrace::PropValue::from(event.value());
+                    on_input.set_user_prop(INPUT_PROP_VALUE, &value);
+                    if on_input.listens_for(retrace::INPUT_VALUE) {
+                        on_input.send_value(retrace::INPUT_VALUE, &value);
+                    }
+                },
+                onfocus: move |_: FocusEvent| {
+                    if on_focus.listens_for(retrace::INPUT_FOCUS) {
+                        on_focus.send_event(retrace::INPUT_FOCUS);
+                    }
+                },
+                onblur: move |_: FocusEvent| {
+                    if on_blur.listens_for(retrace::INPUT_BLUR) {
+                        on_blur.send_event(retrace::INPUT_BLUR);
+                    }
+                },
             }
-            if !element.slot(retrace::SLOT_ERROR).is_empty() {
-                span {
-                    "slot": "hint",
-                    "class": "retrace-error",
-                    {element.slot(retrace::SLOT_ERROR).render()}
+            if !element.slot(retrace::SLOT_HELP).is_empty() || !element.slot(retrace::SLOT_ERROR).is_empty() {
+                div {
+                    "id": retrace_dioxus::attribute(retrace_dioxus::concat(&[retrace::PropValue::from("retrace-"), retrace::PropValue::from(f64::from(element.id())), retrace::PropValue::from("-hint")])),
+                    "class": "retrace-hint",
+                    {element.slot(retrace::SLOT_HELP).render()}
+                    if !element.slot(retrace::SLOT_ERROR).is_empty() {
+                        span {
+                            "class": "retrace-error",
+                            {element.slot(retrace::SLOT_ERROR).render()}
+                        }
+                    }
                 }
             }
         }
     }
 }
 
-/// Register the widget for each style in [`INPUT_STYLES`], with `registration`, and install
-/// what it is made of: `input`.
+/// Register the widget for each style in [`INPUT_STYLES`], with `registration`.
 pub(crate) fn register(registration: &mut dyn retrace_dioxus::DioxusAppRegistration) {
-    crate::assets::install_component(registration, "input");
     for style in INPUT_STYLES {
         registration.register(retrace::IFACE_STRING_INPUT, style, Arc::new(render_input));
     }

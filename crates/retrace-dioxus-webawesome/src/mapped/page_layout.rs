@@ -126,12 +126,12 @@ pub fn render_page_layout(
     let element = element();
     rsx! {
         wa-page {
-            "class": Some(element.classes("")).filter(|class| !class.is_empty()),
+            "class": retrace_dioxus::attribute(element.prop(retrace_dioxus::PROP_CLASS)),
             "style": "width: 100%; height: 100%; overflow: auto; box-sizing: border-box;",
-            "mobile-breakpoint": retrace_dioxus::text_attribute(&element, PAGE_PROP_MOBILE_BREAKPOINT),
-            "navigation-placement": retrace_dioxus::text_attribute(&element, PAGE_PROP_NAVIGATION_PLACEMENT),
-            "disable-sticky": retrace_dioxus::text_attribute(&element, PAGE_PROP_DISABLE_STICKY),
-            "disable-navigation-toggle": retrace_dioxus::flag_attribute(&element, PAGE_PROP_DISABLE_NAVIGATION_TOGGLE),
+            "mobile-breakpoint": retrace_dioxus::attribute(element.prop(PAGE_PROP_MOBILE_BREAKPOINT)),
+            "navigation-placement": retrace_dioxus::attribute(element.prop(PAGE_PROP_NAVIGATION_PLACEMENT)),
+            "disable-sticky": retrace_dioxus::attribute(element.prop(PAGE_PROP_DISABLE_STICKY)),
+            "disable-navigation-toggle": retrace_dioxus::attribute(if retrace_dioxus::truthy(&element.prop(PAGE_PROP_DISABLE_NAVIGATION_TOGGLE)) { retrace::PropValue::from("") } else { retrace::PropValue::Null }),
             if !element.slot(PAGE_SLOT_BANNER).is_empty() {
                 div {
                     "slot": "banner",

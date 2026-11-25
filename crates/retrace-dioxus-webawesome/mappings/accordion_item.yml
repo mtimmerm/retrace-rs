@@ -24,7 +24,6 @@ props:
     name: class
   PROP_EXPANDED:
     name: expanded
-    type: bool
 enable_prop: enabled
 reports:
   expanded:
@@ -35,13 +34,15 @@ reports:
 root:
   tag: wa-accordion-item
   attributes:
-    class: PROP_CLASS
-    expanded: PROP_EXPANDED
-    disabled: disabled
+    data-retrace-id: [id]
+    class: [prop, PROP_CLASS]
+    expanded: [flag, [prop, PROP_EXPANDED]]
+    disabled: [not, [enabled]]
   content:
     - tag: span
-      when_slot: label
-      slot: label
+      when: [has, label]
+      attributes:
+        slot: label
       content:
         - slot: label
     - slot: ""

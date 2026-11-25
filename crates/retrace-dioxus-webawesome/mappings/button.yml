@@ -41,7 +41,6 @@ props:
       default), `filled`, `outlined`, `filled-outlined`, or `plain`.
   PROP_PILL:
     name: pill
-    type: bool
     doc: "The property for whether a button has rounded ends: a Boolean."
 enable_prop: enabled
 enable_listeners:
@@ -49,15 +48,17 @@ enable_listeners:
 root:
   tag: wa-button
   attributes:
-    class: PROP_CLASS
-    variant: VARIANTS
-    size: SIZES
-    appearance: PROP_APPEARANCE
-    pill: PROP_PILL
-    disabled: disabled  # disabled => !enabled according to enable_prop and enable_listeners
+    data-retrace-id: [id]
+    class: [prop, PROP_CLASS]
+    variant: [dimension, VARIANTS]
+    size: [dimension, SIZES]
+    appearance: [prop, PROP_APPEARANCE]
+    pill: [flag, [prop, PROP_PILL]]
+    # Disabled unless the element is enabled, by `enable_prop` and `enable_listeners`.
+    disabled: [not, [enabled]]
   events:
     click:
-      when: enabled
+      when: [enabled]
       stop: true
       send_event: c
     focus:
@@ -66,13 +67,15 @@ root:
       send_event: "f-"
   content:
     - tag: span
-      when_slot: icon
-      slot: start
+      when: [has, icon]
+      attributes:
+        slot: start
       content:
         - slot: icon
     - slot: label
     - tag: span
-      when_slot: badge
-      slot: end
+      when: [has, badge]
+      attributes:
+        slot: end
       content:
         - slot: badge

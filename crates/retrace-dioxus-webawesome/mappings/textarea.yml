@@ -31,7 +31,6 @@ props:
     name: value
   PROP_REQUIRED:
     name: required
-    type: bool_property
   PROP_APPEARANCE:
     name: appearance
     doc: |-
@@ -43,7 +42,6 @@ props:
       The property for a text area's size: `xs`, `s`, `m` (the default), `l`, or `xl`.
   PROP_ROWS:
     name: rows
-    type: number
     doc: "The property for the number of lines a text area shows: 4 by default."
   PROP_RESIZE:
     name: resize
@@ -59,17 +57,17 @@ reports:
 root:
   tag: wa-textarea
   attributes:
-    class: PROP_CLASS
-    value: PROP_VALUE
-    required: PROP_REQUIRED
-    disabled: disabled
-    appearance: PROP_APPEARANCE
-    size: PROP_SIZE
-    rows: PROP_ROWS
-    resize: PROP_RESIZE
-  slot_attributes:
-    placeholder: placeholder
-    title: description
+    data-retrace-id: [id]
+    class: [prop, PROP_CLASS]
+    value: [prop, PROP_VALUE]
+    required: [prop, PROP_REQUIRED]
+    disabled: [not, [enabled]]
+    appearance: [prop, PROP_APPEARANCE]
+    size: [prop, PROP_SIZE]
+    rows: [prop, PROP_ROWS]
+    resize: [prop, PROP_RESIZE]
+    placeholder: [slot, placeholder]
+    title: [slot, description]
   events:
     focus:
       send_event: "f+"
@@ -77,19 +75,21 @@ root:
       send_event: "f-"
   content:
     - tag: span
-      when_slot: label
-      slot: label
+      when: [has, label]
+      attributes:
+        slot: label
       content:
         - slot: label
     - tag: span
-      when_slot: help
-      slot: hint
+      when: [has, help]
+      attributes:
+        slot: hint
       content:
         - slot: help
     - tag: span
-      when_slot: error
-      slot: hint
+      when: [has, error]
       attributes:
+        slot: hint
         class: retrace-error
       content:
         - slot: error

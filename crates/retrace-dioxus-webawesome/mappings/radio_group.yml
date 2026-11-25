@@ -34,13 +34,14 @@ props:
 root:
   tag: wa-radio-group
   attributes:
-    class: PROP_CLASS
-    orientation: PROP_ORIENTATION
-    size: PROP_SIZE
+    class: [prop, PROP_CLASS]
+    orientation: [prop, PROP_ORIENTATION]
+    size: [prop, PROP_SIZE]
   content:
     - tag: span
-      when_slot: label
-      slot: label
+      when: [has, label]
+      attributes:
+        slot: label
       content:
         - slot: label
     - slot: ""

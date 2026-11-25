@@ -163,12 +163,12 @@ pub fn render_badge(
     let sizes = parts.next().unwrap_or_default();
     rsx! {
         wa-badge {
-            "class": Some(element.classes("")).filter(|class| !class.is_empty()),
-            "variant": variants,
-            "style": "font-size: var(--wa-font-size-{sizes});",
-            "appearance": retrace_dioxus::text_attribute(&element, BADGE_PROP_APPEARANCE),
-            "pill": retrace_dioxus::flag_attribute(&element, BADGE_PROP_PILL),
-            "attention": retrace_dioxus::text_attribute(&element, BADGE_PROP_ATTENTION),
+            "class": retrace_dioxus::attribute(element.prop(retrace_dioxus::PROP_CLASS)),
+            "variant": retrace_dioxus::attribute(retrace::PropValue::from(variants)),
+            "style": retrace_dioxus::attribute(retrace_dioxus::concat(&[retrace::PropValue::from("font-size: var(--wa-font-size-"), retrace::PropValue::from(sizes), retrace::PropValue::from(");")])),
+            "appearance": retrace_dioxus::attribute(element.prop(BADGE_PROP_APPEARANCE)),
+            "pill": retrace_dioxus::attribute(if retrace_dioxus::truthy(&element.prop(BADGE_PROP_PILL)) { retrace::PropValue::from("") } else { retrace::PropValue::Null }),
+            "attention": retrace_dioxus::attribute(element.prop(BADGE_PROP_ATTENTION)),
             if !element.slot(BADGE_SLOT_START).is_empty() {
                 span {
                     "slot": "start",

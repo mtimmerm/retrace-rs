@@ -152,20 +152,21 @@ pub fn render_button(
         .as_bool()
         .unwrap_or(true)
         && element.listens_for(retrace::INPUT_CLICK);
+    let on_click_when = enabled;
     let on_click = element.clone();
     let on_focus = element.clone();
     let on_blur = element.clone();
     rsx! {
         wa-button {
             "data-retrace-id": "{element.id()}",
-            "class": Some(element.classes("")).filter(|class| !class.is_empty()),
-            "variant": variants,
-            "size": sizes,
-            "appearance": retrace_dioxus::text_attribute(&element, BUTTON_PROP_APPEARANCE),
-            "pill": retrace_dioxus::flag_attribute(&element, BUTTON_PROP_PILL),
+            "class": retrace_dioxus::attribute(element.prop(retrace_dioxus::PROP_CLASS)),
+            "variant": retrace_dioxus::attribute(retrace::PropValue::from(variants)),
+            "size": retrace_dioxus::attribute(retrace::PropValue::from(sizes)),
+            "appearance": retrace_dioxus::attribute(element.prop(BUTTON_PROP_APPEARANCE)),
+            "pill": retrace_dioxus::attribute(if retrace_dioxus::truthy(&element.prop(BUTTON_PROP_PILL)) { retrace::PropValue::from("") } else { retrace::PropValue::Null }),
             "disabled": !enabled,
             onclick: move |event: MouseEvent| {
-                if enabled && on_click.listens_for(retrace::INPUT_CLICK) {
+                if on_click_when && on_click.listens_for(retrace::INPUT_CLICK) {
                     event.stop_propagation();
                     on_click.send_event(retrace::INPUT_CLICK);
                 }
