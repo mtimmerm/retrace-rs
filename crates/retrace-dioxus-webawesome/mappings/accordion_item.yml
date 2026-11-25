@@ -1,0 +1,51 @@
+iface: expander
+module_doc: |-
+  Accordion items: [`<wa-accordion-item>`](https://webawesome.com/docs/components/accordion-item).
+doc: |-
+  Renders an expander as a `<wa-accordion-item>`: a section of an
+  [accordion](crate::render_accordion), with a heading that expands and collapses it.  The
+  label slot is the heading, and the main slot is the content.  The description slot
+  isn't shown.
+
+  The item is expanded when its element's [`expanded`](retrace::PROP_EXPANDED)
+  property is `true`, and disabled when its element isn't enabled, and the
+  [`class`](retrace_dioxus::PROP_CLASS) is the `wa-accordion-item`'s.  The user's
+  expanding and collapsing it is reported when the application listens for it.  The
+  accordion reports that with events that Dioxus can't listen for, so the crate's
+  script makes the item's hidden check box report it, as a `change`.
+install:
+  - accordion-item
+styles:
+  - accordion
+prefix: ACCORDION_ITEM
+props:
+  PROP_CLASS:
+    name: class
+  PROP_EXPANDED:
+    name: expanded
+    type: bool
+enable_prop: enabled
+root:
+  tag: wa-accordion-item
+  attributes:
+    class: PROP_CLASS
+    expanded: PROP_EXPANDED
+    disabled: disabled
+  content:
+    - tag: input
+      attributes:
+        type: checkbox
+        hidden: "true"
+        data-retrace-expanded: ""
+      events:
+        change:
+          stop: true
+          send_event: "+"
+          send_unchecked: "-"
+          set_prop: PROP_EXPANDED
+    - tag: span
+      when_slot: label
+      slot: label
+      content:
+        - slot: label
+    - slot: ""

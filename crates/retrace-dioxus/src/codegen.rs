@@ -64,7 +64,9 @@ pub struct WidgetMapping {
     pub focusable: bool,
     /// The properties that the widget passes on, by the name of their constants, without
     /// the prefix, as in `PROP_APPEARANCE`.  A property named `class` is the element's
-    /// `class` (`PROP_CLASS`), which has no constant of its own.
+    /// `class` (`PROP_CLASS`), which has no constant of its own.  The constant of one
+    /// named for one of Retrace's standard properties, like `expanded`, is that
+    /// property's (`retrace::PROP_EXPANDED`).
     #[serde(default)]
     pub props: IndexMap<String, PropMapping>,
     /// The Boolean property that enables the widget (unless it is `false`), as in
@@ -201,8 +203,18 @@ pub struct EventMapping {
     /// Whether the event stops propagating when it is reported.
     #[serde(default)]
     pub stop: bool,
-    /// The input event that is sent to the application, as in `c`.
+    /// The input event that is sent to the application, as in `c`: with
+    /// [`send_unchecked`](Self::send_unchecked), only when the HTML element is checked.
     pub send_event: String,
+    /// For a form event (`change` or `input`), of a check box, say: the input event that
+    /// is sent instead of [`send_event`](Self::send_event) when the HTML element isn't
+    /// checked, as in `-` for an expander whose `+` is sent when it is.
+    pub send_unchecked: Option<String>,
+    /// For a form event (`change` or `input`): the Boolean property, one of the
+    /// [`props`](WidgetMapping::props)' keys, that is whether the HTML element is
+    /// checked, as the user changed it.  The event records it (see
+    /// `ElementRef::set_user_prop`), whether or not it is reported.
+    pub set_prop: Option<String>,
 }
 
 /// A widget mapping that can't be read, or describes something that can't be generated.
@@ -315,6 +327,9 @@ const IFACES: &[(&str, &str)] = &[
     ("stringInput", "IFACE_STRING_INPUT"),
     ("selection+", "IFACE_SELECTION_GROUP"),
     ("selection", "IFACE_SELECTION"),
+    ("container+", "IFACE_CONTAINER_GROUP"),
+    ("expander+", "IFACE_EXPANDER_GROUP"),
+    ("button+", "IFACE_BUTTON_GROUP"),
 ];
 
 /// Retrace's standard slots, by name, with their constants.
@@ -469,13 +484,15 @@ impl<'a> Generator<'a> {
         }
     }
 
-    /// The constant of the interface's style `style`.
+    /// The constant of the interface's style `style`.  A group interface's name, like
+    /// `expander+`, is put as `EXPANDER_GROUP`.
     fn style_constant(&self, style: &str) -> String {
-        format!(
-            "{}_STYLE_{}",
-            constant_case(&self.mapping.iface),
-            constant_case(style)
-        )
+        let iface = &self.mapping.iface;
+        let iface = match iface.strip_suffix('+') {
+            Some(member) => format!("{}_GROUP", constant_case(member)),
+            None => constant_case(iface),
+        };
+        format!("{iface}_STYLE_{}", constant_case(style))
     }
 
     /// The name of the constant whose key, in the mapping, is `key`.
@@ -604,9 +621,9 @@ impl<'a> Generator<'a> {
             self.doc("", "///", &doc);
             let _ = writeln!(
                 self.out,
-                "pub const {}: &str = {:?};",
+                "pub const {}: &str = {};",
                 self.constant(key),
-                prop.name
+                standard(PROPS, &prop.name)
             );
         }
     }
@@ -876,7 +893,46 @@ impl<'a> Generator<'a> {
             if self.handlers.contains(&variable) {
                 return Err(self.error(&format!("reports the event `{event}` twice")));
             }
-            let input = standard(INPUTS, &mapping.send_event);
+            let checked = mapping.send_unchecked.is_some() || mapping.set_prop.is_some();
+            if checked && *kind != "FormEvent" {
+                return Err(self.error(&format!(
+                    "reads whether `{event}` is checked, but it isn't a form event"
+                )));
+            }
+            let parameter = if mapping.stop || checked {
+                "event"
+            } else {
+                "_"
+            };
+            let _ = writeln!(out, "{attributes}on{event}: move |{parameter}: {kind}| {{");
+            if checked {
+                let _ = writeln!(out, "{attributes}    let checked = event.checked();");
+            }
+            if let Some(prop) = &mapping.set_prop {
+                if self.mapping.props.get(prop).map(|p| p.kind) != Some(PropType::Bool) {
+                    return Err(self.error(&format!(
+                        "records `{event}` in `{prop}`, which isn't one of its Boolean \
+                         properties"
+                    )));
+                }
+                let _ = writeln!(
+                    out,
+                    "{attributes}    {variable}.set_user_prop({}, &checked.into());",
+                    self.constant(prop)
+                );
+            }
+            let input = match &mapping.send_unchecked {
+                Some(unchecked) => {
+                    let _ = writeln!(
+                        out,
+                        "{attributes}    let input = if checked {{ {} }} else {{ {} }};",
+                        standard(INPUTS, &mapping.send_event),
+                        standard(INPUTS, unchecked)
+                    );
+                    "input".to_owned()
+                }
+                None => standard(INPUTS, &mapping.send_event),
+            };
             let mut condition = match mapping.when.as_deref() {
                 None => String::new(),
                 Some("enabled") => "enabled && ".to_owned(),
@@ -888,12 +944,7 @@ impl<'a> Generator<'a> {
                 }
             };
             let _ = write!(condition, "{variable}.listens_for({input})");
-            let parameter = if mapping.stop { "event" } else { "_" };
-            let _ = writeln!(
-                out,
-                "{attributes}on{event}: move |{parameter}: {kind}| {{\n\
-                 {attributes}    if {condition} {{"
-            );
+            let _ = writeln!(out, "{attributes}    if {condition} {{");
             if mapping.stop {
                 let _ = writeln!(out, "{attributes}        event.stop_propagation();");
             }
@@ -1051,6 +1102,37 @@ mod tests {
         );
         let unknown = yaml.replace("- text: PROP_TEXT", "- text: PROP_OTHER");
         assert!(generate_widget(&unknown, "x", "install").is_err());
+    }
+
+    #[test]
+    fn a_checked_form_event_records_its_property_and_picks_its_input() {
+        let yaml = "iface: expander+\nmodule_doc: X.\ndoc: X.\nprefix: X\nstyles: [x]\n\
+                    props:\n  PROP_EXPANDED:\n    name: expanded\n    type: bool\n\
+                    root:\n  tag: div\n  content:\n    - tag: input\n      events:\n\
+                    \x20       change:\n          send_event: \"+\"\n\
+                    \x20         send_unchecked: \"-\"\n          set_prop: PROP_EXPANDED\n";
+        let source = generate_widget(yaml, "x", "install").unwrap();
+        // A group interface's styles, and a standard property's constant.
+        assert!(
+            source.contains("pub const EXPANDER_GROUP_STYLE_X: &str = \"x\";"),
+            "{source}"
+        );
+        assert!(
+            source.contains("pub const X_PROP_EXPANDED: &str = retrace::PROP_EXPANDED;"),
+            "{source}"
+        );
+        for line in [
+            "let checked = event.checked();",
+            "on_change.set_user_prop(X_PROP_EXPANDED, &checked.into());",
+            "let input = if checked { retrace::INPUT_EXPAND } else { retrace::INPUT_COLLAPSE };",
+            "if on_change.listens_for(input) {",
+            "on_change.send_event(input);",
+        ] {
+            assert!(source.contains(line), "{line}\n{source}");
+        }
+        // Only a form event is checked.
+        let click = yaml.replace("change:", "click:");
+        assert!(generate_widget(&click, "x", "install").is_err());
     }
 
     #[test]

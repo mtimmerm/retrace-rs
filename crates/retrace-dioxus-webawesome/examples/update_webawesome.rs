@@ -7,8 +7,8 @@
 //!
 //! It collects what [`register_widgets`] installs from the vendored folder, with an
 //! implementation of [`DioxusAppRegistration`] of its own: the theme, and the module of
-//! each component that a widget is made of.  (The crate's own stylesheet, which it
-//! installs too, isn't Web Awesome's.)  Then it downloads Web Awesome's npm package (with the
+//! each component that a widget is made of.  (The crate's own stylesheet and script, which
+//! it installs too, aren't Web Awesome's.)  Then it downloads Web Awesome's npm package (with the
 //! system's `curl` and `tar`), and replaces `vendor/webawesome` with those files from its
 //! browser build, every file they import, and Web Awesome's license.
 //!

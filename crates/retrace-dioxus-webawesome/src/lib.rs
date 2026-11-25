@@ -29,7 +29,10 @@
 //! desktop popups' windows) the theme's surface, text color, and font, and gives layers
 //! the same surface, to hide what's behind them, so the whole app has Web Awesome's
 //! look.  Web Awesome's classes for the whole page, like `wa-dark` for
-//! its dark mode, go in the root's [`class`](retrace_dioxus::PROP_CLASS) property.
+//! its dark mode, go in the root's [`class`](retrace_dioxus::PROP_CLASS) property.  It
+//! also installs a script of the crate's own, which bridges the events of Web Awesome's
+//! that widgets report, but that Dioxus can't listen for, to standard events, like the
+//! `change` of a check box.
 //!
 //! Those files come with
 //! the crate (Web Awesome version [`WEBAWESOME_VERSION`], under its MIT license), as a
@@ -68,6 +71,8 @@
 //! | `container` | `card` ([`CONTAINER_STYLE_CARD`]): related content in a bordered container, with the slots [`CARD_SLOTS`] around its main content | [`render_card`] |
 //! | `container` | `page` ([`CONTAINER_STYLE_PAGE`]): a whole application page, with the slots [`PAGE_SLOTS`] around its main content | [`render_page_layout`] |
 //! | `container` | `scroller` ([`CONTAINER_STYLE_SCROLLER`]): content that scrolls, with shadows where there is more | [`render_scroller`] |
+//! | `expander+` | `accordion` ([`EXPANDER_GROUP_STYLE_ACCORDION`]): a stack of sections that expand and collapse | [`render_accordion`] |
+//! | `expander` | `accordion` ([`EXPANDER_STYLE_ACCORDION`]): a section of an accordion | [`render_accordion_item`] |
 //!
 //! # Icons
 //!
@@ -122,9 +127,11 @@ use retrace_dioxus::DioxusAppRegistration;
 /// Register every widget in the crate, for all of its styles, with `registration` (a
 /// [`DioxusAppUiHost`](retrace_dioxus::DioxusAppUiHost), say), and the
 /// [`VENDORED_ICONS`], and install the parts of Web Awesome that they use: its theme,
-/// and each widget's component, with the crate's stylesheet for the app around them.
+/// and each widget's component, with the crate's stylesheet for the app around them, and
+/// its script that bridges the components' events to standard ones.
 pub fn register_widgets(registration: &mut dyn DioxusAppRegistration) {
     assets::install_theme(registration);
+    assets::install_events(registration);
     mapped::register(registration);
     for (name, _) in VENDORED_ICONS {
         register_icon(registration, name, icon::vendored_icon_url(name));

@@ -14,7 +14,7 @@ pub const DISPLAY_STYLE_QR_CODE: &str = "qr-code";
 pub const QR_CODE_STYLES: [&str; 1] = [DISPLAY_STYLE_QR_CODE];
 
 /// The property for the text that a QR code encodes, like a URL.
-pub const QR_CODE_PROP_VALUE: &str = "value";
+pub const QR_CODE_PROP_VALUE: &str = retrace::PROP_VALUE;
 
 /// The property for a description of a QR code for assistive technologies.  Its
 /// value is used unless this is set.

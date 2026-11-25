@@ -256,6 +256,19 @@ impl DioxusElement {
         });
     }
 
+    /// Record that the user changed the property `name` to `value`, in the HTML element:
+    /// a renderer calls this as it reports the change to the application, which doesn't
+    /// send the new value back, since the element already shows it.  The element then
+    /// renders with the value the HTML element has, so that when the application changes
+    /// it back, that is a change that is rendered.
+    ///
+    /// For example, an expander's renderer that reports the user expanding it, with
+    /// [`INPUT_EXPAND`](retrace::INPUT_EXPAND), records that its
+    /// [`expanded`](retrace::PROP_EXPANDED) property is `true`.
+    pub fn set_user_prop(&self, name: &str, value: &PropValue<'_>) {
+        self.update_prop(name, value);
+    }
+
     /// Send an ad-hoc message to the application.  Like a value, a message has a name
     /// and a value, but it doesn't indicate a change of state.
     pub fn send_message(&self, name: &str, value: &PropValue<'_>) {
@@ -328,13 +341,37 @@ impl DioxusElement {
         self.invalidate();
     }
 
-    /// Set the property `name`, which is interned.
+    /// Set the property `name`, which is interned.  A property of the same name that
+    /// [`set_user_prop`](Self::set_user_prop) added takes the interned name.
     pub(crate) fn set_prop(&self, name: Rc<str>, value: &PropValue<'_>) {
         {
             let mut state = self.state.borrow_mut();
-            match state.props.iter_mut().find(|(n, _)| Rc::ptr_eq(n, &name)) {
-                Some((_, v)) => v.set_value(value),
+            let prop = state
+                .props
+                .iter_mut()
+                .find(|(n, _)| Rc::ptr_eq(n, &name) || **n == *name);
+            match prop {
+                Some((n, v)) => {
+                    *n = name;
+                    v.set_value(value);
+                }
                 None => state.props.push((name, value.clone_static())),
+            }
+        }
+        self.invalidate();
+    }
+
+    /// Set the property `name`, which may not be interned, and render the element again
+    /// if it changed.  If the application has never set it, it is added with a name of
+    /// its own, which [`set_prop`](Self::set_prop) replaces with the interned one when
+    /// the application sets it.
+    fn update_prop(&self, name: &str, value: &PropValue<'_>) {
+        {
+            let mut state = self.state.borrow_mut();
+            match state.props.iter_mut().find(|(n, _)| **n == *name) {
+                Some((_, v)) if *v == *value => return,
+                Some((_, v)) => v.set_value(value),
+                None => state.props.push((Rc::from(name), value.clone_static())),
             }
         }
         self.invalidate();
@@ -458,8 +495,8 @@ mod tests {
     use crate::{AppSession, DioxusAppRegistration, DioxusAppUiHost};
     use dioxus::core::NoOpMutations;
     use retrace::{
-        ElementAppConnection, ElementContentProvider, ElementContentSink, LayoutArea, SLOT_MAIN,
-        TARGET_ID_ROOT,
+        ElementAppConnection, ElementContentProvider, ElementContentSink, LayoutArea,
+        PROP_EXPANDED, SLOT_MAIN, TARGET_ID_ROOT,
     };
 
     /// Places button 1 in the root when created, and on any input, empties the root
@@ -549,5 +586,50 @@ mod tests {
 
         // The new element with its ID is alive, held by the index.
         assert!(session.element(1).is_some());
+    }
+
+    /// Creates expander 1, collapsed, and on any input, collapses it again.
+    struct Collapser;
+
+    impl ElementAppHandler for Collapser {
+        fn handle_create(
+            &mut self,
+            _connection: Arc<dyn ElementAppConnection>,
+            sink: &mut dyn ElementAppUpdateSink,
+            _layout_area: &Option<LayoutArea>,
+        ) {
+            sink.create_element(1, "expander", "plain");
+            sink.set_element_prop(1, PROP_EXPANDED, &false.into());
+        }
+        fn handle_input_event(
+            &mut self,
+            _target_id: ElementId,
+            sink: &mut dyn ElementAppUpdateSink,
+            _name: &str,
+        ) {
+            sink.set_element_prop(1, PROP_EXPANDED, &false.into());
+        }
+    }
+
+    #[test]
+    fn a_prop_the_user_changed_is_changed_back_by_the_application() {
+        let host = DioxusAppUiHost::new(Arc::new(Ignore));
+        let session = host.session(Box::new(Collapser));
+        session.create(None);
+        let expander = session.element(1).unwrap();
+
+        // The user expands it: the element renders as expanded.
+        expander.set_user_prop(PROP_EXPANDED, &true.into());
+        assert_eq!(expander.prop(PROP_EXPANDED), PropValue::from(true));
+
+        // The application collapses it, which replaces the user's value, rather than
+        // adding another.
+        expander.send_event("go");
+        assert_eq!(expander.prop(PROP_EXPANDED), PropValue::from(false));
+        assert_eq!(expander.state.borrow().props.len(), 1);
+
+        // A property the application never set is added.
+        expander.set_user_prop("other", &"x".into());
+        assert_eq!(expander.prop("other"), PropValue::from("x"));
     }
 }

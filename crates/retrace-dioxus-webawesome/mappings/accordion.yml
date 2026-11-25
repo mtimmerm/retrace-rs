@@ -1,0 +1,46 @@
+iface: expander+
+module_doc: "Accordions: [`<wa-accordion>`](https://webawesome.com/docs/components/accordion)."
+doc: |-
+  Renders an expander group as a `<wa-accordion>`: a vertical stack of sections, each
+  with a heading that expands and collapses it.  The group's expanders, in its main
+  slot, are the sections: [`<wa-accordion-item>`](crate::render_accordion_item)s, in the same
+  style.  The group's label, icon, and description slots aren't shown.
+
+  The [`ACCORDION_PROP_APPEARANCE`], [`ACCORDION_PROP_ICON_PLACEMENT`], and
+  [`ACCORDION_PROP_HEADING_LEVEL`] properties are passed on when they are set, and the
+  [`class`](retrace_dioxus::PROP_CLASS) is the `wa-accordion`'s.  The accordion lets
+  the user expand any number of its items: unless the group allows multiple
+  expansions, the group collapses the others when one is expanded.
+install:
+  - accordion
+styles:
+  - accordion
+prefix: ACCORDION
+props:
+  PROP_CLASS:
+    name: class
+  PROP_APPEARANCE:
+    name: appearance
+    doc: |-
+      The property for an accordion's appearance, which its items have: one of Web
+      Awesome's, `filled`, `outlined` (the default), `filled-outlined`, or `plain`.
+  PROP_ICON_PLACEMENT:
+    name: iconPlacement
+    doc: |-
+      The property for where the icon that shows whether an accordion's items are
+      expanded is: `start` or `end` (the default) of their headings.
+  PROP_HEADING_LEVEL:
+    name: headingLevel
+    type: number
+    doc: |-
+      The property for the level of the headings of an accordion's items, from 1 to 6
+      (3 is the default), or `none` for no heading elements.
+root:
+  tag: wa-accordion
+  attributes:
+    class: PROP_CLASS
+    appearance: PROP_APPEARANCE
+    icon-placement: PROP_ICON_PLACEMENT
+    heading-level: PROP_HEADING_LEVEL
+  content:
+    - slot: ""
