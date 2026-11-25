@@ -13,7 +13,8 @@ doc: |-
   [`class`](retrace_dioxus::PROP_CLASS) is the `wa-switch`'s.
 
   The switch reports the user's changes to it when the application listens for them:
-  the crate's script copies them to a hidden native check box, which reports them.  It
+  the crate's script reports them through the presenter's
+  [DOM event channel](retrace_dioxus::dom_events), since Dioxus can't read them.  It
   is disabled when its element isn't enabled.  It reports the focus coming and going
   when the application listens for them, and takes the focus when the application
   asks it to.
@@ -37,6 +38,11 @@ props:
     doc: |-
       The property for a switch's size: `xs`, `s`, `m` (the default), `l`, or `xl`.
 enable_prop: enabled
+reports:
+  checked:
+    value: bool
+    send_value: "="
+    set_prop: PROP_VALUE
 root:
   tag: wa-switch
   attributes:
@@ -53,18 +59,6 @@ root:
     blur:
       send_event: "f-"
   content:
-    - tag: input
-      attributes:
-        type: checkbox
-        hidden: "true"
-        data-retrace-value: ""
-        checked: PROP_VALUE
-      events:
-        input:
-          stop: true
-          value: checked
-          send_value: "="
-          set_prop: PROP_VALUE
     - slot: label
     - tag: span
       when_slot: help

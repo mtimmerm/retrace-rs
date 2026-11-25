@@ -95,6 +95,10 @@ impl InputRouter for SessionShared {
     ) {
         self.with_handler("Delivering input", deliver);
     }
+
+    fn element(&self, id: ElementId) -> Option<ElementRef> {
+        self.index.borrow().get(id)
+    }
 }
 
 /// The error reported when the application's handler is called while it is already
@@ -245,6 +249,7 @@ impl AppSession {
 /// it changes; the messages from the application's connection are handled as they
 /// arrive.  The stylesheets and scripts installed in the host are put in the
 /// document's head, and the app is hidden until they have loaded (but classic scripts).
+/// The document's [DOM event channel](crate::dom_events) is open while it is mounted.
 #[component]
 pub fn AppView(session: AppSession) -> Element {
     // The installed assets, for this document and any other the app opens.
@@ -260,6 +265,8 @@ pub fn AppView(session: AppSession) -> Element {
             });
         }
     });
+    // The document's channel for the DOM events that widgets report.
+    crate::dom_events::use_dom_events(&session.root());
     let resized = session.clone();
     rsx! {
         {assets.0.render()}

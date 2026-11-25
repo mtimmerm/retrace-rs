@@ -16,8 +16,9 @@ doc: |-
   the [`class`](retrace_dioxus::PROP_CLASS) is the `wa-number-input`'s.
 
   The input shows its element's value, and reports the user's changes to it, when the
-  application listens for them and the text is a number: the crate's script copies
-  them to a hidden native input, which reports them.  It is disabled when its element
+  application listens for them and the text is a number: the crate's script reports
+  them through the presenter's [DOM event channel](retrace_dioxus::dom_events), since
+  Dioxus can't read them.  It is disabled when its element
   isn't enabled.  It reports the focus coming and going when the application listens
   for them, and takes the focus when the application asks it to.
 focusable: true
@@ -70,6 +71,11 @@ props:
       The property for whether a number input's buttons that step it up and down are
       hidden: a Boolean.
 enable_prop: enabled
+reports:
+  value:
+    value: number
+    send_value: "="
+    set_prop: PROP_VALUE
 root:
   tag: wa-number-input
   attributes:
@@ -93,16 +99,6 @@ root:
     blur:
       send_event: "f-"
   content:
-    - tag: input
-      attributes:
-        type: hidden
-        data-retrace-value: ""
-      events:
-        input:
-          stop: true
-          value: number
-          send_value: "="
-          set_prop: PROP_VALUE
     - tag: span
       when_slot: label
       slot: label

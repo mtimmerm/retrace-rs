@@ -373,5 +373,8 @@ mod tests {
             ),
         ) {
         }
+        fn element(&self, _id: ElementId) -> Option<ElementRef> {
+            None
+        }
     }
 }

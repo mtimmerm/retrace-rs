@@ -28,17 +28,15 @@ fn an_accordion_is_a_wa_accordion_of_its_items() {
         second.label().text("Second");
         second.set_enabled(false);
     });
-    // Each item has a hidden check box, which reports the user's expanding and
-    // collapsing it.
+    // Each item has its element's ID, which the crate's script reports the user's
+    // expanding and collapsing it with.
     assert!(
         html.contains(
             "<wa-accordion class=\"help\" appearance=\"plain\" icon-placement=\"start\" \
              heading-level=\"2\">\
-             <wa-accordion-item expanded=\"\">\
-             <input type=\"checkbox\" hidden=\"true\" data-retrace-expanded=\"\"/>\
+             <wa-accordion-item data-retrace-id=\"2\" expanded=\"\">\
              <span slot=\"label\">First</span>One</wa-accordion-item>\
-             <wa-accordion-item disabled=true>\
-             <input type=\"checkbox\" hidden=\"true\" data-retrace-expanded=\"\"/>\
+             <wa-accordion-item data-retrace-id=\"3\" disabled=true>\
              <span slot=\"label\">Second</span></wa-accordion-item>\
              </wa-accordion>"
         ),

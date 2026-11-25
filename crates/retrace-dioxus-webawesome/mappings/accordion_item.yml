@@ -12,7 +12,8 @@ doc: |-
   [`class`](retrace_dioxus::PROP_CLASS) is the `wa-accordion-item`'s.  The user's
   expanding and collapsing it is reported when the application listens for it.  The
   accordion reports that with events that Dioxus can't listen for, so the crate's
-  script makes the item's hidden check box report it, as a `change`.
+  script reports it through the presenter's
+  [DOM event channel](retrace_dioxus::dom_events).
 install:
   - accordion-item
 styles:
@@ -25,6 +26,12 @@ props:
     name: expanded
     type: bool
 enable_prop: enabled
+reports:
+  expanded:
+    value: bool
+    send_event: "+"
+    send_unchecked: "-"
+    set_prop: PROP_EXPANDED
 root:
   tag: wa-accordion-item
   attributes:
@@ -32,18 +39,6 @@ root:
     expanded: PROP_EXPANDED
     disabled: disabled
   content:
-    - tag: input
-      attributes:
-        type: checkbox
-        hidden: "true"
-        data-retrace-expanded: ""
-      events:
-        change:
-          stop: true
-          value: checked
-          send_event: "+"
-          send_unchecked: "-"
-          set_prop: PROP_EXPANDED
     - tag: span
       when_slot: label
       slot: label

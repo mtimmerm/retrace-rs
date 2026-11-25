@@ -25,9 +25,9 @@ const WEBAWESOME: Asset = asset!("/vendor/webawesome", AssetOptions::folder());
 /// layers with the same surface.
 const APP_STYLESHEET: Asset = asset!("/assets/app.css");
 
-/// The crate's own script, which bridges the Web Awesome events that widgets report,
-/// which Dioxus can't listen for, to standard events that it can: an accordion item's
-/// expanding or collapsing to a `change` of the hidden check box that its widget renders.
+/// The crate's own script, which reports the Web Awesome events that widgets report, but
+/// that Dioxus can't read, like an accordion item's expanding or a `<wa-input>`'s value,
+/// through the presenter's [DOM event channel](retrace_dioxus::dom_events).
 const EVENTS_SCRIPT: Asset = asset!("/assets/events.js");
 
 /// The URL of the folder that Web Awesome's files are served from, as the widgets
@@ -59,8 +59,8 @@ pub(crate) fn install_theme(registration: &mut dyn DioxusAppRegistration) {
     registration.install_stylesheet(&APP_STYLESHEET.to_string());
 }
 
-/// Install the crate's script that bridges the Web Awesome events that widgets report to
-/// standard events, which Dioxus can listen for.
+/// Install the crate's script that reports the Web Awesome events that widgets report
+/// through the presenter's [DOM event channel](retrace_dioxus::dom_events).
 pub(crate) fn install_events(registration: &mut dyn DioxusAppRegistration) {
     registration.install_script(&EVENTS_SCRIPT.to_string(), false);
 }

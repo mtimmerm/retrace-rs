@@ -61,8 +61,9 @@ pub const NUMBER_INPUT_PROP_WITHOUT_STEPPERS: &str = "withoutSteppers";
 /// the [`class`](retrace_dioxus::PROP_CLASS) is the `wa-number-input`'s.
 ///
 /// The input shows its element's value, and reports the user's changes to it, when the
-/// application listens for them and the text is a number: the crate's script copies
-/// them to a hidden native input, which reports them.  It is disabled when its element
+/// application listens for them and the text is a number: the crate's script reports
+/// them through the presenter's [DOM event channel](retrace_dioxus::dom_events), since
+/// Dioxus can't read them.  It is disabled when its element
 /// isn't enabled.  It reports the focus coming and going when the application listens
 /// for them, and takes the focus when the application asks it to.
 pub fn render_number_input(
@@ -72,13 +73,25 @@ pub fn render_number_input(
 ) -> Element {
     let element = element();
     retrace_dioxus::take_focus_on_request(&element);
+    element.on_dom_event("value", |element, value| {
+        let number = value
+            .as_number()
+            .or_else(|| value.as_str().and_then(|text| text.trim().parse().ok()));
+        let Some(number) = number else {
+            return;
+        };
+        let value = retrace::PropValue::from(number);
+        element.set_user_prop(NUMBER_INPUT_PROP_VALUE, &value);
+        if element.listens_for(retrace::INPUT_VALUE) {
+            element.send_value(retrace::INPUT_VALUE, &value);
+        }
+    });
     let enabled = element
         .prop(retrace::PROP_ENABLED)
         .as_bool()
         .unwrap_or(true);
     let on_focus = element.clone();
     let on_blur = element.clone();
-    let on_input = element.clone();
     rsx! {
         wa-number-input {
             "data-retrace-id": "{element.id()}",
@@ -105,21 +118,6 @@ pub fn render_number_input(
                     on_blur.send_event(retrace::INPUT_BLUR);
                 }
             },
-            input {
-                "type": "hidden",
-                "data-retrace-value": "",
-                oninput: move |event: FormEvent| {
-                    let Ok(number) = event.value().trim().parse::<f64>() else {
-                        return;
-                    };
-                    let value = retrace::PropValue::from(number);
-                    on_input.set_user_prop(NUMBER_INPUT_PROP_VALUE, &value);
-                    if on_input.listens_for(retrace::INPUT_VALUE) {
-                        event.stop_propagation();
-                        on_input.send_value(retrace::INPUT_VALUE, &value);
-                    }
-                },
-            }
             if !element.slot(retrace::SLOT_LABEL).is_empty() {
                 span {
                     "slot": "label",

@@ -181,6 +181,8 @@ impl PartialEq for WindowRef {
 #[component]
 fn PopupContent(element: ElementRef, window: WindowRef, assets: AssetsRef) -> Element {
     use_hook(|| *window.0.refresh.borrow_mut() = Some(dioxus::core::schedule_update()));
+    // The window's document has a DOM event channel of its own.
+    crate::dom_events::use_dom_events(&element);
     let desktop = dioxus::desktop::window();
     let requests = element.clone();
     use_wry_event_handler(move |event, _| {

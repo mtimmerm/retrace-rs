@@ -22,13 +22,11 @@ fn a_string_input_is_a_wa_input_of_its_type() {
         input.error().text("Too short");
         input.is_changed();
     });
-    // The hidden native input reports the user's input; the help and error are the
-    // hint.
+    // The help and error are the hint.
     assert!(
         html.contains(
             "<wa-input data-retrace-id=\"1\" type=\"password\" value=\"abc\" required=true \
              placeholder=\"Your password\" title=\"The password you signed up with\">\
-             <input type=\"hidden\" data-retrace-value=\"\"/>\
              <span slot=\"label\">Password</span>\
              <span slot=\"hint\">At least 8 characters</span>\
              <span slot=\"hint\" class=\"retrace-error\">Too short</span></wa-input>"
@@ -49,7 +47,7 @@ fn a_multiline_string_input_is_a_wa_textarea() {
     assert!(
         html.contains(
             "<wa-textarea data-retrace-id=\"1\" value=\"\" disabled=true>\
-             <input type=\"hidden\" data-retrace-value=\"\"/></wa-textarea>"
+             </wa-textarea>"
         ),
         "{html}"
     );
@@ -80,11 +78,10 @@ fn boolean_inputs_are_wa_checkboxes_and_switches() {
         switch.label().text("Switch");
         switch.is_changed();
     });
-    // The label is the default slot, beside the hidden check box.
+    // The label is the default slot.
     assert!(
         html.contains(
             "<wa-checkbox data-retrace-id=\"2\" checked=true>\
-             <input type=\"checkbox\" hidden=\"true\" data-retrace-value=\"\" checked=true/>\
              Check</wa-checkbox>"
         ),
         "{html}"
@@ -92,7 +89,6 @@ fn boolean_inputs_are_wa_checkboxes_and_switches() {
     assert!(
         html.contains(
             "<wa-switch data-retrace-id=\"3\">\
-             <input type=\"checkbox\" hidden=\"true\" data-retrace-value=\"\"/>\
              Switch</wa-switch>"
         ),
         "{html}"
@@ -156,10 +152,9 @@ fn a_selection_group_is_a_wa_radio_group_of_wa_radios() {
             "<wa-radio-group><span slot=\"label\">Color</span>\
              <wa-radio data-retrace-id=\"2\" appearance=\"button\" value=\"color-red\" \
              data-retrace-checked=false>\
-             <input type=\"checkbox\" hidden=\"true\" data-retrace-value=\"\"/>red</wa-radio>\
+             red</wa-radio>\
              <wa-radio data-retrace-id=\"3\" appearance=\"button\" value=\"color-green\" \
              data-retrace-checked=true>\
-             <input type=\"checkbox\" hidden=\"true\" data-retrace-value=\"\" checked=true/>\
              green</wa-radio></wa-radio-group>"
         ),
         "{html}"

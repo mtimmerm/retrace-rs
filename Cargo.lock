@@ -4223,6 +4223,7 @@ dependencies = [
  "parking_lot",
  "retrace",
  "serde",
+ "serde_json",
  "serde_yaml",
  "weak-table",
 ]

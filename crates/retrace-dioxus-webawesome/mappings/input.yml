@@ -15,8 +15,9 @@ doc: |-
   [`class`](retrace_dioxus::PROP_CLASS) is the `wa-input`'s.
 
   The input shows its element's value, and reports the user's changes to it as they
-  type, when the application listens for them: the crate's script copies them to a
-  hidden native input, which reports them.  It is disabled when its element isn't
+  type, when the application listens for them: the crate's script reports them
+  through the presenter's [DOM event channel](retrace_dioxus::dom_events), since
+  Dioxus can't read them.  It is disabled when its element isn't
   enabled.  It reports the focus coming and going when the application listens for
   them, and takes the focus when the application asks it to.
 focusable: true
@@ -65,6 +66,11 @@ props:
       The property for whether a password input has a button that shows and hides the
       password: a Boolean.
 enable_prop: enabled
+reports:
+  value:
+    value: text
+    send_value: "="
+    set_prop: PROP_VALUE
 root:
   tag: wa-input
   attributes:
@@ -87,16 +93,6 @@ root:
     blur:
       send_event: "f-"
   content:
-    - tag: input
-      attributes:
-        type: hidden
-        data-retrace-value: ""
-      events:
-        input:
-          stop: true
-          value: text
-          send_value: "="
-          set_prop: PROP_VALUE
     - tag: span
       when_slot: label
       slot: label

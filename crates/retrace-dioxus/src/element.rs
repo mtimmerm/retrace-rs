@@ -13,6 +13,7 @@ use dioxus::core::{DynamicNode, Template, TemplateNode, VComponent, VText};
 use dioxus::prelude::*;
 use retrace::{ElementAppHandler, ElementAppUpdateSink, ElementId, ErrorReporter, PropValue};
 
+use crate::dom_events::DomEventHandler;
 use crate::renderer::Registration;
 
 /// The property for CSS classes of an element's HTML element, in addition to its
@@ -36,6 +37,9 @@ pub(crate) trait InputRouter {
         &self,
         deliver: &mut dyn FnMut(&mut dyn ElementAppHandler, &mut dyn ElementAppUpdateSink),
     );
+
+    /// The element with ID `id`, if there is one: for the DOM events reported by its ID.
+    fn element(&self, id: ElementId) -> Option<ElementRef>;
 }
 
 //=============================================================================
@@ -188,6 +192,9 @@ pub struct DioxusElement {
     detached: Cell<bool>,
     /// Messages from the application's control, until they are taken.
     messages: RefCell<Vec<(Rc<str>, PropValue<'static>)>>,
+    /// The handlers of the DOM events reported through the channel, by name, as the
+    /// renderer last registered them.
+    dom_handlers: RefCell<Vec<(&'static str, DomEventHandler)>>,
     /// The signal of the element that its component gives the renderer, while the
     /// component is mounted: notified whenever the element changes.
     signal: Cell<Option<Signal<ElementRef>>>,
@@ -320,6 +327,22 @@ impl DioxusElement {
         taken
     }
 
+    /// Handle the DOM event `name` with `handler`, replacing any handler registered for
+    /// it before: a renderer calls this as it renders, for each event that it reports
+    /// through the [DOM event channel](crate::dom_events), which a script reports with
+    /// the element's HTML element.  The handler is called with the element and the
+    /// event's value, unless the element is detached.
+    ///
+    /// The handler is a function, not a closure, so that the element, which holds it,
+    /// doesn't hold anything that holds the element.
+    pub fn on_dom_event(&self, name: &'static str, handler: DomEventHandler) {
+        let mut handlers = self.dom_handlers.borrow_mut();
+        match handlers.iter_mut().find(|(n, _)| *n == name) {
+            Some((_, h)) => *h = handler,
+            None => handlers.push((name, handler)),
+        }
+    }
+
     /// Notify the element's signal, so that whatever read it renders again.  The
     /// presenter does whenever the element changes.
     pub fn invalidate(&self) {
@@ -327,6 +350,28 @@ impl DioxusElement {
             // The value is the same element: writing it only notifies the readers.
             signal.write();
         }
+    }
+
+    /// Call the handler of the DOM event `name` with `value`, if there is one and the
+    /// element isn't detached.
+    pub(crate) fn handle_dom_event(&self, name: &str, value: &PropValue<'_>) {
+        let handler = self
+            .dom_handlers
+            .borrow()
+            .iter()
+            .find(|(n, _)| *n == name)
+            .map(|(_, handler)| *handler);
+        if let Some(handler) = handler
+            && !self.detached.get()
+            && let Some(this) = self.this.upgrade()
+        {
+            handler(&ElementRef(this), value);
+        }
+    }
+
+    /// The element with ID `id` in the same app, if there is one.
+    pub(crate) fn find(&self, id: ElementId) -> Option<ElementRef> {
+        self.router.upgrade()?.element(id)
     }
 
     /// Report input to the application, unless the element is detached.
@@ -433,6 +478,7 @@ impl ElementRef {
             state: RefCell::default(),
             detached: Cell::new(false),
             messages: RefCell::default(),
+            dom_handlers: RefCell::default(),
             signal: Cell::new(None),
             this: this.clone(),
         }))
@@ -646,5 +692,28 @@ mod tests {
         // A property the application never set is added.
         expander.set_user_prop("other", &"x".into());
         assert_eq!(expander.prop("other"), PropValue::from("x"));
+    }
+
+    #[test]
+    fn a_reported_dom_event_is_handled_by_the_element_with_its_id() {
+        let host = DioxusAppUiHost::new(Arc::new(Ignore));
+        let session = host.session(Box::new(Collapser));
+        session.create(None);
+        let expander = session.element(1).unwrap();
+        expander.on_dom_event("expanded", |element, value| {
+            element.set_user_prop(PROP_EXPANDED, value);
+        });
+
+        // The channel finds the element by its ID, through any element of the app.
+        let found = session.root().find(1).unwrap();
+        found.handle_dom_event("expanded", &true.into());
+        assert_eq!(expander.prop(PROP_EXPANDED), PropValue::from(true));
+        // An event it has no handler for is ignored.
+        found.handle_dom_event("other", &false.into());
+        assert_eq!(expander.prop(PROP_EXPANDED), PropValue::from(true));
+        // A detached element reports nothing.
+        expander.detach();
+        found.handle_dom_event("expanded", &false.into());
+        assert_eq!(expander.prop(PROP_EXPANDED), PropValue::from(true));
     }
 }

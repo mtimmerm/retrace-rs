@@ -26,38 +26,39 @@ pub const ACCORDION_ITEM_PROP_EXPANDED: &str = retrace::PROP_EXPANDED;
 /// [`class`](retrace_dioxus::PROP_CLASS) is the `wa-accordion-item`'s.  The user's
 /// expanding and collapsing it is reported when the application listens for it.  The
 /// accordion reports that with events that Dioxus can't listen for, so the crate's
-/// script makes the item's hidden check box report it, as a `change`.
+/// script reports it through the presenter's
+/// [DOM event channel](retrace_dioxus::dom_events).
 pub fn render_accordion_item(
     _iface: &str,
     _style: &str,
     element: ReadSignal<retrace_dioxus::ElementRef>,
 ) -> Element {
     let element = element();
+    element.on_dom_event("expanded", |element, value| {
+        let Some(checked) = value.as_bool() else {
+            return;
+        };
+        let value = retrace::PropValue::from(checked);
+        element.set_user_prop(ACCORDION_ITEM_PROP_EXPANDED, &value);
+        let input = if checked {
+            retrace::INPUT_EXPAND
+        } else {
+            retrace::INPUT_COLLAPSE
+        };
+        if element.listens_for(input) {
+            element.send_event(input);
+        }
+    });
     let enabled = element
         .prop(retrace::PROP_ENABLED)
         .as_bool()
         .unwrap_or(true);
-    let on_change = element.clone();
     rsx! {
         wa-accordion-item {
+            "data-retrace-id": "{element.id()}",
             "class": Some(element.classes("")).filter(|class| !class.is_empty()),
             "expanded": retrace_dioxus::flag_attribute(&element, ACCORDION_ITEM_PROP_EXPANDED),
             "disabled": !enabled,
-            input {
-                "type": "checkbox",
-                "hidden": "true",
-                "data-retrace-expanded": "",
-                onchange: move |event: FormEvent| {
-                    let checked = event.checked();
-                    let value = retrace::PropValue::from(checked);
-                    on_change.set_user_prop(ACCORDION_ITEM_PROP_EXPANDED, &value);
-                    let input = if checked { retrace::INPUT_EXPAND } else { retrace::INPUT_COLLAPSE };
-                    if on_change.listens_for(input) {
-                        event.stop_propagation();
-                        on_change.send_event(input);
-                    }
-                },
-            }
             if !element.slot(retrace::SLOT_LABEL).is_empty() {
                 span {
                     "slot": "label",

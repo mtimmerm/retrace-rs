@@ -1,24 +1,28 @@
 /*
- * Bridges the Web Awesome events that widgets report, which Dioxus can't read, to
- * standard ones that it can.
+ * Reports the Web Awesome events that widgets report, but that Dioxus can't read,
+ * through the presenter's DOM event channel: `window._RETRACE_REPORT(element, name,
+ * value)`, where `element` is the HTML element of a Retrace element, which has its
+ * `data-retrace-id` attribute.  The widgets' mappings handle the names reported here.
  */
+
+/** Report `name`, with `value`, for `element`, once the channel is open. */
+function report(element, name, value) {
+  window._RETRACE_REPORT?.(element, name, value);
+}
 
 /*
  * An accordion reports the user expanding or collapsing one of its items with
- * `wa-expand` or `wa-collapse`, on the accordion, with the item in `detail.item`.  The
- * item's widget renders a hidden check box, with the `data-retrace-expanded` attribute,
- * as the item's child: it is checked if the item is expanding, and dispatches `change`,
- * which the widget reports as it would for any check box.  The events don't bubble, so
- * they are caught on their way down to the accordion.
+ * `wa-expand` or `wa-collapse`, on the accordion, with the item in `detail.item`: the
+ * item reports `expanded`.  The events don't bubble, so they are caught on their way
+ * down to the accordion.
  */
 for (const type of ["wa-expand", "wa-collapse"]) {
   document.addEventListener(
     type,
     (event) => {
-      const state = event.detail?.item?.querySelector(":scope > input[data-retrace-expanded]");
-      if (state) {
-        state.checked = type === "wa-expand";
-        state.dispatchEvent(new Event("change", { bubbles: true }));
+      const item = event.detail?.item;
+      if (item) {
+        report(item, "expanded", type === "wa-expand");
       }
     },
     true,
@@ -26,43 +30,31 @@ for (const type of ["wa-expand", "wa-collapse"]) {
 }
 
 /*
- * A form control, like `<wa-input>` or `<wa-checkbox>`, reports the user's input with
- * an `input` event, but Dioxus only reads the value of a native `<input>`.  The
- * control's widget renders a hidden native input, with the `data-retrace-value`
- * attribute, as the control's child: it takes the control's value (or, if it is a check
- * box, whether the control is checked), and dispatches `input`, which the widget reports
- * as it would for any input.  A check box only dispatches it when its state changes.
+ * A form control reports the user's input with an `input` event, whose value Dioxus
+ * only reads for a native input.  A control that is checked or not, like `<wa-checkbox>`,
+ * reports `checked`; another, like `<wa-input>`, reports its `value`.
  *
- * A radio group reports the input, so each of its radios that has such an input does
- * the same: the one the user checked, and the one that was checked before.
+ * A radio group reports the input, so each of its radios whose state changed reports
+ * `checked`: the one the user checked first, and then the one that was checked before.
+ * A radio's state is the one its widget last rendered, in `data-retrace-checked`.
  */
-function reportInput(control) {
-  const state = control.querySelector(":scope > input[data-retrace-value]");
-  if (!state) {
-    return;
-  }
-  if (state.type === "checkbox") {
-    if (state.checked === control.checked) {
-      return;
-    }
-    state.checked = control.checked;
-  } else {
-    state.value = String(control.value ?? "");
-  }
-  state.dispatchEvent(new Event("input", { bubbles: true }));
-}
-
 document.addEventListener(
   "input",
   (event) => {
     const control = event.target;
-    if (control instanceof Element && control.localName.startsWith("wa-")) {
-      reportInput(control);
-      if (control.localName === "wa-radio-group") {
-        const radios = [...control.querySelectorAll(":scope > wa-radio")];
-        radios.filter((radio) => radio.checked).forEach(reportInput);
-        radios.filter((radio) => !radio.checked).forEach(reportInput);
-      }
+    if (!(control instanceof Element) || !control.localName.startsWith("wa-")) {
+      return;
+    }
+    if (control.localName === "wa-radio-group") {
+      const changed = [...control.querySelectorAll(":scope > wa-radio")].filter(
+        (radio) => radio.checked !== (radio.getAttribute("data-retrace-checked") === "true"),
+      );
+      changed.filter((radio) => radio.checked).forEach((radio) => report(radio, "checked", true));
+      changed.filter((radio) => !radio.checked).forEach((radio) => report(radio, "checked", false));
+    } else if (typeof control.checked === "boolean") {
+      report(control, "checked", control.checked);
+    } else {
+      report(control, "value", control.value ?? null);
     }
   },
   true,
@@ -86,30 +78,40 @@ function syncRadioGroup(group) {
   }
 }
 
-new MutationObserver((mutations) => {
+/** The radio groups that a radio was marked or unmarked in, or added to, by `mutations`. */
+function radioGroups(mutations) {
   const groups = new Set();
   for (const mutation of mutations) {
     if (mutation.type === "attributes") {
-      const group = mutation.target.closest("wa-radio-group");
-      if (group) {
+      const group = mutation.target.parentElement;
+      if (group?.localName === "wa-radio-group") {
         groups.add(group);
       }
-    } else {
-      for (const node of mutation.addedNodes) {
-        if (node instanceof Element) {
-          const group = node.closest("wa-radio-group");
-          if (group) {
-            groups.add(group);
-          }
-          node.querySelectorAll("wa-radio-group").forEach((group) => groups.add(group));
+      continue;
+    }
+    for (const node of mutation.addedNodes) {
+      if (node.localName === "wa-radio") {
+        if (node.parentElement?.localName === "wa-radio-group") {
+          groups.add(node.parentElement);
+        }
+      } else if (node instanceof Element && node.querySelector("wa-radio")) {
+        node.querySelectorAll("wa-radio-group").forEach((group) => groups.add(group));
+        const group = node.closest("wa-radio-group");
+        if (group) {
+          groups.add(group);
         }
       }
     }
   }
-  groups.forEach(syncRadioGroup);
-}).observe(document.documentElement, {
-  subtree: true,
-  childList: true,
-  attributes: true,
-  attributeFilter: ["data-retrace-checked", "value"],
-});
+  return groups;
+}
+
+new MutationObserver((mutations) => radioGroups(mutations).forEach(syncRadioGroup)).observe(
+  document.documentElement,
+  {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    attributeFilter: ["data-retrace-checked"],
+  },
+);

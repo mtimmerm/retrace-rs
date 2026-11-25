@@ -33,9 +33,9 @@
 //! the same surface, to hide what's behind them, so the whole app has Web Awesome's
 //! look.  Web Awesome's classes for the whole page, like `wa-dark` for
 //! its dark mode, go in the root's [`class`](retrace_dioxus::PROP_CLASS) property.  It
-//! also installs a script of the crate's own, which bridges the events of Web Awesome's
-//! that widgets report, but that Dioxus can't listen for, to standard events, like the
-//! `change` of a check box.
+//! also installs a script of the crate's own, which reports the events of Web Awesome's
+//! that widgets report, but that Dioxus can't read, through the presenter's
+//! [DOM event channel](retrace_dioxus::dom_events).
 //!
 //! Those files come with
 //! the crate (Web Awesome version [`WEBAWESOME_VERSION`], under its MIT license), as a
@@ -62,9 +62,9 @@
 //! default.  Slots are named for the component's slots in the same way.
 //!
 //! The input widgets show their elements' values, and report the user's changes.  A Web
-//! Awesome form control doesn't report its value in a way that Dioxus can read, so its
-//! widget renders a hidden native input in it, and the crate's script copies the
-//! control's value to it as the user changes it, which it reports.
+//! Awesome form control doesn't report its value in a way that Dioxus can read, so the
+//! crate's script reports it through the presenter's
+//! [DOM event channel](retrace_dioxus::dom_events), and its widget handles it.
 //!
 //! | Interface | Styles | Renderer |
 //! |---|---|---|
@@ -144,7 +144,8 @@ use retrace_dioxus::DioxusAppRegistration;
 /// [`DioxusAppUiHost`](retrace_dioxus::DioxusAppUiHost), say), and the
 /// [`VENDORED_ICONS`], and install the parts of Web Awesome that they use: its theme,
 /// and each widget's component, with the crate's stylesheet for the app around them, and
-/// its script that bridges the components' events to standard ones.
+/// its script that reports the components' events through the presenter's
+/// [DOM event channel](retrace_dioxus::dom_events).
 pub fn register_widgets(registration: &mut dyn DioxusAppRegistration) {
     assets::install_theme(registration);
     assets::install_events(registration);

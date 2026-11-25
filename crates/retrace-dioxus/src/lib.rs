@@ -120,6 +120,7 @@ mod attributes;
 mod codegen;
 #[cfg(feature = "desktop")]
 mod desktop;
+pub mod dom_events;
 mod element;
 mod focus;
 mod host;
@@ -133,6 +134,7 @@ mod windows;
 pub use attributes::*;
 #[cfg(feature = "codegen")]
 pub use codegen::*;
+pub use dom_events::DomEventHandler;
 pub use element::*;
 pub use focus::*;
 pub use host::*;

@@ -37,7 +37,8 @@ pub const RADIO_PROP_VALUE: &str = retrace::PROP_VALUE;
 /// [`class`](retrace_dioxus::PROP_CLASS) is the `wa-radio`'s.
 ///
 /// The radio reports the user's changes to it when the application listens for them:
-/// the crate's script copies them to a hidden native check box, which reports them.  It
+/// the crate's script reports them through the presenter's
+/// [DOM event channel](retrace_dioxus::dom_events), since Dioxus can't read them.  It
 /// is disabled when its element isn't enabled.  It reports the focus coming and going
 /// when the application listens for them, and takes the focus when the application
 /// asks it to.
@@ -48,6 +49,16 @@ pub fn render_radio(
 ) -> Element {
     let element = element();
     retrace_dioxus::take_focus_on_request(&element);
+    element.on_dom_event("checked", |element, value| {
+        let Some(checked) = value.as_bool() else {
+            return;
+        };
+        let value = retrace::PropValue::from(checked);
+        element.set_user_prop(RADIO_PROP_VALUE, &value);
+        if element.listens_for(retrace::INPUT_VALUE) {
+            element.send_value(retrace::INPUT_VALUE, &value);
+        }
+    });
     let mut parts = style.split('-');
     let appearances = match parts.next().unwrap_or_default() {
         "radio" => "default",
@@ -60,7 +71,6 @@ pub fn render_radio(
         .unwrap_or(true);
     let on_focus = element.clone();
     let on_blur = element.clone();
-    let on_input = element.clone();
     rsx! {
         wa-radio {
             "data-retrace-id": "{element.id()}",
@@ -80,21 +90,6 @@ pub fn render_radio(
                     on_blur.send_event(retrace::INPUT_BLUR);
                 }
             },
-            input {
-                "type": "checkbox",
-                "hidden": "true",
-                "data-retrace-value": "",
-                "checked": retrace_dioxus::bool_property(&element, RADIO_PROP_VALUE),
-                oninput: move |event: FormEvent| {
-                    let checked = event.checked();
-                    let value = retrace::PropValue::from(checked);
-                    on_input.set_user_prop(RADIO_PROP_VALUE, &value);
-                    if on_input.listens_for(retrace::INPUT_VALUE) {
-                        event.stop_propagation();
-                        on_input.send_value(retrace::INPUT_VALUE, &value);
-                    }
-                },
-            }
             {element.slot(retrace::SLOT_ICON).render()}
             {element.slot(retrace::SLOT_LABEL).render()}
         }

@@ -34,7 +34,8 @@ pub const SWITCH_PROP_SIZE: &str = "size";
 /// [`class`](retrace_dioxus::PROP_CLASS) is the `wa-switch`'s.
 ///
 /// The switch reports the user's changes to it when the application listens for them:
-/// the crate's script copies them to a hidden native check box, which reports them.  It
+/// the crate's script reports them through the presenter's
+/// [DOM event channel](retrace_dioxus::dom_events), since Dioxus can't read them.  It
 /// is disabled when its element isn't enabled.  It reports the focus coming and going
 /// when the application listens for them, and takes the focus when the application
 /// asks it to.
@@ -45,13 +46,22 @@ pub fn render_switch(
 ) -> Element {
     let element = element();
     retrace_dioxus::take_focus_on_request(&element);
+    element.on_dom_event("checked", |element, value| {
+        let Some(checked) = value.as_bool() else {
+            return;
+        };
+        let value = retrace::PropValue::from(checked);
+        element.set_user_prop(SWITCH_PROP_VALUE, &value);
+        if element.listens_for(retrace::INPUT_VALUE) {
+            element.send_value(retrace::INPUT_VALUE, &value);
+        }
+    });
     let enabled = element
         .prop(retrace::PROP_ENABLED)
         .as_bool()
         .unwrap_or(true);
     let on_focus = element.clone();
     let on_blur = element.clone();
-    let on_input = element.clone();
     rsx! {
         wa-switch {
             "data-retrace-id": "{element.id()}",
@@ -71,21 +81,6 @@ pub fn render_switch(
                     on_blur.send_event(retrace::INPUT_BLUR);
                 }
             },
-            input {
-                "type": "checkbox",
-                "hidden": "true",
-                "data-retrace-value": "",
-                "checked": retrace_dioxus::bool_property(&element, SWITCH_PROP_VALUE),
-                oninput: move |event: FormEvent| {
-                    let checked = event.checked();
-                    let value = retrace::PropValue::from(checked);
-                    on_input.set_user_prop(SWITCH_PROP_VALUE, &value);
-                    if on_input.listens_for(retrace::INPUT_VALUE) {
-                        event.stop_propagation();
-                        on_input.send_value(retrace::INPUT_VALUE, &value);
-                    }
-                },
-            }
             {element.slot(retrace::SLOT_LABEL).render()}
             if !element.slot(retrace::SLOT_HELP).is_empty() {
                 span {
