@@ -23,7 +23,8 @@ use serde::Deserialize;
 ///   `enabled` or `disabled` (see [`enable_prop`](Self::enable_prop)), or else a
 ///   literal value.  A literal can include a style dimension's value as its key in
 ///   braces, as in `font-size: var(--wa-font-size-{SIZES})`.
-/// - A slot (in a [`SlotNode`] or a [`TagNode::when_slot`]) is one of the
+/// - A slot (in a [`SlotNode`], a [`TagNode::when_slot`], or a
+///   [`TagNode::slot_attributes`]' value) is one of the
 ///   [`slots`](Self::slots)' keys, or else the name of a slot, such as `label`, which is
 ///   one of Retrace's standard slots (`retrace::SLOT_LABEL`) if it has that name.
 /// - An event's name ([`EventMapping::send_event`]) is one of Retrace's standard
@@ -120,7 +121,7 @@ pub struct PropMapping {
 
 /// The type of a property's value, which decides how it is passed on to an attribute.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "snake_case")]
 pub enum PropType {
     /// A string, passed on as it is.
     #[default]
@@ -129,6 +130,11 @@ pub enum PropType {
     Number,
     /// A Boolean, passed on as a boolean attribute: present when it is `true`.
     Bool,
+    /// A Boolean, passed on as `true` or `false`: for one of HTML's own boolean
+    /// attributes, like `required`, which Dioxus sets or removes for a Boolean (and
+    /// removes for an empty value), or an attribute that Dioxus sets as the HTML
+    /// element's property, like `checked`, which is its current state.
+    BoolProperty,
 }
 
 /// A slot of a widget: see [`WidgetMapping::slots`].
@@ -172,6 +178,12 @@ pub struct TagNode {
     /// The element's `slot` attribute: the slot of its parent web component that it is
     /// in.
     pub slot: Option<String>,
+    /// The element's attributes whose values are the text of a slot, by name, with the
+    /// slot (see [`WidgetMapping`]): the slot's runs of text, concatenated, leaving out
+    /// its elements, or no attribute if there is no text.  For a web component that
+    /// takes as an attribute what the element has as a slot, like a placeholder.
+    #[serde(default)]
+    pub slot_attributes: IndexMap<String, String>,
     /// The element's attributes, by name, with their values: see [`WidgetMapping`].
     #[serde(default)]
     pub attributes: IndexMap<String, String>,
@@ -205,16 +217,38 @@ pub struct EventMapping {
     pub stop: bool,
     /// The input event that is sent to the application, as in `c`: with
     /// [`send_unchecked`](Self::send_unchecked), only when the HTML element is checked.
-    pub send_event: String,
-    /// For a form event (`change` or `input`), of a check box, say: the input event that
-    /// is sent instead of [`send_event`](Self::send_event) when the HTML element isn't
-    /// checked, as in `-` for an expander whose `+` is sent when it is.
+    pub send_event: Option<String>,
+    /// For a form event (`change` or `input`) whose [`value`](Self::value) is
+    /// `checked`: the input event that is sent instead of
+    /// [`send_event`](Self::send_event) when the HTML element isn't checked, as in `-`
+    /// for an expander whose `+` is sent when it is.
     pub send_unchecked: Option<String>,
-    /// For a form event (`change` or `input`): the Boolean property, one of the
-    /// [`props`](WidgetMapping::props)' keys, that is whether the HTML element is
-    /// checked, as the user changed it.  The event records it (see
-    /// `ElementRef::set_user_prop`), whether or not it is reported.
+    /// For a form event (`change` or `input`): the input value that is sent to the
+    /// application with the event's [`value`](Self::value), as in `=`
+    /// (`retrace::INPUT_VALUE`).
+    pub send_value: Option<String>,
+    /// For a form event (`change` or `input`): what the event's value is, which is sent
+    /// with [`send_value`](Self::send_value), and recorded in
+    /// [`set_prop`](Self::set_prop).
+    pub value: Option<EventValue>,
+    /// For a form event with a [`value`](Self::value): the property, one of the
+    /// [`props`](WidgetMapping::props)' keys, that is the value, as the user changed
+    /// it.  The event records it (see `ElementRef::set_user_prop`), whether or not it
+    /// is reported.
     pub set_prop: Option<String>,
+}
+
+/// What a form event's value is: see [`EventMapping::value`].
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum EventValue {
+    /// Whether the HTML element (a check box) is checked: a Boolean.
+    Checked,
+    /// The HTML element's value: a string.
+    Text,
+    /// The HTML element's value as a number.  An event whose value isn't a number is
+    /// ignored.
+    Number,
 }
 
 /// A widget mapping that can't be read, or describes something that can't be generated.
@@ -872,6 +906,9 @@ impl<'a> Generator<'a> {
                 Value::Prop(constant, PropType::Bool) => {
                     format!("retrace_dioxus::flag_attribute(&element, {constant})")
                 }
+                Value::Prop(constant, PropType::BoolProperty) => {
+                    format!("retrace_dioxus::bool_property(&element, {constant})")
+                }
                 Value::Prop(constant, _) => {
                     format!("retrace_dioxus::text_attribute(&element, {constant})")
                 }
@@ -885,6 +922,13 @@ impl<'a> Generator<'a> {
             };
             let _ = writeln!(out, "{attributes}{name:?}: {expression},");
         }
+        for (name, slot) in &node.slot_attributes {
+            let _ = writeln!(
+                out,
+                "{attributes}{name:?}: retrace_dioxus::slot_text(&element, {}),",
+                self.slot(slot)
+            );
+        }
         for (event, mapping) in &node.events {
             let Some((_, kind)) = EVENTS.iter().find(|(name, _)| *name == event) else {
                 return Err(self.error(&format!("reports the unknown event `{event}`")));
@@ -893,47 +937,71 @@ impl<'a> Generator<'a> {
             if self.handlers.contains(&variable) {
                 return Err(self.error(&format!("reports the event `{event}` twice")));
             }
-            let checked = mapping.send_unchecked.is_some() || mapping.set_prop.is_some();
-            if checked && *kind != "FormEvent" {
+            let value = mapping.value;
+            if value.is_some() && *kind != "FormEvent" {
                 return Err(self.error(&format!(
-                    "reads whether `{event}` is checked, but it isn't a form event"
+                    "reads the value of `{event}`, but it isn't a form event"
                 )));
             }
-            let parameter = if mapping.stop || checked {
+            if value.is_none() && (mapping.send_value.is_some() || mapping.set_prop.is_some()) {
+                return Err(self.error(&format!(
+                    "sends or records the value of `{event}` without saying what it is"
+                )));
+            }
+            if mapping.send_unchecked.is_some() && value != Some(EventValue::Checked) {
+                return Err(self.error(&format!(
+                    "sends `{event}` when it isn't checked, but its value isn't `checked`"
+                )));
+            }
+            let inputs = [&mapping.send_event, &mapping.send_value];
+            if inputs.iter().all(|input| input.is_none()) {
+                return Err(self.error(&format!("reports `{event}` as nothing")));
+            }
+            let parameter = if mapping.stop || value.is_some() {
                 "event"
             } else {
                 "_"
             };
             let _ = writeln!(out, "{attributes}on{event}: move |{parameter}: {kind}| {{");
-            if checked {
-                let _ = writeln!(out, "{attributes}    let checked = event.checked();");
+            let inner = format!("{attributes}    ");
+            match value {
+                Some(EventValue::Checked) => {
+                    let _ = writeln!(
+                        out,
+                        "{inner}let checked = event.checked();\n\
+                         {inner}let value = retrace::PropValue::from(checked);"
+                    );
+                }
+                Some(EventValue::Text) => {
+                    let _ = writeln!(
+                        out,
+                        "{inner}let value = retrace::PropValue::from(event.value());"
+                    );
+                }
+                Some(EventValue::Number) => {
+                    let _ = writeln!(
+                        out,
+                        "{inner}let Ok(number) = event.value().trim().parse::<f64>() else {{\n\
+                         {inner}    return;\n\
+                         {inner}}};\n\
+                         {inner}let value = retrace::PropValue::from(number);"
+                    );
+                }
+                None => {}
             }
             if let Some(prop) = &mapping.set_prop {
-                if self.mapping.props.get(prop).map(|p| p.kind) != Some(PropType::Bool) {
+                if !self.mapping.props.contains_key(prop) {
                     return Err(self.error(&format!(
-                        "records `{event}` in `{prop}`, which isn't one of its Boolean \
-                         properties"
+                        "records `{event}` in `{prop}`, which isn't one of its properties"
                     )));
                 }
                 let _ = writeln!(
                     out,
-                    "{attributes}    {variable}.set_user_prop({}, &checked.into());",
+                    "{inner}{variable}.set_user_prop({}, &value);",
                     self.constant(prop)
                 );
             }
-            let input = match &mapping.send_unchecked {
-                Some(unchecked) => {
-                    let _ = writeln!(
-                        out,
-                        "{attributes}    let input = if checked {{ {} }} else {{ {} }};",
-                        standard(INPUTS, &mapping.send_event),
-                        standard(INPUTS, unchecked)
-                    );
-                    "input".to_owned()
-                }
-                None => standard(INPUTS, &mapping.send_event),
-            };
-            let mut condition = match mapping.when.as_deref() {
+            let guard = match mapping.when.as_deref() {
                 None => String::new(),
                 Some("enabled") => "enabled && ".to_owned(),
                 Some("disabled") => "!enabled && ".to_owned(),
@@ -943,16 +1011,37 @@ impl<'a> Generator<'a> {
                     )));
                 }
             };
-            let _ = write!(condition, "{variable}.listens_for({input})");
-            let _ = writeln!(out, "{attributes}    if {condition} {{");
-            if mapping.stop {
-                let _ = writeln!(out, "{attributes}        event.stop_propagation();");
+            if let Some(name) = &mapping.send_event {
+                let input = match &mapping.send_unchecked {
+                    Some(unchecked) => {
+                        let _ = writeln!(
+                            out,
+                            "{inner}let input = if checked {{ {} }} else {{ {} }};",
+                            standard(INPUTS, name),
+                            standard(INPUTS, unchecked)
+                        );
+                        "input".to_owned()
+                    }
+                    None => standard(INPUTS, name),
+                };
+                let _ = writeln!(out, "{inner}if {guard}{variable}.listens_for({input}) {{");
+                if mapping.stop {
+                    let _ = writeln!(out, "{inner}    event.stop_propagation();");
+                }
+                let _ = writeln!(out, "{inner}    {variable}.send_event({input});\n{inner}}}");
             }
-            let _ = writeln!(
-                out,
-                "{attributes}        {variable}.send_event({input});\n\
-                 {attributes}    }}\n{attributes}}},"
-            );
+            if let Some(name) = &mapping.send_value {
+                let input = standard(INPUTS, name);
+                let _ = writeln!(out, "{inner}if {guard}{variable}.listens_for({input}) {{");
+                if mapping.stop {
+                    let _ = writeln!(out, "{inner}    event.stop_propagation();");
+                }
+                let _ = writeln!(
+                    out,
+                    "{inner}    {variable}.send_value({input}, &value);\n{inner}}}"
+                );
+            }
+            let _ = writeln!(out, "{attributes}}},");
             self.handlers.push(variable);
         }
         for child in &node.content {
@@ -1109,7 +1198,7 @@ mod tests {
         let yaml = "iface: expander+\nmodule_doc: X.\ndoc: X.\nprefix: X\nstyles: [x]\n\
                     props:\n  PROP_EXPANDED:\n    name: expanded\n    type: bool\n\
                     root:\n  tag: div\n  content:\n    - tag: input\n      events:\n\
-                    \x20       change:\n          send_event: \"+\"\n\
+                    \x20       change:\n          value: checked\n          send_event: \"+\"\n\
                     \x20         send_unchecked: \"-\"\n          set_prop: PROP_EXPANDED\n";
         let source = generate_widget(yaml, "x", "install").unwrap();
         // A group interface's styles, and a standard property's constant.
@@ -1123,7 +1212,7 @@ mod tests {
         );
         for line in [
             "let checked = event.checked();",
-            "on_change.set_user_prop(X_PROP_EXPANDED, &checked.into());",
+            "on_change.set_user_prop(X_PROP_EXPANDED, &value);",
             "let input = if checked { retrace::INPUT_EXPAND } else { retrace::INPUT_COLLAPSE };",
             "if on_change.listens_for(input) {",
             "on_change.send_event(input);",

@@ -18,3 +18,8 @@
 .retrace-layer {
   background-color: var(--wa-color-surface-default);
 }
+
+/* An input's error, after its help in the input's hint. */
+.retrace-error {
+  color: var(--wa-color-danger-on-quiet);
+}

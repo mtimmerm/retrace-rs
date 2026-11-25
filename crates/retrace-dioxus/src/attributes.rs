@@ -20,6 +20,23 @@ pub fn text_attribute(element: &ElementRef, prop: &str) -> Option<String> {
     }
 }
 
+/// The value of an attribute from the slot `slot` of `element`: its runs of text,
+/// concatenated, leaving out its elements (see [`Slot::text`](crate::Slot::text)).
+/// `None`, which leaves the attribute out, when there is no text.  For a web component
+/// that takes as an attribute what the element has as a slot, like a placeholder.
+pub fn slot_text(element: &ElementRef, slot: &str) -> Option<String> {
+    Some(element.slot(slot).text()).filter(|text| !text.is_empty())
+}
+
+/// The value of a Boolean attribute that Dioxus knows, from the Boolean property `prop`
+/// of `element`: `true` when the property is `true`, and `false` otherwise.  Dioxus sets
+/// or removes HTML's own boolean attributes, like `required`, for a Boolean, and sets
+/// some attributes, like `checked`, as the HTML element's property, which is its current
+/// state, where the attribute would only be its default.
+pub fn bool_property(element: &ElementRef, prop: &str) -> bool {
+    element.prop(prop).as_bool().unwrap_or(false)
+}
+
 /// A web component's boolean attribute from the Boolean property `prop` of `element`:
 /// present, with an empty value, when the property is `true`, and left out otherwise.
 /// A boolean attribute is on whenever it is present, whatever its value, and Dioxus

@@ -18,11 +18,19 @@ dioxus.workspace = true
 
 [dev-dependencies]
 dioxus-ssr.workspace = true
+# The gallery example is put together like any Retrace app: a design system of its own,
+# and component instances with state.
+delegate-trait.workspace = true
+parking_lot.workspace = true
 # The `generate_widgets` example generates the widgets' code from their mappings.
 retrace-dioxus = { workspace = true, features = ["codegen"] }
 
 [[example]]
 name = "hello_world"
+required-features = ["desktop"]
+
+[[example]]
+name = "gallery"
 required-features = ["desktop"]
 
 [lints]

@@ -1,0 +1,46 @@
+iface: selection+
+module_doc: "Radio groups: [`<wa-radio-group>`](https://webawesome.com/docs/components/radio-group)."
+doc: |-
+  Renders a selection group as a `<wa-radio-group>`: options of which the user picks
+  one.  The group's options, in its main slot, are [`<wa-radio>`](crate::render_radio)s,
+  in the same style: `radio` ([`SELECTION_GROUP_STYLE_RADIO`]) for radio buttons, or
+  `segmented` ([`SELECTION_GROUP_STYLE_SEGMENTED`]) for buttons joined together.
+
+  The element's label slot is the group's label.  Its icon and description slots aren't
+  shown.  The [`RADIO_GROUP_PROP_ORIENTATION`] and [`RADIO_GROUP_PROP_SIZE`] properties
+  are passed on when they are set, and the [`class`](retrace_dioxus::PROP_CLASS) is the
+  `wa-radio-group`'s.  The group checks the option that the application selects, and
+  the crate's script keeps the radio group's own value that option's; the options
+  report the user's changes.
+install:
+  - radio-group
+styles:
+  - radio
+  - segmented
+prefix: RADIO_GROUP
+props:
+  PROP_CLASS:
+    name: class
+  PROP_ORIENTATION:
+    name: orientation
+    doc: |-
+      The property for the direction a radio group's options are laid out in:
+      `vertical` (the default) or `horizontal`.
+  PROP_SIZE:
+    name: size
+    doc: |-
+      The property for the size of a radio group's options: `xs`, `s`, `m` (the
+      default), `l`, or `xl`.
+root:
+  tag: wa-radio-group
+  attributes:
+    class: PROP_CLASS
+    orientation: PROP_ORIENTATION
+    size: PROP_SIZE
+  content:
+    - tag: span
+      when_slot: label
+      slot: label
+      content:
+        - slot: label
+    - slot: ""

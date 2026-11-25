@@ -49,7 +49,8 @@ pub fn render_accordion_item(
                 "data-retrace-expanded": "",
                 onchange: move |event: FormEvent| {
                     let checked = event.checked();
-                    on_change.set_user_prop(ACCORDION_ITEM_PROP_EXPANDED, &checked.into());
+                    let value = retrace::PropValue::from(checked);
+                    on_change.set_user_prop(ACCORDION_ITEM_PROP_EXPANDED, &value);
                     let input = if checked { retrace::INPUT_EXPAND } else { retrace::INPUT_COLLAPSE };
                     if on_change.listens_for(input) {
                         event.stop_propagation();

@@ -1,0 +1,80 @@
+iface: booleanInput
+module_doc: "Switches: [`<wa-switch>`](https://webawesome.com/docs/components/switch)."
+doc: |-
+  Renders a Boolean input as a `<wa-switch>`: a switch, which is on when its element's
+  value is `true`.
+
+  The element's label slot is the switch's label, and its help and error slots are its
+  hint, the error after the help.  The text of the description slot is its title,
+  which assistive technologies read as its description (and which shows as a
+  tooltip): the component takes it as an attribute, so elements in the slot are left
+  out.  The
+  [`SWITCH_PROP_SIZE`] property is passed on when it is set, and the
+  [`class`](retrace_dioxus::PROP_CLASS) is the `wa-switch`'s.
+
+  The switch reports the user's changes to it when the application listens for them:
+  the crate's script copies them to a hidden native check box, which reports them.  It
+  is disabled when its element isn't enabled.  It reports the focus coming and going
+  when the application listens for them, and takes the focus when the application
+  asks it to.
+focusable: true
+install:
+  - switch
+styles:
+  - switch
+prefix: SWITCH
+props:
+  PROP_CLASS:
+    name: class
+  PROP_VALUE:
+    name: value
+    type: bool_property
+  PROP_REQUIRED:
+    name: required
+    type: bool_property
+  PROP_SIZE:
+    name: size
+    doc: |-
+      The property for a switch's size: `xs`, `s`, `m` (the default), `l`, or `xl`.
+enable_prop: enabled
+root:
+  tag: wa-switch
+  attributes:
+    class: PROP_CLASS
+    checked: PROP_VALUE
+    required: PROP_REQUIRED
+    disabled: disabled
+    size: PROP_SIZE
+  slot_attributes:
+    title: description
+  events:
+    focus:
+      send_event: "f+"
+    blur:
+      send_event: "f-"
+  content:
+    - tag: input
+      attributes:
+        type: checkbox
+        hidden: "true"
+        data-retrace-value: ""
+        checked: PROP_VALUE
+      events:
+        input:
+          stop: true
+          value: checked
+          send_value: "="
+          set_prop: PROP_VALUE
+    - slot: label
+    - tag: span
+      when_slot: help
+      slot: hint
+      content:
+        - slot: help
+    - tag: span
+      when_slot: error
+      slot: hint
+      attributes:
+        class: retrace-error
+      content:
+        - slot: error

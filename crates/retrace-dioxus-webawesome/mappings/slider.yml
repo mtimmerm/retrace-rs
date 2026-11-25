@@ -1,0 +1,106 @@
+iface: numberInput
+module_doc: "Sliders: [`<wa-slider>`](https://webawesome.com/docs/components/slider)."
+doc: |-
+  Renders a number input as a `<wa-slider>`: a number picked by dragging a thumb along
+  a track, from its element's minimum value to its maximum.
+
+  The element's label slot is the slider's label, and its help and error slots are its
+  hint, the error after the help.  The description and placeholder slots aren't shown.
+  The [`SLIDER_PROP_STEP`], [`SLIDER_PROP_SIZE`], [`SLIDER_PROP_ORIENTATION`],
+  [`SLIDER_PROP_WITH_MARKERS`], and [`SLIDER_PROP_WITH_TOOLTIP`] properties are passed
+  on when they are set, and the [`class`](retrace_dioxus::PROP_CLASS) is the
+  `wa-slider`'s.
+
+  The slider shows its element's value, and reports the user's changes to it as they
+  drag, when the application listens for them: the crate's script copies them to a
+  hidden native input, which reports them.  It is disabled when its element isn't
+  enabled.  It reports the focus coming and going when the application listens for
+  them, and takes the focus when the application asks it to.
+focusable: true
+install:
+  - slider
+styles:
+  - slider
+prefix: SLIDER
+props:
+  PROP_CLASS:
+    name: class
+  PROP_VALUE:
+    name: value
+    type: number
+  PROP_MIN_VALUE:
+    name: minValue
+    type: number
+  PROP_MAX_VALUE:
+    name: maxValue
+    type: number
+  PROP_STEP:
+    name: step
+    type: number
+    doc: "The property for the amount a slider steps by: 1 by default."
+  PROP_SIZE:
+    name: size
+    doc: |-
+      The property for a slider's size: `xs`, `s`, `m` (the default), `l`, or `xl`.
+  PROP_ORIENTATION:
+    name: orientation
+    doc: |-
+      The property for a slider's orientation: `horizontal` (the default) or
+      `vertical`.
+  PROP_WITH_MARKERS:
+    name: withMarkers
+    type: bool
+    doc: "The property for whether a slider shows a marker at each step: a Boolean."
+  PROP_WITH_TOOLTIP:
+    name: withTooltip
+    type: bool
+    doc: |-
+      The property for whether a slider shows its value in a tooltip while it is
+      dragged or has the focus: a Boolean.
+enable_prop: enabled
+root:
+  tag: wa-slider
+  attributes:
+    class: PROP_CLASS
+    value: PROP_VALUE
+    min: PROP_MIN_VALUE
+    max: PROP_MAX_VALUE
+    step: PROP_STEP
+    disabled: disabled
+    size: PROP_SIZE
+    orientation: PROP_ORIENTATION
+    with-markers: PROP_WITH_MARKERS
+    with-tooltip: PROP_WITH_TOOLTIP
+  events:
+    focus:
+      send_event: "f+"
+    blur:
+      send_event: "f-"
+  content:
+    - tag: input
+      attributes:
+        type: hidden
+        data-retrace-value: ""
+      events:
+        input:
+          stop: true
+          value: number
+          send_value: "="
+          set_prop: PROP_VALUE
+    - tag: span
+      when_slot: label
+      slot: label
+      content:
+        - slot: label
+    - tag: span
+      when_slot: help
+      slot: hint
+      content:
+        - slot: help
+    - tag: span
+      when_slot: error
+      slot: hint
+      attributes:
+        class: retrace-error
+      content:
+        - slot: error

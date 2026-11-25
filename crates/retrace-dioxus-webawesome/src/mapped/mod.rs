@@ -10,12 +10,20 @@ mod animation;
 mod badge;
 mod button;
 mod card;
+mod checkbox;
 mod divider;
+mod input;
+mod number_input;
 mod page_layout;
 mod qr_code;
+mod radio;
+mod radio_group;
 mod scroller;
 mod skeleton;
+mod slider;
 mod spinner;
+mod switch;
+mod textarea;
 
 pub use accordion::*;
 pub use accordion_item::*;
@@ -23,12 +31,20 @@ pub use animation::*;
 pub use badge::*;
 pub use button::*;
 pub use card::*;
+pub use checkbox::*;
 pub use divider::*;
+pub use input::*;
+pub use number_input::*;
 pub use page_layout::*;
 pub use qr_code::*;
+pub use radio::*;
+pub use radio_group::*;
 pub use scroller::*;
 pub use skeleton::*;
+pub use slider::*;
 pub use spinner::*;
+pub use switch::*;
+pub use textarea::*;
 
 /// Register every generated widget with `registration`, for all of its styles, and install
 /// what each is made of.
@@ -39,10 +55,18 @@ pub(crate) fn register(registration: &mut dyn retrace_dioxus::DioxusAppRegistrat
     badge::register(registration);
     button::register(registration);
     card::register(registration);
+    checkbox::register(registration);
     divider::register(registration);
+    input::register(registration);
+    number_input::register(registration);
     page_layout::register(registration);
     qr_code::register(registration);
+    radio::register(registration);
+    radio_group::register(registration);
     scroller::register(registration);
     skeleton::register(registration);
+    slider::register(registration);
     spinner::register(registration);
+    switch::register(registration);
+    textarea::register(registration);
 }

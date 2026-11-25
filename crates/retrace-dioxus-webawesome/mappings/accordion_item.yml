@@ -40,6 +40,7 @@ root:
       events:
         change:
           stop: true
+          value: checked
           send_event: "+"
           send_unchecked: "-"
           set_prop: PROP_EXPANDED

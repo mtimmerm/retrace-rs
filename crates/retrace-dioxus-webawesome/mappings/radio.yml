@@ -1,0 +1,66 @@
+iface: selection
+module_doc: "Radios: [`<wa-radio>`](https://webawesome.com/docs/components/radio)."
+doc: |-
+  Renders an option of a selection group as a `<wa-radio>`, in a
+  [`<wa-radio-group>`](crate::render_radio_group): a radio button in the `radio` style
+  ([`SELECTION_STYLE_RADIO`]), or a button joined to the others in the `segmented`
+  style ([`SELECTION_STYLE_SEGMENTED`]).
+
+  The radio's value is its element's ID, and it is checked when its element's value
+  is `true`.  The element's icon and label slots are the radio's label, and the text
+  of its description slot is the radio's `aria-description` (elements in the slot are
+  left out).  Its help and error slots aren't shown.  The
+  [`class`](retrace_dioxus::PROP_CLASS) is the `wa-radio`'s.
+
+  The radio reports the user's changes to it when the application listens for them:
+  the crate's script copies them to a hidden native check box, which reports them.  It
+  is disabled when its element isn't enabled.  It reports the focus coming and going
+  when the application listens for them, and takes the focus when the application
+  asks it to.
+focusable: true
+install:
+  - radio
+style_dimensions:
+  APPEARANCES:
+    radio: default
+    segmented: button
+prefix: RADIO
+props:
+  PROP_CLASS:
+    name: class
+  PROP_ID:
+    name: id
+  PROP_VALUE:
+    name: value
+    type: bool_property
+enable_prop: enabled
+root:
+  tag: wa-radio
+  attributes:
+    class: PROP_CLASS
+    appearance: APPEARANCES
+    value: PROP_ID
+    data-retrace-checked: PROP_VALUE
+    disabled: disabled
+  slot_attributes:
+    aria-description: description
+  events:
+    focus:
+      send_event: "f+"
+    blur:
+      send_event: "f-"
+  content:
+    - tag: input
+      attributes:
+        type: checkbox
+        hidden: "true"
+        data-retrace-value: ""
+        checked: PROP_VALUE
+      events:
+        input:
+          stop: true
+          value: checked
+          send_value: "="
+          set_prop: PROP_VALUE
+    - slot: icon
+    - slot: label

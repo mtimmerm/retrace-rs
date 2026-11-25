@@ -17,6 +17,9 @@
 //!
 //! The `hello_world` example is a complete app; run it on the desktop with
 //! `cargo run -p retrace-dioxus-webawesome --example hello_world --features desktop`.
+//! The `gallery` example shows every widget, with controls for its properties, and is
+//! put together the way a bigger app is: run it with
+//! `cargo run -p retrace-dioxus-webawesome --example gallery --features desktop`.
 //! The crate's `desktop` feature turns on Dioxus's desktop platform, which the examples
 //! need; an app enables its own platform instead.
 //!
@@ -58,8 +61,15 @@
 //! `mobile-breakpoint`, for example.  A property that isn't set leaves the component's
 //! default.  Slots are named for the component's slots in the same way.
 //!
+//! The input widgets show their elements' values, and report the user's changes.  A Web
+//! Awesome form control doesn't report its value in a way that Dioxus can read, so its
+//! widget renders a hidden native input in it, and the crate's script copies the
+//! control's value to it as the user changes it, which it reports.
+//!
 //! | Interface | Styles | Renderer |
 //! |---|---|---|
+//! | `booleanInput` | `checkbox` ([`BOOLEAN_INPUT_STYLE_CHECKBOX`]): a check box | [`render_checkbox`] |
+//! | `booleanInput` | `switch` ([`BOOLEAN_INPUT_STYLE_SWITCH`]): a switch | [`render_switch`] |
 //! | `button` | [`BUTTON_STYLES`]: each of the [`BUTTON_VARIANTS`] in each of the [`BUTTON_SIZES`], as in `neutral-xs` ([`BUTTON_STYLE_NEUTRAL_XS`]) | [`render_button`] |
 //! | `display` | `divider-h` and `divider-v` ([`DISPLAY_STYLE_DIVIDER_H`], [`DISPLAY_STYLE_DIVIDER_V`]): a horizontal or vertical line, with a [`DIVIDER_PROP_TEXT`] label | [`render_divider`] |
 //! | `display` | `qr-code` ([`DISPLAY_STYLE_QR_CODE`]): its [`QR_CODE_PROP_VALUE`] as a QR code | [`render_qr_code`] |
@@ -71,6 +81,12 @@
 //! | `container` | `card` ([`CONTAINER_STYLE_CARD`]): related content in a bordered container, with the slots [`CARD_SLOTS`] around its main content | [`render_card`] |
 //! | `container` | `page` ([`CONTAINER_STYLE_PAGE`]): a whole application page, with the slots [`PAGE_SLOTS`] around its main content | [`render_page_layout`] |
 //! | `container` | `scroller` ([`CONTAINER_STYLE_SCROLLER`]): content that scrolls, with shadows where there is more | [`render_scroller`] |
+//! | `numberInput` | `spinner` ([`NUMBER_INPUT_STYLE_SPINNER`]): a number, typed in or stepped | [`render_number_input`] |
+//! | `numberInput` | `slider` ([`NUMBER_INPUT_STYLE_SLIDER`]): a number, dragged along a track | [`render_slider`] |
+//! | `selection+` | `radio` and `segmented` ([`SELECTION_GROUP_STYLE_RADIO`], [`SELECTION_GROUP_STYLE_SEGMENTED`]): options of which one is picked | [`render_radio_group`] |
+//! | `selection` | `radio` and `segmented` ([`SELECTION_STYLE_RADIO`], [`SELECTION_STYLE_SEGMENTED`]): a radio button, or a button joined to the others | [`render_radio`] |
+//! | `stringInput` | [`INPUT_STYLES`]: the input's type, as in `text` ([`STRING_INPUT_STYLE_TEXT`]) or `password` | [`render_input`] |
+//! | `stringInput` | `multiline` ([`STRING_INPUT_STYLE_MULTILINE`]): text of more than one line | [`render_textarea`] |
 //! | `expander+` | `accordion` ([`EXPANDER_GROUP_STYLE_ACCORDION`]): a stack of sections that expand and collapse | [`render_accordion`] |
 //! | `expander` | `accordion` ([`EXPANDER_STYLE_ACCORDION`]): a section of an accordion | [`render_accordion_item`] |
 //!

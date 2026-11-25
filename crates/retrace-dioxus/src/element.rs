@@ -52,6 +52,11 @@ pub(crate) trait Renderable {
     /// siblings to be all keyed or all unkeyed.  Whether the key incorporates the index
     /// is up to the item: a run of text's does, and an element's doesn't.
     fn render(&self, key_index: Option<usize>) -> Element;
+
+    /// The item's text, if it is a run of text.
+    fn text(&self) -> Option<&str> {
+        None
+    }
 }
 
 /// The template of every slot item's node: a single dynamic node, an element's
@@ -87,6 +92,10 @@ impl Renderable for TextItem {
             DynamicNode::Text(VText::new(&*self.0)),
         )
     }
+
+    fn text(&self) -> Option<&str> {
+        Some(&self.0)
+    }
 }
 
 /// The content of one of an element's slots: a shared list of items, elements and runs
@@ -111,6 +120,12 @@ impl Slot {
     /// them.
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
+    }
+
+    /// The runs of text in the slot, concatenated, leaving out its elements: for a
+    /// renderer that shows a slot's content as an attribute's text, like a placeholder.
+    pub fn text(&self) -> String {
+        self.0.iter().filter_map(|item| item.text()).collect()
     }
 
     /// Render every item in place, keyed.

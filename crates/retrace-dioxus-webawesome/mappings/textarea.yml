@@ -1,0 +1,99 @@
+iface: stringInput
+module_doc: "Text areas: [`<wa-textarea>`](https://webawesome.com/docs/components/textarea)."
+doc: |-
+  Renders a string input as a `<wa-textarea>`: text of more than one line.
+
+  The element's label slot is the text area's label, and its help and error slots are
+  its hint, the error after the help.  The text of the placeholder slot is the text
+  area's placeholder, and the text of the description slot is its title, which
+  assistive technologies read as its description (and which shows as a tooltip): the
+  component takes them as attributes, so elements in those slots are left out.  The
+  [`TEXTAREA_PROP_APPEARANCE`], [`TEXTAREA_PROP_SIZE`], [`TEXTAREA_PROP_ROWS`], and
+  [`TEXTAREA_PROP_RESIZE`] properties are passed on when they are set, and the
+  [`class`](retrace_dioxus::PROP_CLASS) is the `wa-textarea`'s.
+
+  The text area shows its element's value, and reports the user's changes to it as
+  they type, when the application listens for them: the crate's script copies them to
+  a hidden native input, which reports them.  It is disabled when its element isn't
+  enabled.  It reports the focus coming and going when the application listens for
+  them, and takes the focus when the application asks it to.
+focusable: true
+install:
+  - textarea
+styles:
+  - multiline
+prefix: TEXTAREA
+props:
+  PROP_CLASS:
+    name: class
+  PROP_VALUE:
+    name: value
+  PROP_REQUIRED:
+    name: required
+    type: bool_property
+  PROP_APPEARANCE:
+    name: appearance
+    doc: |-
+      The property for a text area's appearance: one of Web Awesome's, `filled`,
+      `outlined` (the default), or `filled-outlined`.
+  PROP_SIZE:
+    name: size
+    doc: |-
+      The property for a text area's size: `xs`, `s`, `m` (the default), `l`, or `xl`.
+  PROP_ROWS:
+    name: rows
+    type: number
+    doc: "The property for the number of lines a text area shows: 4 by default."
+  PROP_RESIZE:
+    name: resize
+    doc: |-
+      The property for how the user can resize a text area: `none`, `vertical` (the
+      default), `horizontal`, `both`, or `auto`, to fit its text.
+enable_prop: enabled
+root:
+  tag: wa-textarea
+  attributes:
+    class: PROP_CLASS
+    value: PROP_VALUE
+    required: PROP_REQUIRED
+    disabled: disabled
+    appearance: PROP_APPEARANCE
+    size: PROP_SIZE
+    rows: PROP_ROWS
+    resize: PROP_RESIZE
+  slot_attributes:
+    placeholder: placeholder
+    title: description
+  events:
+    focus:
+      send_event: "f+"
+    blur:
+      send_event: "f-"
+  content:
+    - tag: input
+      attributes:
+        type: hidden
+        data-retrace-value: ""
+      events:
+        input:
+          stop: true
+          value: text
+          send_value: "="
+          set_prop: PROP_VALUE
+    - tag: span
+      when_slot: label
+      slot: label
+      content:
+        - slot: label
+    - tag: span
+      when_slot: help
+      slot: hint
+      content:
+        - slot: help
+    - tag: span
+      when_slot: error
+      slot: hint
+      attributes:
+        class: retrace-error
+      content:
+        - slot: error

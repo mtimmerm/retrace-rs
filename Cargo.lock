@@ -4231,8 +4231,10 @@ dependencies = [
 name = "retrace-dioxus-webawesome"
 version = "0.1.0"
 dependencies = [
+ "delegate-trait",
  "dioxus",
  "dioxus-ssr",
+ "parking_lot",
  "retrace",
  "retrace-dioxus",
 ]
