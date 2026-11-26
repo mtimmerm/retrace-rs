@@ -58,9 +58,9 @@ slots:
 root:
   tag: wa-badge
   attributes:
-    class: [prop, PROP_CLASS]
+    # A badge's size is its font size, which Web Awesome's `wa-size-*` classes set.
+    class: ["...", [concat, "wa-size-", [dimension, SIZES]], [prop, PROP_CLASS]]
     variant: [dimension, VARIANTS]
-    style: [concat, "font-size: var(--wa-font-size-", [dimension, SIZES], ");"]
     appearance: [prop, PROP_APPEARANCE]
     pill: [flag, [prop, PROP_PILL]]
     attention: [prop, PROP_ATTENTION]

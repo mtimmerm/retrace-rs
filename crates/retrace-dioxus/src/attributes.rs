@@ -120,6 +120,19 @@ pub fn concat(values: &[PropValue<'_>]) -> PropValue<'static> {
         .map_or(PropValue::Null, PropValue::String)
 }
 
+/// `value` as a CSS length: a number is a number of pixels, as in `600px`, and a
+/// string is a length as it is, as in `40rem`.  Null for anything else, and for an
+/// empty string.
+pub fn css_length(value: &PropValue<'_>) -> PropValue<'static> {
+    match value {
+        PropValue::Number(number) => PropValue::String(format!("{number}px")),
+        _ => match value.as_str().map(str::trim) {
+            Some(text) if !text.is_empty() => PropValue::String(text.to_owned()),
+            _ => PropValue::Null,
+        },
+    }
+}
+
 /// The first of `values` that is [truthy], or null if none is.
 pub fn first_truthy<'a, const N: usize>(values: [PropValue<'a>; N]) -> PropValue<'a> {
     values.into_iter().find(truthy).unwrap_or(PropValue::Null)

@@ -8,7 +8,7 @@ mod common;
 use common::render;
 
 #[test]
-fn a_button_is_a_wa_button_of_its_variant_and_size() {
+fn a_button_is_a_native_button_with_classes_for_its_variant_size_and_appearance() {
     let ds = StandardElementDS::new();
     let (html, errors) = render(move |site| {
         let button = ds.button(site, "brand-l", "ok");
@@ -19,7 +19,8 @@ fn a_button_is_a_wa_button_of_its_variant_and_size() {
     });
     assert!(
         html.contains(
-            "<wa-button data-retrace-id=\"1\" variant=\"brand\" size=\"l\" appearance=\"outlined\" pill=\"\">OK</wa-button>"
+            "<button data-retrace-id=\"1\" type=\"button\" \
+             class=\"retrace-button wa-brand wa-size-l wa-outlined wa-pill\">OK</button>"
         ),
         "{html}"
     );
@@ -36,7 +37,10 @@ fn a_buttons_class_property_is_its_class() {
         button.is_clicked();
     });
     assert!(
-        html.contains("<wa-button data-retrace-id=\"1\" class=\"wide\" variant=\"brand\" size=\"m\">OK</wa-button>"),
+        html.contains(
+            "<button data-retrace-id=\"1\" type=\"button\" \
+             class=\"retrace-button wa-brand wa-size-m wide\">OK</button>"
+        ),
         "{html}"
     );
     assert!(errors.is_empty(), "{errors:?}");
@@ -57,13 +61,11 @@ fn the_icon_and_badge_are_before_and_after_the_label_only_when_there_are_any() {
         decorated.is_clicked();
     });
     assert!(
-        html.contains("size=\"m\">Plain</wa-button>"),
+        html.contains("wa-size-m\">Plain</button>"),
         "the empty slots are left out: {html}"
     );
     assert!(
-        html.contains(
-            "size=\"m\"><span slot=\"start\">*</span>Decorated<span slot=\"end\">3</span></wa-button>"
-        ),
+        html.contains("wa-size-m\"><span>*</span>Decorated<span>3</span></button>"),
         "{html}"
     );
     assert!(errors.is_empty(), "{errors:?}");
@@ -84,13 +86,13 @@ fn a_button_is_disabled_unless_it_is_enabled_and_its_clicks_are_listened_for() {
         disabled.set_enabled(false);
         disabled.is_clicked();
     });
-    assert!(html.contains("size=\"s\">Live</wa-button>"), "{html}");
+    assert!(html.contains("wa-size-s\">Live</button>"), "{html}");
     assert!(
-        html.contains("size=\"s\" disabled=true>Unread</wa-button>"),
+        html.contains("wa-size-s\" disabled=true>Unread</button>"),
         "{html}"
     );
     assert!(
-        html.contains("size=\"s\" disabled=true>Disabled</wa-button>"),
+        html.contains("wa-size-s\" disabled=true>Disabled</button>"),
         "{html}"
     );
     assert!(errors.is_empty(), "{errors:?}");
@@ -108,6 +110,6 @@ fn every_style_is_registered() {
         }
     });
     assert!(errors.is_empty(), "{errors:?}");
-    assert_eq!(html.matches("<wa-button").count(), BUTTON_STYLES.len());
-    assert!(html.contains("variant=\"danger\" size=\"xl\""), "{html}");
+    assert_eq!(html.matches("<button").count(), BUTTON_STYLES.len());
+    assert!(html.contains("wa-danger wa-size-xl"), "{html}");
 }

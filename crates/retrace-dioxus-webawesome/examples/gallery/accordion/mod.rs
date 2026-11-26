@@ -60,8 +60,9 @@ impl EncapsulatedComponent for AccordionDemo {
              collapses the others.",
         );
         let showcase = ds.section(column.next(), "The accordion");
-        // Reserve the accordion's place; it is built after the buttons below it.
-        let place = showcase.next();
+        // Reserve the accordion's place, with a container: it is built after the buttons
+        // below it ("Build order isn't render order").
+        let place = ds.column(showcase.next(), 0.0);
         let row = ds.row(showcase.next(), 8.0);
         let expand = ds
             .sec_button(row.next(), "expand", "Expand all")
@@ -90,7 +91,7 @@ impl EncapsulatedComponent for AccordionDemo {
         // Whether the group allows more than one expanded is a choice it is made with,
         // so changing it replaces the group, and its sections start collapsed again.
         let multi = multi.value() == Some(true);
-        let group = ds.expander_group(place, EXPANDER_GROUP_STYLE_ACCORDION, "faq", multi);
+        let group = ds.expander_group(place.next(), EXPANDER_GROUP_STYLE_ACCORDION, "faq", multi);
         group.set_str(
             ACCORDION_PROP_APPEARANCE,
             appearance.first_chosen(&APPEARANCES).unwrap_or("outlined"),

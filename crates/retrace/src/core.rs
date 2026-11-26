@@ -595,6 +595,7 @@ impl dyn ChildPosition + '_ {
     /// the current selection) is at most 1.0.  A weight of 0.0 (as used by
     /// `select`) therefore never causes anything to be dropped, and a
     /// weight of 1.0 remembers only the current selection.
+    // TODO return &dyn ChildPosition
     pub fn select_weighted(&self, value: &str, weight: f64) -> Arc<dyn ChildPosition> {
         let Some(node) = self.check(
             |old: &SelectNode| {

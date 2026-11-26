@@ -58,8 +58,9 @@ use retrace_dioxus::{
     PROP_SIZE, RetraceElement,
 };
 use retrace_dioxus_webawesome::{
-    BOOLEAN_INPUT_STYLE_SWITCH, CONTAINER_STYLE_PAGE, PAGE_SLOT_HEADER, PAGE_SLOT_NAVIGATION,
-    SEGMENTED_GROUP_PROP_ORIENTATION, SELECTION_GROUP_STYLE_SEGMENTED, register_widgets,
+    BOOLEAN_INPUT_STYLE_SWITCH, CONTAINER_STYLE_PAGE, PAGE_PROP_MAX_WIDTH, PAGE_SLOT_HEADER,
+    PAGE_SLOT_NAVIGATION, SEGMENTED_GROUP_PROP_ORIENTATION, SELECTION_GROUP_STYLE_SEGMENTED,
+    register_widgets,
 };
 
 use crate::common::GalleryDS;
@@ -147,6 +148,9 @@ impl ComponentImpl for GalleryAppInstance {
         // windows: it has one, a Web Awesome page layout, which fills the window.  A
         // dialog would be a second window, on top of it.
         let page = ds.container(target, CONTAINER_STYLE_PAGE);
+        // No wider than is comfortable to read: a wider window centers it.  It never
+        // changes, so it only needs setting when the page is created.
+        page.init_str(PAGE_PROP_MAX_WIDTH, "90rem");
 
         // The header: the gallery's name, and the dark mode switch, at either end.
         let header = ds.container(page.slot(PAGE_SLOT_HEADER), "row");
@@ -189,7 +193,6 @@ impl ComponentImpl for GalleryAppInstance {
         demo.init_str(PROP_CLASS, "gallery-demo");
         let column = demo.content().fragment();
         let title = ds.container(column.next(), "h2");
-        let panel = column.next();
         let mut did_select = false;
 
         // Each option is read as soon as it is made, and the demo it selects is put in
@@ -208,7 +211,7 @@ impl ComponentImpl for GalleryAppInstance {
                 // `select` shows the site for this demo, and keeps the sites of the
                 // others, with their state, for when they are shown again ("Hidden
                 // isn't unmounted").
-                component.at(&*panel.select(name));
+                component.at(&*column.next().select(name));
                 did_select = true;
             }
         }
@@ -216,7 +219,7 @@ impl ComponentImpl for GalleryAppInstance {
             // Nothing is chosen.  The user can't turn a radio button off, but an
             // application could: show nothing, but keep the demos' state.
             title.content().blank();
-            panel.select("");
+            column.next().select("").blank();
         }
         Ok(())
     }

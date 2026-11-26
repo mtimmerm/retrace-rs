@@ -26,6 +26,10 @@ pub const PAGE_PROP_NAVIGATION_PLACEMENT: &str = "navigationPlacement";
 /// as the page scrolls - a space-separated list of `banner`, `header`, and `subheader`.
 pub const PAGE_PROP_DISABLE_STICKY: &str = "disableSticky";
 
+/// The property for the page's greatest width: a number of pixels, or a CSS length,
+/// like `80rem`.  A wider space centers the page.  No limit, by default.
+pub const PAGE_PROP_MAX_WIDTH: &str = "maxWidth";
+
 /// The property for whether the default navigation toggle is hidden - a Boolean.
 /// Web Awesome hides it itself when the navigation toggle slot has content.
 pub const PAGE_PROP_DISABLE_NAVIGATION_TOGGLE: &str = "disableNavigationToggle";
@@ -112,7 +116,10 @@ pub const PAGE_SLOTS: [&str; 14] = [
 /// banner and header, when they are empty.  The [`PAGE_PROP_MOBILE_BREAKPOINT`],
 /// [`PAGE_PROP_NAVIGATION_PLACEMENT`], [`PAGE_PROP_DISABLE_STICKY`], and
 /// [`PAGE_PROP_DISABLE_NAVIGATION_TOGGLE`] properties are passed on when they are set,
-/// and the [`class`](retrace_dioxus::PROP_CLASS) is the `wa-page`'s.
+/// and the [`class`](retrace_dioxus::PROP_CLASS) is the `wa-page`'s, after its own,
+/// `retrace-page`, which the crate's stylesheet styles.  With a
+/// [`PAGE_PROP_MAX_WIDTH`], the page is no wider than that, and centered in the space
+/// it's offered when that is wider.
 ///
 /// A `<wa-page>` is made to be a whole HTML page, scrolled by the document; a window of
 /// an app doesn't scroll.  So the page layout fills the space it's offered, like an
@@ -126,8 +133,8 @@ pub fn render_page_layout(
     let element = element();
     rsx! {
         wa-page {
-            "class": retrace_dioxus::attribute(element.prop(retrace_dioxus::PROP_CLASS)),
-            "style": "width: 100%; height: 100%; overflow: auto; box-sizing: border-box;",
+            "class": retrace_dioxus::attribute(retrace_dioxus::join_words(&[retrace::PropValue::from("retrace-page"), element.prop(retrace_dioxus::PROP_CLASS)])),
+            "style": retrace_dioxus::attribute(retrace_dioxus::concat(&[retrace::PropValue::from("max-width: "), retrace_dioxus::css_length(&element.prop(PAGE_PROP_MAX_WIDTH)), retrace::PropValue::from(";")])),
             "mobile-breakpoint": retrace_dioxus::attribute(element.prop(PAGE_PROP_MOBILE_BREAKPOINT)),
             "navigation-placement": retrace_dioxus::attribute(element.prop(PAGE_PROP_NAVIGATION_PLACEMENT)),
             "disable-sticky": retrace_dioxus::attribute(element.prop(PAGE_PROP_DISABLE_STICKY)),

@@ -1,5 +1,5 @@
-//! Buttons: `<wa-button>`, in a style for each of its variants in each of its sizes,
-//! and the presenter's link button.
+//! Buttons: a native `<button>` in Web Awesome's native style, in a style for each of
+//! its variants in each of its sizes, and the presenter's link button.
 //!
 //! Shows a button of each variant, in the chosen size, with the same content, counts
 //! their clicks, and lets the content and properties be changed.

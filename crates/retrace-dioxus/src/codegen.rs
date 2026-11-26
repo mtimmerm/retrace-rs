@@ -255,6 +255,7 @@ pub enum EventValue {
 /// | `[enabled]` | Whether the element is enabled (see [`enable_prop`](WidgetMapping::enable_prop) and [`enable_listeners`](WidgetMapping::enable_listeners)). |
 /// | `[dimension, D]` | The value of the style dimension `D` (one of the [`style_dimensions`](WidgetMapping::style_dimensions)' keys) in the element's style, as its attribute value. |
 /// | `[..., X...]` | The text of the values that isn't empty, separated by spaces, as for a list of classes; null if there is none. |
+/// | `[px, X]` | `X` as a CSS length: a number is a number of pixels, as in `600px`, and a string is as it is; null for anything else, and for an empty string. |
 /// | `[concat, X...]` | The text of the values, concatenated; null if any is null. |
 /// | `[if, C, T, E]` | `T` if `C` is [truthy](crate::truthy), and otherwise `E`, or null without one. |
 /// | `[bool, X]` | Whether `X` is truthy, as a Boolean: for an attribute that is never left out, like `checked`. |
@@ -917,6 +918,10 @@ impl<'a> Generator<'a> {
                 Compiled::Bool(tests.join(" && "))
             }
             "bool" if args.len() == 1 => Compiled::Bool(self.test(&args[0])?),
+            "px" if args.len() == 1 => Compiled::Value(format!(
+                "retrace_dioxus::css_length(&{})",
+                self.expression(&args[0])?
+            )),
             "not" if args.len() == 1 => {
                 Compiled::Bool(format!("!{}", self.compile(&args[0])?.operand()))
             }

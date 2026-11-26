@@ -163,9 +163,8 @@ pub fn render_badge(
     let sizes = parts.next().unwrap_or_default();
     rsx! {
         wa-badge {
-            "class": retrace_dioxus::attribute(element.prop(retrace_dioxus::PROP_CLASS)),
+            "class": retrace_dioxus::attribute(retrace_dioxus::join_words(&[retrace_dioxus::concat(&[retrace::PropValue::from("wa-size-"), retrace::PropValue::from(sizes)]), element.prop(retrace_dioxus::PROP_CLASS)])),
             "variant": retrace_dioxus::attribute(retrace::PropValue::from(variants)),
-            "style": retrace_dioxus::attribute(retrace_dioxus::concat(&[retrace::PropValue::from("font-size: var(--wa-font-size-"), retrace::PropValue::from(sizes), retrace::PropValue::from(");")])),
             "appearance": retrace_dioxus::attribute(element.prop(BADGE_PROP_APPEARANCE)),
             "pill": retrace_dioxus::attribute(if retrace_dioxus::truthy(&element.prop(BADGE_PROP_PILL)) { retrace::PropValue::from("") } else { retrace::PropValue::Null }),
             "attention": retrace_dioxus::attribute(element.prop(BADGE_PROP_ATTENTION)),

@@ -18,10 +18,7 @@ fn a_badge_is_a_wa_badge_of_its_variant_in_its_size() {
         badge.content().text("12");
     });
     assert!(
-        html.contains(
-            "<wa-badge variant=\"success\" style=\"font-size: var(--wa-font-size-l);\">12\
-             </wa-badge>"
-        ),
+        html.contains("<wa-badge class=\"wa-size-l\" variant=\"success\">12</wa-badge>"),
         "{html}"
     );
     assert!(errors.is_empty(), "{errors:?}");
@@ -66,9 +63,8 @@ fn a_badges_properties_are_its_attributes() {
     });
     assert!(
         html.contains(
-            "<wa-badge class=\"count\" variant=\"success\" \
-             style=\"font-size: var(--wa-font-size-l);\" appearance=\"outlined\" pill=\"\" \
-             attention=\"pulse\">3</wa-badge>"
+            "<wa-badge class=\"wa-size-l count\" variant=\"success\" \
+             appearance=\"outlined\" pill=\"\" attention=\"pulse\">3</wa-badge>"
         ),
         "{html}"
     );

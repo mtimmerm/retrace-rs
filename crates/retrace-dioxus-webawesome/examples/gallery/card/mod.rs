@@ -39,8 +39,9 @@ impl EncapsulatedComponent for CardDemo {
              slots for media, a header, and a footer around its content.",
         );
         // The card isn't in a section: a card in a card would be hard to tell apart.
-        // Its place is reserved, and it is built after the controls.
-        let place = column.next();
+        // Its place is reserved, with a container, and it is built after the controls
+        // ("Build order isn't render order").
+        let place = ds.column(column.next(), 0.0);
 
         let props = ds.section(column.next(), "Properties");
         let row = ds.row(props.next(), 16.0);
@@ -63,7 +64,7 @@ impl EncapsulatedComponent for CardDemo {
         let header = ds.checkbox_field(row.next(), "header", "Header", true);
         let footer = ds.checkbox_field(row.next(), "footer", "Footer", true);
 
-        let card = ds.container(place, CONTAINER_STYLE_CARD);
+        let card = ds.container(place.next(), CONTAINER_STYLE_CARD);
         card.set_str(
             CARD_PROP_APPEARANCE,
             appearance.first_chosen(&APPEARANCES).unwrap_or("outlined"),

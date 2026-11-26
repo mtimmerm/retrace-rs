@@ -66,3 +66,21 @@
     line-height: var(--wa-form-control-label-line-height);
   }
 }
+
+/*
+ * A page layout fills the space it's offered, like an app's window, and scrolls its
+ * content itself, so that its banner, header, and subheader stick to its top.  With a
+ * max width, it is centered in a wider space.
+ */
+.retrace-page {
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  box-sizing: border-box;
+  margin-inline: auto;
+}
+
+/* A button's icon, label, and badge, spaced as Web Awesome's buttons space them. */
+.retrace-button {
+  gap: 0.75em;
+}

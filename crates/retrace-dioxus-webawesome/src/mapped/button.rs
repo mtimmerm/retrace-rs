@@ -1,4 +1,5 @@
-//! Buttons: [`<wa-button>`](https://webawesome.com/docs/components/button).
+//! Buttons: native `<button>`s, which Web Awesome's native styles give the look of its
+//! [`<wa-button>`](https://webawesome.com/docs/components/button).
 //!
 //! Generated from the widget mapping `button.yml`: edit the mapping, and generate this
 //! file again, rather than editing it.
@@ -124,14 +125,16 @@ pub const BUTTON_PROP_APPEARANCE: &str = "appearance";
 /// The property for whether a button has rounded ends: a Boolean.
 pub const BUTTON_PROP_PILL: &str = "pill";
 
-/// Renders a button as a `<wa-button>`.
+/// Renders a button as a native `<button>`, which Web Awesome's native styles give the
+/// look of its `<wa-button>`.
 ///
 /// The style is the button's variant and size, separated by a hyphen, as in `brand-m`
-/// ([`BUTTON_STYLE_BRAND_M`]): see [`BUTTON_STYLES`].  The button's label slot is its
-/// content, its icon slot is before the label (`wa-button`'s `start` slot), and its
-/// badge slot is after it (the `end` slot).  Its [`appearance`](BUTTON_PROP_APPEARANCE)
-/// and [`pill`](BUTTON_PROP_PILL) properties are passed on when they are set, and its
-/// [`class`](retrace_dioxus::PROP_CLASS) is the `wa-button`'s.
+/// ([`BUTTON_STYLE_BRAND_M`]): see [`BUTTON_STYLES`].  The button shows its icon slot,
+/// its label slot, and its badge slot, in that order.  Its variant, size,
+/// [`appearance`](BUTTON_PROP_APPEARANCE), and [`pill`](BUTTON_PROP_PILL) are Web
+/// Awesome's classes for them, after its own, `retrace-button`, which the crate's
+/// stylesheet styles, and its [`class`](retrace_dioxus::PROP_CLASS) is the `<button>`'s
+/// too.
 ///
 /// The button is disabled when its element isn't enabled, or when the application
 /// doesn't listen for its clicks.  It reports clicks, and the focus coming and going,
@@ -157,13 +160,10 @@ pub fn render_button(
     let on_focus = element.clone();
     let on_blur = element.clone();
     rsx! {
-        wa-button {
+        button {
             "data-retrace-id": "{element.id()}",
-            "class": retrace_dioxus::attribute(element.prop(retrace_dioxus::PROP_CLASS)),
-            "variant": retrace_dioxus::attribute(retrace::PropValue::from(variants)),
-            "size": retrace_dioxus::attribute(retrace::PropValue::from(sizes)),
-            "appearance": retrace_dioxus::attribute(element.prop(BUTTON_PROP_APPEARANCE)),
-            "pill": retrace_dioxus::attribute(if retrace_dioxus::truthy(&element.prop(BUTTON_PROP_PILL)) { retrace::PropValue::from("") } else { retrace::PropValue::Null }),
+            "type": "button",
+            "class": retrace_dioxus::attribute(retrace_dioxus::join_words(&[retrace::PropValue::from("retrace-button"), retrace_dioxus::concat(&[retrace::PropValue::from("wa-"), retrace::PropValue::from(variants)]), retrace_dioxus::concat(&[retrace::PropValue::from("wa-size-"), retrace::PropValue::from(sizes)]), match retrace_dioxus::text_of(&element.prop(BUTTON_PROP_APPEARANCE)).as_deref() { Some("accent") => retrace::PropValue::from("wa-accent"), Some("filled") => retrace::PropValue::from("wa-filled"), Some("outlined") => retrace::PropValue::from("wa-outlined"), Some("filled-outlined") => retrace::PropValue::from("wa-filled wa-outlined"), Some("plain") => retrace::PropValue::from("wa-plain"), _ => retrace::PropValue::Null }, if retrace_dioxus::truthy(&element.prop(BUTTON_PROP_PILL)) { retrace::PropValue::from("wa-pill") } else { retrace::PropValue::Null }, element.prop(retrace_dioxus::PROP_CLASS)])),
             "disabled": !enabled,
             onclick: move |event: MouseEvent| {
                 if on_click_when && on_click.listens_for(retrace::INPUT_CLICK) {
@@ -183,14 +183,12 @@ pub fn render_button(
             },
             if !element.slot(retrace::SLOT_ICON).is_empty() {
                 span {
-                    "slot": "start",
                     {element.slot(retrace::SLOT_ICON).render()}
                 }
             }
             {element.slot(retrace::SLOT_LABEL).render()}
             if !element.slot(retrace::SLOT_BADGE).is_empty() {
                 span {
-                    "slot": "end",
                     {element.slot(retrace::SLOT_BADGE).render()}
                 }
             }
@@ -198,10 +196,8 @@ pub fn render_button(
     }
 }
 
-/// Register the widget for each style in [`BUTTON_STYLES`], with `registration`, and install
-/// what it is made of: `button`.
+/// Register the widget for each style in [`BUTTON_STYLES`], with `registration`.
 pub(crate) fn register(registration: &mut dyn retrace_dioxus::DioxusAppRegistration) {
-    crate::assets::install_component(registration, "button");
     for style in BUTTON_STYLES {
         registration.register(retrace::IFACE_BUTTON, style, Arc::new(render_button));
     }

@@ -67,7 +67,10 @@
 //!   procedure can reserve a place, build and read the controls that configure it (even
 //!   if they are rendered below it), and then fill it in.  Where React would lift state
 //!   up to a common parent, Retrace just reads the control first.  That is why the demos
-//!   build their "Properties" sections before their showcases.
+//!   build their "Properties" sections before their showcases.  Reserve the place with a
+//!   container, though, not with a fragment's `next()`: the position that returns is
+//!   only good until `next` is called again, so filling it later would fill another
+//!   position, and the control there would be made again in every build.
 //! - **Your own state, and when to refresh.**  When a control receives input, the build
 //!   procedure that made it runs again, to see it.  State that no control holds, like a
 //!   count of clicks, belongs to a component *instance* (see above), in a `Mutex` locked

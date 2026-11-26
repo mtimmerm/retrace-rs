@@ -8,9 +8,8 @@
   flex-wrap: wrap;
 }
 
-/* The demo's column, which doesn't grow wider than is comfortable to read. */
+/* The demo's column, with space around it. */
 .gallery-demo {
-  max-width: 60rem;
   padding: var(--wa-space-l);
 }
 

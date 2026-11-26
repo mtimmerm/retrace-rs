@@ -43,8 +43,9 @@ impl EncapsulatedComponent for SelectionDemo {
              selecting one turns the others off.",
         );
         let showcase = ds.section(column.next(), "The group");
-        // Reserve the group's place; it is built after the controls that configure it.
-        let place = showcase.next();
+        // Reserve the group's place, with a container: it is built after the controls
+        // that configure it ("Build order isn't render order").
+        let place = ds.column(showcase.next(), 0.0);
         let row = ds.row(showcase.next(), 8.0);
         let pick = ds
             .sec_button(row.next(), "pick", "Pick strawberry")
@@ -66,7 +67,7 @@ impl EncapsulatedComponent for SelectionDemo {
         let style = style.first_chosen(&STYLES).unwrap_or("radio");
         // One flavor at a time: selecting one turns the previous one off.  Choosing
         // another style replaces the group, and its options start over.
-        let group = ds.selection(place, style, "flavor", false);
+        let group = ds.selection(place.next(), style, "flavor", false);
         group.label().text("Flavor");
         // The radio group is native, and the segmented group is Web Awesome's: each
         // widget has property constants of its own, even where their names are the

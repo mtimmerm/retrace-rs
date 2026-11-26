@@ -68,13 +68,13 @@
 //! wherever there is a native equivalent, the input widgets are native form controls,
 //! which Dioxus reads directly, and which Web Awesome's native styles give the look of
 //! its components: the text input and area, the number input and slider, the check box,
-//! and the radio buttons.
+//! and the radio buttons.  The button is a native `<button>` too.
 //!
 //! | Interface | Styles | Renderer |
 //! |---|---|---|
 //! | `booleanInput` | `checkbox` ([`BOOLEAN_INPUT_STYLE_CHECKBOX`]): a native check box | [`render_checkbox`] |
 //! | `booleanInput` | `switch` ([`BOOLEAN_INPUT_STYLE_SWITCH`]): a switch | [`render_switch`] |
-//! | `button` | [`BUTTON_STYLES`]: each of the [`BUTTON_VARIANTS`] in each of the [`BUTTON_SIZES`], as in `neutral-xs` ([`BUTTON_STYLE_NEUTRAL_XS`]) | [`render_button`] |
+//! | `button` | [`BUTTON_STYLES`]: each of the [`BUTTON_VARIANTS`] in each of the [`BUTTON_SIZES`], as in `neutral-xs` ([`BUTTON_STYLE_NEUTRAL_XS`]), as a native button | [`render_button`] |
 //! | `display` | `divider-h` and `divider-v` ([`DISPLAY_STYLE_DIVIDER_H`], [`DISPLAY_STYLE_DIVIDER_V`]): a horizontal or vertical line, with a [`DIVIDER_PROP_TEXT`] label | [`render_divider`] |
 //! | `display` | `qr-code` ([`DISPLAY_STYLE_QR_CODE`]): its [`QR_CODE_PROP_VALUE`] as a QR code | [`render_qr_code`] |
 //! | `display` | `skeleton` ([`DISPLAY_STYLE_SKELETON`]): a placeholder for content that is loading | [`render_skeleton`] |

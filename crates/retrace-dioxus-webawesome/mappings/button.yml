@@ -1,22 +1,24 @@
 iface: button
-module_doc: "Buttons: [`<wa-button>`](https://webawesome.com/docs/components/button)."
+module_doc: |-
+  Buttons: native `<button>`s, which Web Awesome's native styles give the look of its
+  [`<wa-button>`](https://webawesome.com/docs/components/button).
 doc: |-
-  Renders a button as a `<wa-button>`.
+  Renders a button as a native `<button>`, which Web Awesome's native styles give the
+  look of its `<wa-button>`.
 
   The style is the button's variant and size, separated by a hyphen, as in `brand-m`
-  ([`BUTTON_STYLE_BRAND_M`]): see [`BUTTON_STYLES`].  The button's label slot is its
-  content, its icon slot is before the label (`wa-button`'s `start` slot), and its
-  badge slot is after it (the `end` slot).  Its [`appearance`](BUTTON_PROP_APPEARANCE)
-  and [`pill`](BUTTON_PROP_PILL) properties are passed on when they are set, and its
-  [`class`](retrace_dioxus::PROP_CLASS) is the `wa-button`'s.
+  ([`BUTTON_STYLE_BRAND_M`]): see [`BUTTON_STYLES`].  The button shows its icon slot,
+  its label slot, and its badge slot, in that order.  Its variant, size,
+  [`appearance`](BUTTON_PROP_APPEARANCE), and [`pill`](BUTTON_PROP_PILL) are Web
+  Awesome's classes for them, after its own, `retrace-button`, which the crate's
+  stylesheet styles, and its [`class`](retrace_dioxus::PROP_CLASS) is the `<button>`'s
+  too.
 
   The button is disabled when its element isn't enabled, or when the application
   doesn't listen for its clicks.  It reports clicks, and the focus coming and going,
   when the application listens for them, and takes the focus when the application asks
   it to.
 focusable: true
-install:
-  - button
 style_dimensions:
   VARIANTS:
     - neutral
@@ -46,14 +48,19 @@ enable_prop: enabled
 enable_listeners:
   - c
 root:
-  tag: wa-button
+  tag: button
   attributes:
     data-retrace-id: [id]
-    class: [prop, PROP_CLASS]
-    variant: [dimension, VARIANTS]
-    size: [dimension, SIZES]
-    appearance: [prop, PROP_APPEARANCE]
-    pill: [flag, [prop, PROP_PILL]]
+    # A button, not a form's submit button.
+    type: button
+    class:
+      - "..."
+      - retrace-button
+      - [concat, "wa-", [dimension, VARIANTS]]
+      - [concat, "wa-size-", [dimension, SIZES]]
+      - [match, [prop, PROP_APPEARANCE], accent, wa-accent, filled, wa-filled, outlined, wa-outlined, filled-outlined, "wa-filled wa-outlined", plain, wa-plain]
+      - [if, [prop, PROP_PILL], wa-pill]
+      - [prop, PROP_CLASS]
     # Disabled unless the element is enabled, by `enable_prop` and `enable_listeners`.
     disabled: [not, [enabled]]
   events:
@@ -68,14 +75,10 @@ root:
   content:
     - tag: span
       when: [has, icon]
-      attributes:
-        slot: start
       content:
         - slot: icon
     - slot: label
     - tag: span
       when: [has, badge]
-      attributes:
-        slot: end
       content:
         - slot: badge
