@@ -15,7 +15,7 @@ use ratatui::crossterm::event::{
 };
 use ratatui::layout::Rect;
 use ratatui::widgets::{Paragraph, Widget};
-use retrace::{
+use retrace_core::{
     BuildContext, BuildResult, ComponentBase, ComponentImpl, ComponentImplDelegate,
     DisplayControlExt, DisplayOnlyElementNode, ElementControl, ElementId, ElementNodeImpl,
     EncapsulatedComponent, ErrorReporter, INPUT_BLUR, INPUT_CLICK, INPUT_FOCUS, InterfaceKey,
@@ -388,12 +388,12 @@ fn the_app_takes_what_its_windows_dont_and_closes_itself() {
     let clicks = Arc::new(AtomicUsize::new(0));
     let c = clicks.clone();
     let renderer = move |_ctx: &dyn BuildContext, root: &dyn WindowControl| {
-        root.set_prop(retrace::PROP_TITLE, "Title".into());
+        root.set_prop(retrace_core::PROP_TITLE, "Title".into());
         root.content().text("x");
         if root.is_clicked() {
             c.fetch_add(1, Ordering::SeqCst);
         }
-        let key = root.take_message(&[retrace::MSG_KEY]);
+        let key = root.take_message(&[retrace_core::MSG_KEY]);
         key.is_none_or(|(_, key)| key.as_str() != Some("Control+c"))
     };
     let errors = Arc::new(Errors::default());
@@ -968,14 +968,14 @@ fn the_root_element_is_the_presenters() {
     let errors = Arc::new(Errors::default());
     // An app handler that tries to create the root, as the old protocol had it.
     struct CreatesRoot;
-    impl retrace::ElementAppHandler for CreatesRoot {
+    impl retrace_core::ElementAppHandler for CreatesRoot {
         fn handle_create(
             &mut self,
-            _connection: Arc<dyn retrace::ElementAppConnection>,
-            update_sink: &mut dyn retrace::ElementAppUpdateSink,
-            _layout_area: &Option<retrace::LayoutArea>,
+            _connection: Arc<dyn retrace_core::ElementAppConnection>,
+            update_sink: &mut dyn retrace_core::ElementAppUpdateSink,
+            _layout_area: &Option<retrace_core::LayoutArea>,
         ) {
-            update_sink.create_element(retrace::TARGET_ID_ROOT, "container", "col");
+            update_sink.create_element(retrace_core::TARGET_ID_ROOT, "container", "col");
         }
     }
     let terminal = Terminal::new(TestBackend::new(20, 5)).unwrap();

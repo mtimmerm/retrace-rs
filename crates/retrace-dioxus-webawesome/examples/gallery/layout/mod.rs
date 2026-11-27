@@ -9,7 +9,9 @@
 
 use std::sync::Arc;
 
-use retrace::{DisplayControlExt, EncapsulatedComponent, SelectionControlExt, SiteRef, StandardDS};
+use retrace_core::{
+    DisplayControlExt, EncapsulatedComponent, SelectionControlExt, SiteRef, StandardDS,
+};
 use retrace_dioxus::{PROP_ALIGN, PROP_CLASS, PROP_GAP, PROP_JUSTIFY};
 use retrace_dioxus_webawesome::BUTTON_STYLE_NEUTRAL_M;
 

@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use delegate_trait::delegate_trait;
 use dioxus::core::NoOpMutations;
 use dioxus::prelude::*;
-use retrace::{
+use retrace_core::{
     BuildContext, BuildResult, ComponentBase, ComponentImpl, ComponentImplDelegate,
     EncapsulatedComponent, ErrorReporter, INPUT_CLICK, LayoutArea, Listener,
     RetraceElementAppHandler, SLOT_LABEL, SiteRef, StandardDS, StandardElementDS, TARGET_ID_ROOT,
@@ -433,36 +433,36 @@ fn an_element_whose_id_is_reused_stays_in_place_and_its_input_is_dropped() {
     /// Creates button 1 in the root, then a new button 1 that it doesn't place, and
     /// counts the clicks it receives.
     struct Reuser(Arc<AtomicUsize>);
-    impl retrace::ElementAppHandler for Reuser {
+    impl retrace_core::ElementAppHandler for Reuser {
         fn handle_create(
             &mut self,
-            _connection: Arc<dyn retrace::ElementAppConnection>,
-            sink: &mut dyn retrace::ElementAppUpdateSink,
+            _connection: Arc<dyn retrace_core::ElementAppConnection>,
+            sink: &mut dyn retrace_core::ElementAppUpdateSink,
             _layout_area: &Option<LayoutArea>,
         ) {
             struct One;
-            impl retrace::ElementContentProvider for One {
-                fn get_element_content(&mut self, sink: &mut dyn retrace::ElementContentSink) {
+            impl retrace_core::ElementContentProvider for One {
+                fn get_element_content(&mut self, sink: &mut dyn retrace_core::ElementContentSink) {
                     sink.add_element(1);
                 }
             }
             struct Text(&'static str);
-            impl retrace::ElementContentProvider for Text {
-                fn get_element_content(&mut self, sink: &mut dyn retrace::ElementContentSink) {
+            impl retrace_core::ElementContentProvider for Text {
+                fn get_element_content(&mut self, sink: &mut dyn retrace_core::ElementContentSink) {
                     sink.add_text(self.0);
                 }
             }
             sink.create_element(1, "button", "plain");
             sink.set_element_listeners(1, &[INPUT_CLICK]);
             sink.set_element_slot(1, SLOT_LABEL, &mut Text("old"));
-            sink.set_element_slot(TARGET_ID_ROOT, retrace::SLOT_MAIN, &mut One);
+            sink.set_element_slot(TARGET_ID_ROOT, retrace_core::SLOT_MAIN, &mut One);
             sink.create_element(1, "button", "plain");
             sink.set_element_slot(1, SLOT_LABEL, &mut Text("new"));
         }
         fn handle_input_event(
             &mut self,
-            _target_id: retrace::ElementId,
-            _sink: &mut dyn retrace::ElementAppUpdateSink,
+            _target_id: retrace_core::ElementId,
+            _sink: &mut dyn retrace_core::ElementAppUpdateSink,
             _name: &str,
         ) {
             self.0.fetch_add(1, Ordering::Relaxed);
@@ -655,7 +655,7 @@ fn a_slot_of_text_and_elements_renders_again() {
 fn unkeyed_items_render_each_in_a_node_of_its_own() {
     /// A list: each item, unkeyed, in an `li` of its own.
     fn render_list(_iface: &str, _style: &str, element: ReadSignal<ElementRef>) -> Element {
-        let items = element().slot(retrace::SLOT_MAIN);
+        let items = element().slot(retrace_core::SLOT_MAIN);
         rsx! {
             ul {
                 for (index , item) in items.iter_unkeyed().enumerate() {
@@ -714,7 +714,11 @@ fn a_window_takes_the_focus_requests_it_is_sent() {
     assert!(html.contains("data-retrace-id=\"2\""), "{html}");
     // Rendering the panel took the request, and left nothing.
     let panel = f.session.element(2).unwrap();
-    assert!(panel.take_messages_named(retrace::MSG_FOCUS).is_empty());
+    assert!(
+        panel
+            .take_messages_named(retrace_core::MSG_FOCUS)
+            .is_empty()
+    );
     assert!(panel.take_messages().is_empty());
     assert!(f.errors().is_empty(), "{:?}", f.errors());
 }
@@ -806,7 +810,7 @@ fn the_root_is_a_window_that_the_apps_renderer_controls() {
     let clicks = Arc::new(AtomicUsize::new(0));
     let c = clicks.clone();
     let renderer = move |_: &dyn BuildContext, root: &dyn WindowControl| {
-        root.set_prop(retrace::PROP_TITLE, "App".into());
+        root.set_prop(retrace_core::PROP_TITLE, "App".into());
         root.set_prop(PROP_CLASS, " wa-dark ".into());
         root.content().text("window");
         if root.is_clicked() {
@@ -835,7 +839,7 @@ fn the_root_is_a_window_that_the_apps_renderer_controls() {
 
     // The root has the properties the renderer set, and listens for what it asked for.
     let root = session.root();
-    assert_eq!(root.prop(retrace::PROP_TITLE).as_str(), Some("App"));
+    assert_eq!(root.prop(retrace_core::PROP_TITLE).as_str(), Some("App"));
     assert!(root.listens_for(INPUT_CLICK));
 
     // A click that the windows let through reaches the renderer.

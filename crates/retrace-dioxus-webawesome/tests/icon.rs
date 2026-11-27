@@ -1,6 +1,6 @@
 //! Tests of the icons, rendered to HTML with `dioxus-ssr`.
 
-use retrace::{StandardDS, StandardElementDS};
+use retrace_core::{StandardDS, StandardElementDS};
 use retrace_dioxus::PROP_CLASS;
 use retrace_dioxus_webawesome::{
     ICON_HOUSE, ICON_PAPER_PLANE, ICON_PROP_ANIMATION, ICON_PROP_AUTO_WIDTH, ICON_PROP_CANVAS,

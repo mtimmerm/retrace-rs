@@ -12,7 +12,7 @@ use ratatui::crossterm::event::{KeyEvent, MouseEvent};
 use ratatui::layout::{Direction, Position, Rect};
 use ratatui::text::{Line, Text};
 use ratatui::widgets::{Paragraph, Widget};
-use retrace::{ElementId, ErrorReporter, SLOT_MAIN};
+use retrace_core::{ElementId, ErrorReporter, SLOT_MAIN};
 
 use crate::constraints::{
     Justify, SizeConstraint, allocate_space, covering, item_height, item_width, sum, wrap_text,

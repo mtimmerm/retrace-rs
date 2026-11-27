@@ -9,7 +9,7 @@
 
 use std::sync::Arc;
 
-use retrace::{
+use retrace_core::{
     DisplayControlExt, EncapsulatedComponent, SLOT_TITLE, SelectionControlExt, SiteRef, StandardDS,
 };
 

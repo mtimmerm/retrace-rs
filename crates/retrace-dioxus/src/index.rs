@@ -11,7 +11,7 @@ use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
 use dioxus::prelude::*;
-use retrace::{
+use retrace_core::{
     ElementAppUpdateSink, ElementContentProvider, ElementContentSink, ElementId, ErrorReporter,
     PropValue, SLOT_MAIN, TARGET_ID_ROOT, TextContentSink,
 };
@@ -368,7 +368,7 @@ mod tests {
         fn route_input(
             &self,
             _deliver: &mut dyn FnMut(
-                &mut dyn retrace::ElementAppHandler,
+                &mut dyn retrace_core::ElementAppHandler,
                 &mut dyn ElementAppUpdateSink,
             ),
         ) {

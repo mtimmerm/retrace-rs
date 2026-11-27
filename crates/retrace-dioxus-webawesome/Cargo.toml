@@ -3,6 +3,11 @@ name = "retrace-dioxus-webawesome"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+# The crate's own code is MIT or Apache-2.0; it comes with Web Awesome's files (MIT)
+# and Font Awesome Free's icons (CC BY 4.0), in `vendor`, with their licenses.
+license = "(MIT OR Apache-2.0) AND MIT AND CC-BY-4.0"
+repository.workspace = true
+readme = "README.md"
 description = "Web Awesome widgets for the Retrace Dioxus presenter"
 keywords = ["ui", "gui", "dioxus", "webawesome", "retrace"]
 categories = ["gui"]
@@ -12,7 +17,7 @@ categories = ["gui"]
 desktop = ["dioxus/desktop", "retrace-dioxus/desktop"]
 
 [dependencies]
-retrace.workspace = true
+retrace-core.workspace = true
 retrace-dioxus.workspace = true
 dioxus.workspace = true
 

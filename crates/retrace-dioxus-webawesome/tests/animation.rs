@@ -1,6 +1,6 @@
 //! Tests of the animation, rendered to HTML with `dioxus-ssr`.
 
-use retrace::{StandardDS, StandardElementDS};
+use retrace_core::{StandardDS, StandardElementDS};
 use retrace_dioxus::PROP_CLASS;
 use retrace_dioxus_webawesome::{
     ANIMATION_PROP_DELAY, ANIMATION_PROP_DIRECTION, ANIMATION_PROP_DURATION, ANIMATION_PROP_EASING,

@@ -129,7 +129,7 @@ pub const BADGE_PROP_PILL: &str = "pill";
 pub const BADGE_PROP_ATTENTION: &str = "attention";
 
 /// Slot: the badge's content, `<wa-badge>`'s default slot.
-pub const BADGE_SLOT_MAIN: &str = retrace::SLOT_MAIN;
+pub const BADGE_SLOT_MAIN: &str = retrace_core::SLOT_MAIN;
 
 /// Slot: something placed before the badge's content, like an icon.
 pub const BADGE_SLOT_START: &str = "start";
@@ -163,10 +163,10 @@ pub fn render_badge(
     let sizes = parts.next().unwrap_or_default();
     rsx! {
         wa-badge {
-            "class": retrace_dioxus::attribute(retrace_dioxus::join_words(&[retrace_dioxus::concat(&[retrace::PropValue::from("wa-size-"), retrace::PropValue::from(sizes)]), element.prop(retrace_dioxus::PROP_CLASS)])),
-            "variant": retrace_dioxus::attribute(retrace::PropValue::from(variants)),
+            "class": retrace_dioxus::attribute(retrace_dioxus::join_words(&[retrace_dioxus::concat(&[retrace_core::PropValue::from("wa-size-"), retrace_core::PropValue::from(sizes)]), element.prop(retrace_dioxus::PROP_CLASS)])),
+            "variant": retrace_dioxus::attribute(retrace_core::PropValue::from(variants)),
             "appearance": retrace_dioxus::attribute(element.prop(BADGE_PROP_APPEARANCE)),
-            "pill": retrace_dioxus::attribute(if retrace_dioxus::truthy(&element.prop(BADGE_PROP_PILL)) { retrace::PropValue::from("") } else { retrace::PropValue::Null }),
+            "pill": retrace_dioxus::attribute(if retrace_dioxus::truthy(&element.prop(BADGE_PROP_PILL)) { retrace_core::PropValue::from("") } else { retrace_core::PropValue::Null }),
             "attention": retrace_dioxus::attribute(element.prop(BADGE_PROP_ATTENTION)),
             if !element.slot(BADGE_SLOT_START).is_empty() {
                 span {
@@ -190,6 +190,6 @@ pub fn render_badge(
 pub(crate) fn register(registration: &mut dyn retrace_dioxus::DioxusAppRegistration) {
     crate::assets::install_component(registration, "badge");
     for style in BADGE_STYLES {
-        registration.register(retrace::IFACE_CONTAINER, style, Arc::new(render_badge));
+        registration.register(retrace_core::IFACE_CONTAINER, style, Arc::new(render_badge));
     }
 }

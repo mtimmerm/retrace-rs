@@ -42,6 +42,10 @@ pub fn render_skeleton(
 pub(crate) fn register(registration: &mut dyn retrace_dioxus::DioxusAppRegistration) {
     crate::assets::install_component(registration, "skeleton");
     for style in SKELETON_STYLES {
-        registration.register(retrace::IFACE_DISPLAY, style, Arc::new(render_skeleton));
+        registration.register(
+            retrace_core::IFACE_DISPLAY,
+            style,
+            Arc::new(render_skeleton),
+        );
     }
 }

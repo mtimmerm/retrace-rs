@@ -6,7 +6,9 @@
 
 use std::sync::Arc;
 
-use retrace::{DisplayControlExt, EncapsulatedComponent, SelectionControlExt, SiteRef, StandardDS};
+use retrace_core::{
+    DisplayControlExt, EncapsulatedComponent, SelectionControlExt, SiteRef, StandardDS,
+};
 use retrace_dioxus::{PROP_CLASS, PROP_STYLE};
 use retrace_dioxus_webawesome::{
     DISPLAY_STYLE_SKELETON, DISPLAY_STYLE_SPINNER, SKELETON_PROP_EFFECT,

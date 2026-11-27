@@ -49,7 +49,7 @@ pub fn render_divider(
     rsx! {
         wa-divider {
             "class": retrace_dioxus::attribute(element.prop(retrace_dioxus::PROP_CLASS)),
-            "orientation": retrace_dioxus::attribute(retrace::PropValue::from(orientations)),
+            "orientation": retrace_dioxus::attribute(retrace_core::PropValue::from(orientations)),
             "label-placement": retrace_dioxus::attribute(element.prop(DIVIDER_PROP_LABEL_PLACEMENT)),
             {retrace_dioxus::text_of(&element.prop(DIVIDER_PROP_TEXT)).unwrap_or_default()}
         }
@@ -61,6 +61,6 @@ pub fn render_divider(
 pub(crate) fn register(registration: &mut dyn retrace_dioxus::DioxusAppRegistration) {
     crate::assets::install_component(registration, "divider");
     for style in DIVIDER_STYLES {
-        registration.register(retrace::IFACE_DISPLAY, style, Arc::new(render_divider));
+        registration.register(retrace_core::IFACE_DISPLAY, style, Arc::new(render_divider));
     }
 }

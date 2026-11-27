@@ -5,7 +5,9 @@
 
 use std::sync::Arc;
 
-use retrace::{DisplayControlExt, EncapsulatedComponent, SelectionControlExt, SiteRef, StandardDS};
+use retrace_core::{
+    DisplayControlExt, EncapsulatedComponent, SelectionControlExt, SiteRef, StandardDS,
+};
 use retrace_dioxus::PROP_STYLE;
 use retrace_dioxus_webawesome::{
     ANIMATION_PROP_DURATION, ANIMATION_PROP_ITERATIONS, ANIMATION_PROP_NAME, ANIMATION_PROP_PLAY,

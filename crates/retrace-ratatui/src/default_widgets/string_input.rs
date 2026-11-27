@@ -8,7 +8,7 @@ use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyEvent, MouseEvent};
 use ratatui::layout::{Position, Rect};
 use ratatui::widgets::{Block, Widget};
-use retrace::{
+use retrace_core::{
     ElementId, ErrorReporter, IFACE_STRING_INPUT, INPUT_VALUE, MSG_FOCUS, PROP_VALUE, PropValue,
     SLOT_PLACEHOLDER,
 };

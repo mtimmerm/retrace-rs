@@ -5,7 +5,7 @@ use std::sync::Arc;
 use delegate_trait::delegate_trait;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use retrace::{ElementId, ErrorReporter, IFACE_ICON};
+use retrace_core::{ElementId, ErrorReporter, IFACE_ICON};
 
 use super::spacing::{inner_area, outer_height, outer_width};
 use super::theme::Theme;

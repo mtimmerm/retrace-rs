@@ -3,6 +3,9 @@ name = "retrace-dioxus"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
 description = "Retrace-based development of Dioxus UIs: a Dioxus presenter for the Retrace UI framework"
 keywords = ["ui", "gui", "dioxus", "immediate-mode", "framework"]
 categories = ["gui"]
@@ -13,8 +16,13 @@ desktop = ["dioxus/desktop"]
 # Generating widgets' code from YAML mappings (see `generate_widget`).
 codegen = ["dep:serde", "dep:serde_yaml", "dep:indexmap"]
 
+# docs.rs: the code generator too, but not the desktop platform, whose system libraries
+# docs.rs doesn't have.
+[package.metadata.docs.rs]
+features = ["codegen"]
+
 [dependencies]
-retrace.workspace = true
+retrace-core.workspace = true
 dioxus.workspace = true
 futures-channel.workspace = true
 futures-util.workspace = true

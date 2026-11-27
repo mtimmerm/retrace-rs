@@ -48,7 +48,7 @@ use std::sync::{Arc, Mutex};
 use delegate_trait::delegate_trait;
 use dioxus::core::NoOpMutations;
 use dioxus::prelude::*;
-use retrace::{
+use retrace_core::{
     BuildContext, BuildResult, ComponentBase, ComponentImpl, ComponentImplDelegate,
     DisplayControlExt, ElementUiHost, EncapsulatedComponent, ErrorReporter, Observable, PROP_TITLE,
     PropValue, RetraceElementAppHandler, SiteRef, StandardDS, WindowControl,

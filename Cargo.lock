@@ -4202,8 +4202,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
-name = "retrace"
-version = "0.1.0"
+name = "retrace-core"
+version = "0.0.1"
 dependencies = [
  "bytemuck",
  "delegate-trait",
@@ -4212,7 +4212,7 @@ dependencies = [
 
 [[package]]
 name = "retrace-dioxus"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "delegate-trait",
  "dioxus",
@@ -4221,7 +4221,7 @@ dependencies = [
  "futures-util",
  "indexmap",
  "parking_lot",
- "retrace",
+ "retrace-core",
  "serde",
  "serde_json",
  "serde_yaml",
@@ -4230,24 +4230,24 @@ dependencies = [
 
 [[package]]
 name = "retrace-dioxus-webawesome"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "delegate-trait",
  "dioxus",
  "dioxus-ssr",
  "parking_lot",
- "retrace",
+ "retrace-core",
  "retrace-dioxus",
 ]
 
 [[package]]
 name = "retrace-ratatui"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "delegate-trait",
  "parking_lot",
  "ratatui",
- "retrace",
+ "retrace-core",
 ]
 
 [[package]]

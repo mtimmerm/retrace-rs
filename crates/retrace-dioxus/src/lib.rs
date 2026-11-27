@@ -6,9 +6,9 @@
 //! supports.
 //!
 //! It is a *presenter* in Retrace terms, the other side of the
-//! [element protocol](retrace#the-element-protocol).  The protocol implies a
+//! [element protocol](retrace_core#the-element-protocol).  The protocol implies a
 //! retained-mode tree of elements, and Dioxus is reactive, so the crate keeps the
-//! elements that a [`RetraceElementAppHandler`](retrace::RetraceElementAppHandler)
+//! elements that a [`RetraceElementAppHandler`](retrace_core::RetraceElementAppHandler)
 //! creates, as [`DioxusElement`]s, each holding the elements in its slots, and renders
 //! each with a Dioxus component of its own, which renders again whenever the element
 //! changes.  Layout is the browser's: an
@@ -16,16 +16,16 @@
 //!
 //! # The host
 //!
-//! [`DioxusAppUiHost`] is the [`ElementUiHost`](retrace::ElementUiHost) of this crate.
+//! [`DioxusAppUiHost`] is the [`ElementUiHost`](retrace_core::ElementUiHost) of this crate.
 //! Register a [`DioxusRetraceRenderer`] for each `iface`/`style` combination that the
-//! application uses, and [`run`](retrace::ElementUiHost::run) launches Dioxus with the
+//! application uses, and [`run`](retrace_core::ElementUiHost::run) launches Dioxus with the
 //! app filling the window.  The application's binary chooses the platform, by enabling
 //! its feature (`desktop`, `web`, and so on) in its own `dioxus` dependency.
 //!
 //! A host can also make an [`AppSession`] for an app handler, which [`AppView`]
 //! presents inside any Dioxus UI.  The view creates the app once it knows the size of
 //! the area it fills, reports changes of that size to the app as the root's
-//! [`LayoutArea`](retrace::LayoutArea), in pixels, and handles the pings and closes that
+//! [`LayoutArea`](retrace_core::LayoutArea), in pixels, and handles the pings and closes that
 //! the application sends through its connection.  A session can also be driven
 //! directly, without a view, which is how the crate is tested.
 //!

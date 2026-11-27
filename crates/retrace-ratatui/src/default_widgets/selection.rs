@@ -11,7 +11,7 @@ use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyEvent, MouseEvent};
 use ratatui::layout::{Direction, Position, Rect};
 use ratatui::style::Modifier;
-use retrace::{
+use retrace_core::{
     ElementId, ErrorReporter, IFACE_SELECTION, IFACE_SELECTION_GROUP, INPUT_VALUE, MSG_FOCUS,
     PROP_VALUE, PropValue, SLOT_LABEL, SLOT_MAIN,
 };

@@ -14,7 +14,7 @@ use std::sync::{Arc, Weak};
 
 use delegate_trait::delegate_trait;
 use parking_lot::Mutex;
-use retrace::{
+use retrace_core::{
     BuildContext, BuildResult, ComponentBase, ComponentImpl, ComponentImplDelegate,
     ContainerControl, DisplayControlExt, ElementUiHost, ErrorReporter, Fragment, MSG_KEY,
     Observable, PROP_TITLE, RetraceElementAppHandler, RwObservable, SiteRef, StandardDS,

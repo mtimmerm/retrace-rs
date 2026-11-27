@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use retrace::{DisplayControlExt, EncapsulatedComponent, SiteRef, StandardDS};
+use retrace_core::{DisplayControlExt, EncapsulatedComponent, SiteRef, StandardDS};
 use retrace_dioxus_webawesome::{
     NUMBER_INPUT_STYLE_SLIDER, NUMBER_INPUT_STYLE_SPINNER, SLIDER_PROP_STEP,
 };

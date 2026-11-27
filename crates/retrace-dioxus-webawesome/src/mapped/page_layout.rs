@@ -35,7 +35,7 @@ pub const PAGE_PROP_MAX_WIDTH: &str = "maxWidth";
 pub const PAGE_PROP_DISABLE_NAVIGATION_TOGGLE: &str = "disableNavigationToggle";
 
 /// Slot: the page's main content, `<wa-page>`'s default slot.
-pub const PAGE_SLOT_MAIN: &str = retrace::SLOT_MAIN;
+pub const PAGE_SLOT_MAIN: &str = retrace_core::SLOT_MAIN;
 
 /// Slot: the banner shown above the header.  It isn't shown when it has no content.
 pub const PAGE_SLOT_BANNER: &str = "banner";
@@ -133,12 +133,12 @@ pub fn render_page_layout(
     let element = element();
     rsx! {
         wa-page {
-            "class": retrace_dioxus::attribute(retrace_dioxus::join_words(&[retrace::PropValue::from("retrace-page"), element.prop(retrace_dioxus::PROP_CLASS)])),
-            "style": retrace_dioxus::attribute(retrace_dioxus::concat(&[retrace::PropValue::from("max-width: "), retrace_dioxus::css_length(&element.prop(PAGE_PROP_MAX_WIDTH)), retrace::PropValue::from(";")])),
+            "class": retrace_dioxus::attribute(retrace_dioxus::join_words(&[retrace_core::PropValue::from("retrace-page"), element.prop(retrace_dioxus::PROP_CLASS)])),
+            "style": retrace_dioxus::attribute(retrace_dioxus::concat(&[retrace_core::PropValue::from("max-width: "), retrace_dioxus::css_length(&element.prop(PAGE_PROP_MAX_WIDTH)), retrace_core::PropValue::from(";")])),
             "mobile-breakpoint": retrace_dioxus::attribute(element.prop(PAGE_PROP_MOBILE_BREAKPOINT)),
             "navigation-placement": retrace_dioxus::attribute(element.prop(PAGE_PROP_NAVIGATION_PLACEMENT)),
             "disable-sticky": retrace_dioxus::attribute(element.prop(PAGE_PROP_DISABLE_STICKY)),
-            "disable-navigation-toggle": retrace_dioxus::attribute(if retrace_dioxus::truthy(&element.prop(PAGE_PROP_DISABLE_NAVIGATION_TOGGLE)) { retrace::PropValue::from("") } else { retrace::PropValue::Null }),
+            "disable-navigation-toggle": retrace_dioxus::attribute(if retrace_dioxus::truthy(&element.prop(PAGE_PROP_DISABLE_NAVIGATION_TOGGLE)) { retrace_core::PropValue::from("") } else { retrace_core::PropValue::Null }),
             if !element.slot(PAGE_SLOT_BANNER).is_empty() {
                 div {
                     "slot": "banner",
@@ -223,7 +223,7 @@ pub fn render_page_layout(
                     {element.slot(PAGE_SLOT_FOOTER).render()}
                 }
             }
-            {element.slot(retrace::SLOT_MAIN).render()}
+            {element.slot(retrace_core::SLOT_MAIN).render()}
         }
     }
 }
@@ -234,7 +234,7 @@ pub(crate) fn register(registration: &mut dyn retrace_dioxus::DioxusAppRegistrat
     crate::assets::install_component(registration, "page");
     for style in PAGE_STYLES {
         registration.register(
-            retrace::IFACE_CONTAINER,
+            retrace_core::IFACE_CONTAINER,
             style,
             Arc::new(render_page_layout),
         );

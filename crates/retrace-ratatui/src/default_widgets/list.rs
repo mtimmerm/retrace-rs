@@ -7,7 +7,7 @@ use parking_lot::Mutex;
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyEvent, MouseEvent};
 use ratatui::layout::{Direction, Position, Rect};
-use retrace::{ElementId, ErrorReporter, IFACE_LIST, SLOT_MAIN};
+use retrace_core::{ElementId, ErrorReporter, IFACE_LIST, SLOT_MAIN};
 
 use super::spacing::{inner_area, inner_width, outer_height, outer_width};
 use super::theme::Theme;

@@ -14,7 +14,7 @@ pub const DISPLAY_STYLE_QR_CODE: &str = "qr-code";
 pub const QR_CODE_STYLES: [&str; 1] = [DISPLAY_STYLE_QR_CODE];
 
 /// The property for the text that a QR code encodes, like a URL.
-pub const QR_CODE_PROP_VALUE: &str = retrace::PROP_VALUE;
+pub const QR_CODE_PROP_VALUE: &str = retrace_core::PROP_VALUE;
 
 /// The property for a description of a QR code for assistive technologies.  Its
 /// value is used unless this is set.
@@ -92,6 +92,6 @@ pub fn render_qr_code(
 pub(crate) fn register(registration: &mut dyn retrace_dioxus::DioxusAppRegistration) {
     crate::assets::install_component(registration, "qr-code");
     for style in QR_CODE_STYLES {
-        registration.register(retrace::IFACE_DISPLAY, style, Arc::new(render_qr_code));
+        registration.register(retrace_core::IFACE_DISPLAY, style, Arc::new(render_qr_code));
     }
 }

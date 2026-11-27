@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use dioxus::core::{DynamicNode, Template, TemplateNode, VComponent, VText};
 use dioxus::prelude::*;
-use retrace::{ElementAppHandler, ElementAppUpdateSink, ElementId, ErrorReporter, PropValue};
+use retrace_core::{ElementAppHandler, ElementAppUpdateSink, ElementId, ErrorReporter, PropValue};
 
 use crate::dom_events::DomEventHandler;
 use crate::renderer::Registration;
@@ -271,7 +271,7 @@ impl DioxusElement {
     }
 
     /// Report a changed value to the application: normally the element's own value,
-    /// named [`INPUT_VALUE`](retrace::INPUT_VALUE).
+    /// named [`INPUT_VALUE`](retrace_core::INPUT_VALUE).
     pub fn send_value(&self, name: &str, value: &PropValue<'_>) {
         self.route_input(&mut |handler, sink| {
             handler.handle_input_value(self.id, sink, name, value)
@@ -285,8 +285,8 @@ impl DioxusElement {
     /// it back, that is a change that is rendered.
     ///
     /// For example, an expander's renderer that reports the user expanding it, with
-    /// [`INPUT_EXPAND`](retrace::INPUT_EXPAND), records that its
-    /// [`expanded`](retrace::PROP_EXPANDED) property is `true`.
+    /// [`INPUT_EXPAND`](retrace_core::INPUT_EXPAND), records that its
+    /// [`expanded`](retrace_core::PROP_EXPANDED) property is `true`.
     pub fn set_user_prop(&self, name: &str, value: &PropValue<'_>) {
         self.update_prop(name, value);
     }
@@ -301,7 +301,7 @@ impl DioxusElement {
 
     /// Take the ad-hoc messages that the application's control has sent the element
     /// (see
-    /// [`ElementAppUpdateSink::send_element_message`](retrace::ElementAppUpdateSink::send_element_message))
+    /// [`ElementAppUpdateSink::send_element_message`](retrace_core::ElementAppUpdateSink::send_element_message))
     /// since they were last taken, in order.
     ///
     /// A message notifies the element's signal, so whatever read it renders again and
@@ -555,7 +555,7 @@ mod tests {
     use super::*;
     use crate::{AppSession, DioxusAppRegistration, DioxusAppUiHost};
     use dioxus::core::NoOpMutations;
-    use retrace::{
+    use retrace_core::{
         ElementAppConnection, ElementContentProvider, ElementContentSink, LayoutArea,
         PROP_EXPANDED, SLOT_MAIN, TARGET_ID_ROOT,
     };

@@ -5,7 +5,9 @@
 
 use std::sync::Arc;
 
-use retrace::{DisplayControlExt, EncapsulatedComponent, SelectionControlExt, SiteRef, StandardDS};
+use retrace_core::{
+    DisplayControlExt, EncapsulatedComponent, SelectionControlExt, SiteRef, StandardDS,
+};
 use retrace_dioxus_webawesome::{
     BUTTON_STYLE_BRAND_S, CARD_PROP_APPEARANCE, CARD_PROP_ORIENTATION, CARD_SLOT_FOOTER,
     CARD_SLOT_HEADER, CARD_SLOT_MEDIA, CONTAINER_STYLE_CARD,

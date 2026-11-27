@@ -15,10 +15,10 @@ pub const SELECTION_STYLE_SEGMENTED: &str = "segmented";
 pub const SEGMENTED_STYLES: [&str; 1] = [SELECTION_STYLE_SEGMENTED];
 
 /// The property `id` of a `selection` widget, passed on to the `value` attribute.
-pub const SEGMENTED_PROP_ID: &str = retrace::PROP_ID;
+pub const SEGMENTED_PROP_ID: &str = retrace_core::PROP_ID;
 
 /// The property `value` of a `selection` widget, passed on to the `data-retrace-checked` attribute.
-pub const SEGMENTED_PROP_VALUE: &str = retrace::PROP_VALUE;
+pub const SEGMENTED_PROP_VALUE: &str = retrace_core::PROP_VALUE;
 
 /// Renders an option of a selection group as a `<wa-radio>` button, joined to the others
 /// in a [`<wa-radio-group>`](crate::render_segmented_group): the `segmented` style
@@ -47,14 +47,14 @@ pub fn render_segmented(
         let Some(checked) = value.as_bool() else {
             return;
         };
-        let value = retrace::PropValue::from(checked);
+        let value = retrace_core::PropValue::from(checked);
         element.set_user_prop(SEGMENTED_PROP_VALUE, &value);
-        if element.listens_for(retrace::INPUT_VALUE) {
-            element.send_value(retrace::INPUT_VALUE, &value);
+        if element.listens_for(retrace_core::INPUT_VALUE) {
+            element.send_value(retrace_core::INPUT_VALUE, &value);
         }
     });
     let enabled = element
-        .prop(retrace::PROP_ENABLED)
+        .prop(retrace_core::PROP_ENABLED)
         .as_bool()
         .unwrap_or(true);
     let on_focus = element.clone();
@@ -67,19 +67,19 @@ pub fn render_segmented(
             "value": retrace_dioxus::attribute(element.prop(SEGMENTED_PROP_ID)),
             "data-retrace-checked": retrace_dioxus::truthy(&element.prop(SEGMENTED_PROP_VALUE)),
             "disabled": !enabled,
-            "aria-description": retrace_dioxus::attribute(retrace_dioxus::slot_value(&element, retrace::SLOT_DESCRIPTION)),
+            "aria-description": retrace_dioxus::attribute(retrace_dioxus::slot_value(&element, retrace_core::SLOT_DESCRIPTION)),
             onfocus: move |_: FocusEvent| {
-                if on_focus.listens_for(retrace::INPUT_FOCUS) {
-                    on_focus.send_event(retrace::INPUT_FOCUS);
+                if on_focus.listens_for(retrace_core::INPUT_FOCUS) {
+                    on_focus.send_event(retrace_core::INPUT_FOCUS);
                 }
             },
             onblur: move |_: FocusEvent| {
-                if on_blur.listens_for(retrace::INPUT_BLUR) {
-                    on_blur.send_event(retrace::INPUT_BLUR);
+                if on_blur.listens_for(retrace_core::INPUT_BLUR) {
+                    on_blur.send_event(retrace_core::INPUT_BLUR);
                 }
             },
-            {element.slot(retrace::SLOT_ICON).render()}
-            {element.slot(retrace::SLOT_LABEL).render()}
+            {element.slot(retrace_core::SLOT_ICON).render()}
+            {element.slot(retrace_core::SLOT_LABEL).render()}
         }
     }
 }
@@ -89,6 +89,10 @@ pub fn render_segmented(
 pub(crate) fn register(registration: &mut dyn retrace_dioxus::DioxusAppRegistration) {
     crate::assets::install_component(registration, "radio");
     for style in SEGMENTED_STYLES {
-        registration.register(retrace::IFACE_SELECTION, style, Arc::new(render_segmented));
+        registration.register(
+            retrace_core::IFACE_SELECTION,
+            style,
+            Arc::new(render_segmented),
+        );
     }
 }

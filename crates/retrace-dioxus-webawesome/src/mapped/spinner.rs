@@ -34,6 +34,6 @@ pub fn render_spinner(
 pub(crate) fn register(registration: &mut dyn retrace_dioxus::DioxusAppRegistration) {
     crate::assets::install_component(registration, "spinner");
     for style in SPINNER_STYLES {
-        registration.register(retrace::IFACE_DISPLAY, style, Arc::new(render_spinner));
+        registration.register(retrace_core::IFACE_DISPLAY, style, Arc::new(render_spinner));
     }
 }

@@ -1,4 +1,4 @@
-//! Behavioural tests for the `retrace::core` module, exercised through a miniature
+//! Behavioural tests for the `retrace_core::core` module, exercised through a miniature
 //! presenter: a build context that counts refresh requests and collects reported
 //! errors, a completion context, and a render target that collects text.
 
@@ -6,7 +6,7 @@ use std::error::Error;
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use retrace::*;
+use retrace_core::*;
 
 /// Inspecting and filling positions directly, as these tests do.  Components use
 /// `reuse_or_set` instead.

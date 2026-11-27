@@ -3,7 +3,7 @@
 //! See the crate documentation for an overview.
 
 use ratatui::layout::Rect;
-use retrace::PropValue;
+use retrace_core::PropValue;
 
 use crate::widget::{SlotItem, TerminalMetrics};
 

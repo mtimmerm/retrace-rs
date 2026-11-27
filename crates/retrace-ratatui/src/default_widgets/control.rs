@@ -4,7 +4,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
-use retrace::{INPUT_BLUR, INPUT_FOCUS, PROP_ENABLED};
+use retrace_core::{INPUT_BLUR, INPUT_FOCUS, PROP_ENABLED};
 
 use crate::widget::{ElementWidgetBase, FocusEvent, FocusEventKind, WidgetEvent, WidgetInput};
 

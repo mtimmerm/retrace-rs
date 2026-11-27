@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use delegate_trait::delegate_trait;
 use parking_lot::Mutex;
-use retrace::{
+use retrace_core::{
     BuildResult, ComponentBase, ComponentImpl, ComponentImplDelegate, DisplayControlExt,
     EncapsulatedComponent, SelectionControlExt, SiteRef, StandardDS, refresh_lock,
 };

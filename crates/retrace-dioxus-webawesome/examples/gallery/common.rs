@@ -9,13 +9,13 @@
 //! the layouts and controls the demos use over and over.
 //!
 //! Each demo is a component: a struct implementing
-//! [`EncapsulatedComponent`](retrace::EncapsulatedComponent), made with the design
+//! [`EncapsulatedComponent`](retrace_core::EncapsulatedComponent), made with the design
 //! system it builds with.  A component is a factory: its `at` method puts UI at a site,
 //! and since the component is shared, it holds no state of the UI it makes.  Most demos
 //! need none, so `at` builds their UI directly: a sentence about the widget, then a
 //! column of sections.  A demo with state of its own (the button demo) puts a component
 //! *instance* at the site instead: a node implementing
-//! [`ComponentImpl`](retrace::ComponentImpl), which holds the state and whose `build`
+//! [`ComponentImpl`](retrace_core::ComponentImpl), which holds the state and whose `build`
 //! procedure builds the UI.
 //!
 //! The demos show the widgets of `retrace-dioxus-webawesome`, and the standard
@@ -72,11 +72,11 @@
 //! - **Your own state, and when to refresh.**  When a control receives input, the build
 //!   procedure that made it runs again, to see it.  State that no control holds, like a
 //!   count of clicks, belongs to a component *instance* (see above), in a `Mutex` locked
-//!   with [`refresh_lock`](retrace::refresh_lock).  Changing it through the lock asks
+//!   with [`refresh_lock`](retrace_core::refresh_lock).  Changing it through the lock asks
 //!   for another build, which is only needed because whatever was built from it earlier
 //!   in this build is out of date.  State that the whole app shares, like
 //!   [`GalleryDS::dark`], belongs to the design system, as an
-//!   [`Observable`](retrace::Observable): a build procedure that reads it with its
+//!   [`Observable`](retrace_core::Observable): a build procedure that reads it with its
 //!   context's refresh listener is built again when it changes.
 //! - **Properties are sent, not compared.**  `set_prop` (or `set_str`, and so on) sends
 //!   its value on every build; `init_prop` only when the element is created.  Use
@@ -96,7 +96,7 @@
 
 use std::sync::{Arc, Weak};
 
-use retrace::{
+use retrace_core::{
     ButtonControl, ComponentBase, ComponentImpl, DisplayControlExt, Fragment, InputControl,
     RwObservable, SelectionControl, SiteRef, StandardDS, StandardDSComponents, StandardDSProvider,
     StandardDSProviderDelegate, StandardElementDS, StringControl,
@@ -297,7 +297,7 @@ impl GalleryDS {
     }
 
     /// A row of buttons choosing one of `choices`.  Read the choice with
-    /// [`first_chosen`](retrace::SelectionControlExt::first_chosen).
+    /// [`first_chosen`](retrace_core::SelectionControlExt::first_chosen).
     pub fn choice_field(
         &self,
         site: SiteRef,

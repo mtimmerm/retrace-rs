@@ -5,7 +5,7 @@
 //! See the crate documentation for an overview.
 
 use dioxus::prelude::*;
-use retrace::{
+use retrace_core::{
     INPUT_BLUR, INPUT_CLICK, INPUT_FOCUS, PROP_ENABLED, SLOT_BADGE, SLOT_ICON, SLOT_LABEL,
     SLOT_MAIN,
 };
@@ -26,7 +26,7 @@ pub const PROP_HREF: &str = "href";
 /// [`href`](PROP_HREF).
 pub const CONTAINER_STYLE_LINK: &str = "link";
 
-/// The style of the [`button`](retrace::IFACE_BUTTON) that is a link, an `<a>` that acts
+/// The style of the [`button`](retrace_core::IFACE_BUTTON) that is a link, an `<a>` that acts
 /// as a button: see [`render_link_button`].
 pub const BUTTON_STYLE_LINK: &str = "link";
 
@@ -100,7 +100,7 @@ pub fn render_link(_iface: &str, _style: &str, element: ReadSignal<ElementRef>) 
 /// Renders a button that is a link: an `<a>` that acts as a button
 /// (`role="button"`), showing its icon, label, and badge slots, in that order, with
 /// its [`class`](crate::PROP_CLASS) and [`style`](PROP_STYLE).  A click, or Enter or
-/// Space while it has the focus, reports [`INPUT_CLICK`](retrace::INPUT_CLICK), rather
+/// Space while it has the focus, reports [`INPUT_CLICK`](retrace_core::INPUT_CLICK), rather
 /// than going anywhere.  Its `href` is an inert `#`, which makes it look and behave
 /// like a link (with the pointer cursor, taking the focus, and clicked by Enter), but
 /// the click doesn't follow it.

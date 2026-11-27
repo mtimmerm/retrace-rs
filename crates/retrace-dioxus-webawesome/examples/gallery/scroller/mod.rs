@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use retrace::{DisplayControlExt, EncapsulatedComponent, SiteRef, StandardDS};
+use retrace_core::{DisplayControlExt, EncapsulatedComponent, SiteRef, StandardDS};
 use retrace_dioxus::PROP_GAP;
 use retrace_dioxus_webawesome::{
     CARD_SLOT_HEADER, CONTAINER_STYLE_CARD, CONTAINER_STYLE_SCROLLER,

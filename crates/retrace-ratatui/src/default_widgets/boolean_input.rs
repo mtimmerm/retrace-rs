@@ -6,7 +6,7 @@ use delegate_trait::delegate_trait;
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyEvent, MouseEvent};
 use ratatui::layout::{Position, Rect};
-use retrace::{
+use retrace_core::{
     ElementId, ErrorReporter, IFACE_BOOLEAN_INPUT, INPUT_VALUE, MSG_FOCUS, PROP_VALUE, PropValue,
 };
 

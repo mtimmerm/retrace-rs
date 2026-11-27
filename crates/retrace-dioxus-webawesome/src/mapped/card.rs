@@ -23,7 +23,7 @@ pub const CARD_PROP_APPEARANCE: &str = "appearance";
 pub const CARD_PROP_ORIENTATION: &str = "orientation";
 
 /// Slot: the card's main content, `<wa-card>`'s default slot.
-pub const CARD_SLOT_MAIN: &str = retrace::SLOT_MAIN;
+pub const CARD_SLOT_MAIN: &str = retrace_core::SLOT_MAIN;
 
 /// Slot: media, like an image, shown at the start of the card.
 pub const CARD_SLOT_MEDIA: &str = "media";
@@ -119,6 +119,6 @@ pub fn render_card(
 pub(crate) fn register(registration: &mut dyn retrace_dioxus::DioxusAppRegistration) {
     crate::assets::install_component(registration, "card");
     for style in CARD_STYLES {
-        registration.register(retrace::IFACE_CONTAINER, style, Arc::new(render_card));
+        registration.register(retrace_core::IFACE_CONTAINER, style, Arc::new(render_card));
     }
 }

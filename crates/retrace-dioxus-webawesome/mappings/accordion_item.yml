@@ -7,7 +7,7 @@ doc: |-
   label slot is the heading, and the main slot is the content.  The description slot
   isn't shown.
 
-  The item is expanded when its element's [`expanded`](retrace::PROP_EXPANDED)
+  The item is expanded when its element's [`expanded`](retrace_core::PROP_EXPANDED)
   property is `true`, and disabled when its element isn't enabled, and the
   [`class`](retrace_dioxus::PROP_CLASS) is the `wa-accordion-item`'s.  The user's
   expanding and collapsing it is reported when the application listens for it.  The

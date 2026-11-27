@@ -7,7 +7,9 @@
 
 use std::sync::Arc;
 
-use retrace::{DisplayControlExt, EncapsulatedComponent, SelectionControlExt, SiteRef, StandardDS};
+use retrace_core::{
+    DisplayControlExt, EncapsulatedComponent, SelectionControlExt, SiteRef, StandardDS,
+};
 use retrace_dioxus_webawesome::{
     ACCORDION_PROP_APPEARANCE, ACCORDION_PROP_ICON_PLACEMENT, EXPANDER_GROUP_STYLE_ACCORDION,
 };

@@ -8,7 +8,7 @@ use parking_lot::Mutex;
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, MouseEvent};
 use ratatui::layout::{Direction, Position, Rect};
-use retrace::{
+use retrace_core::{
     ElementId, ErrorReporter, IFACE_PAGE, INPUT_VALUE, PROP_PAGE_COUNT, PROP_PAGE_NUMBER,
     PropValue, SLOT_CURRENT_PAGE,
 };

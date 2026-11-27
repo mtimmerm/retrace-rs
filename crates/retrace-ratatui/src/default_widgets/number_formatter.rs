@@ -6,7 +6,7 @@ use std::sync::Arc;
 use delegate_trait::delegate_trait;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use retrace::{
+use retrace_core::{
     ElementId, ErrorReporter, IFACE_NUMBER_FORMATTER, PROP_MAX_VALUE, PROP_MIN_VALUE, PROP_VALUE,
 };
 

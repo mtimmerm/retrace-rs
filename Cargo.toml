@@ -5,15 +5,17 @@ members = ["crates/*"]
 # Fields shared by every crate in the workspace; a crate inherits one with
 # `field.workspace = true`.
 [workspace.package]
-version = "0.1.0"
+version = "0.0.1"
 edition = "2024"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/mtimmerm/retrace-rs"
 # Trait upcasting (`&dyn Node` -> `&dyn Any`) and `if let` chains are used.
 rust-version = "1.88"
 
 # Dependency versions shared by the crates, so that they stay consistent.
 [workspace.dependencies]
-retrace = { path = "crates/retrace", version = "0.1.0" }
-retrace-dioxus = { path = "crates/retrace-dioxus", version = "0.1.0" }
+retrace-core = { path = "crates/retrace-core", version = "0.0.1" }
+retrace-dioxus = { path = "crates/retrace-dioxus", version = "0.0.1" }
 delegate-trait = "1.0.0"
 # Small, non-poisoning mutexes for the interior mutability of nodes and sites.
 parking_lot = "0.12"

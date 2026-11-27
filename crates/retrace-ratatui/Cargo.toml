@@ -3,12 +3,15 @@ name = "retrace-ratatui"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
 description = "Retrace-based development of ratatui terminal UIs: a ratatui presenter for the Retrace UI framework"
 keywords = ["ui", "tui", "ratatui", "immediate-mode", "framework"]
 categories = ["command-line-interface"]
 
 [dependencies]
-retrace.workspace = true
+retrace-core.workspace = true
 ratatui.workspace = true
 delegate-trait.workspace = true
 parking_lot.workspace = true

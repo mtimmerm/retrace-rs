@@ -19,7 +19,7 @@ use dioxus::desktop::{
     use_wry_event_handler,
 };
 use dioxus::prelude::*;
-use retrace::{ElementId, INPUT_REMOVE, MSG_FOCUS};
+use retrace_core::{ElementId, INPUT_REMOVE, MSG_FOCUS};
 
 use crate::app_root::{APP_ROOT_CLASS, AppRoot};
 use crate::assets::{APP_CLASS, APP_STYLE, AssetsRef};

@@ -1,6 +1,6 @@
 //! Tests of the card, rendered to HTML with `dioxus-ssr`.
 
-use retrace::{StandardDS, StandardElementDS};
+use retrace_core::{StandardDS, StandardElementDS};
 use retrace_dioxus::PROP_CLASS;
 use retrace_dioxus_webawesome::{
     CARD_PROP_APPEARANCE, CARD_PROP_ORIENTATION, CARD_SLOT_FOOTER, CARD_SLOT_HEADER, CARD_SLOTS,

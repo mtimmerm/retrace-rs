@@ -5,15 +5,15 @@
 //! the standard design system, and this crate presents it in the terminal.
 //!
 //! It is a *presenter* in Retrace terms, the other side of the
-//! [element protocol](retrace#the-element-protocol).  The element protocol implies a
+//! [element protocol](retrace_core#the-element-protocol).  The element protocol implies a
 //! retained-mode UI while ratatui is immediate mode, so the crate keeps the tree of
-//! elements that a [`RetraceElementAppHandler`](retrace::RetraceElementAppHandler) creates through the
+//! elements that a [`RetraceElementAppHandler`](retrace_core::RetraceElementAppHandler) creates through the
 //! protocol, as [`ElementWidget`]s, and draws it with ratatui every frame.
 //!
 //! The sections below cover:
 //!
 //! - [The host](#the-host): [`RatatuiUiHost`], the
-//!   [`ElementUiHost`](retrace::ElementUiHost) whose `run` runs the whole application on
+//!   [`ElementUiHost`](retrace_core::ElementUiHost) whose `run` runs the whole application on
 //!   a crossterm terminal, and the [`AppSession`] it drives, which can also be driven
 //!   directly for testing.
 //! - [Element widgets](#element-widgets): [`ElementWidget`] and the
@@ -34,8 +34,8 @@
 //!
 //! # The host
 //!
-//! [`RatatuiUiHost`] is the [`ElementUiHost`](retrace::ElementUiHost) of this crate.  Its
-//! [`run`](retrace::ElementUiHost::run)
+//! [`RatatuiUiHost`] is the [`ElementUiHost`](retrace_core::ElementUiHost) of this crate.  Its
+//! [`run`](retrace_core::ElementUiHost::run)
 //! sets the terminal up with crossterm, creates an [`AppSession`] for the application,
 //! and processes messages until the app is closed.  The session is also usable on its
 //! own, with any ratatui backend, which is how the crate is tested.
@@ -55,12 +55,12 @@
 //! move the focus forward and back in tab order, and the arrow keys move it in their
 //! direction, towards the element best aligned with the current focus center.  A move
 //! that runs off the end starts again from the beginning.  When the application asks a
-//! control or a window to take the focus (a [`MSG_FOCUS`](retrace::MSG_FOCUS) message),
+//! control or a window to take the focus (a [`MSG_FOCUS`](retrace_core::MSG_FOCUS) message),
 //! the widget asks for it through its [`ElementWidgetControlContext`], and once the
 //! update is done the host moves it there with a [`Target`](FocusEventKind::Target)
 //! focus change.  What an element does with
 //! input is up to its widget; the input the widgets generate in response (such as
-//! [`INPUT_CLICK`](retrace::INPUT_CLICK)) is delivered to the application.
+//! [`INPUT_CLICK`](retrace_core::INPUT_CLICK)) is delivered to the application.
 //!
 //! The root takes the input that its windows don't consume, like any window (see
 //! [`Window`](default_widgets::Window)): an app's renderer listens for clicks and key

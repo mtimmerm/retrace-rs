@@ -1,6 +1,6 @@
 //! Tests of the inputs, rendered to HTML with `dioxus-ssr`.
 
-use retrace::{DisplayControlExt, StandardDS, StandardElementDS};
+use retrace_core::{DisplayControlExt, StandardDS, StandardElementDS};
 use retrace_dioxus_webawesome::{
     BOOLEAN_INPUT_STYLE_CHECKBOX, BOOLEAN_INPUT_STYLE_SWITCH, INPUT_PROP_APPEARANCE,
     INPUT_PROP_PILL, INPUT_PROP_SIZE, NUMBER_INPUT_STYLE_SLIDER, NUMBER_INPUT_STYLE_SPINNER,

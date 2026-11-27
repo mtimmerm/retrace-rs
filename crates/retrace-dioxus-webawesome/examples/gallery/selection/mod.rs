@@ -7,7 +7,9 @@
 
 use std::sync::Arc;
 
-use retrace::{DisplayControlExt, EncapsulatedComponent, SelectionControlExt, SiteRef, StandardDS};
+use retrace_core::{
+    DisplayControlExt, EncapsulatedComponent, SelectionControlExt, SiteRef, StandardDS,
+};
 use retrace_dioxus_webawesome::{
     RADIO_GROUP_PROP_ORIENTATION, RADIO_GROUP_PROP_SIZE, SEGMENTED_GROUP_PROP_ORIENTATION,
     SEGMENTED_GROUP_PROP_SIZE, SELECTION_GROUP_STYLE_RADIO, SELECTION_GROUP_STYLE_SEGMENTED,

@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, Weak};
 
 use common::*;
 use delegate_trait::delegate_trait;
-use retrace::*;
+use retrace_core::*;
 
 mod common;
 

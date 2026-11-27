@@ -17,7 +17,7 @@ use ratatui::crossterm::execute;
 use ratatui::crossterm::terminal::SetTitle;
 use ratatui::layout::Rect;
 use ratatui::{DefaultTerminal, Terminal, Viewport};
-use retrace::{
+use retrace_core::{
     ElementAppConnection, ElementAppHandler, ElementId, ElementUiHost, ErrorReporter, INPUT_PONG,
     TARGET_ID_ROOT,
 };
@@ -42,7 +42,7 @@ pub enum Message {
     /// an [`INPUT_PONG`] event.
     Ping(ElementId),
     /// Move the focus to an element, which the application asked to take it with a
-    /// [`MSG_FOCUS`](retrace::MSG_FOCUS) message.  The session queues these itself,
+    /// [`MSG_FOCUS`](retrace_core::MSG_FOCUS) message.  The session queues these itself,
     /// after the update that asked: see [`FocusEventKind::Target`].
     FocusRequest(ElementId),
     /// Close the app.
@@ -155,7 +155,7 @@ impl<B: Backend> AppSession<B> {
         self.closed
     }
 
-    /// The app's title: the root's [`title`](retrace::PROP_TITLE) property, if it is set.  On a
+    /// The app's title: the root's [`title`](retrace_core::PROP_TITLE) property, if it is set.  On a
     /// real terminal, the host shows it as the terminal's title.
     pub fn title(&self) -> Option<String> {
         self.tree.app_root().title()

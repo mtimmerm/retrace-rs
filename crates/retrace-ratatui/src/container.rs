@@ -267,7 +267,10 @@ impl Children {
     /// Blur the focused child, if there is one: none has the focus afterwards.  Any input
     /// the blur generates is added to `inputs`.  Returns whether the blur invalidated
     /// the child's layout constraints.
-    pub fn blur(&self, inputs: &mut Vec<(retrace::ElementId, crate::widget::WidgetInput)>) -> bool {
+    pub fn blur(
+        &self,
+        inputs: &mut Vec<(retrace_core::ElementId, crate::widget::WidgetInput)>,
+    ) -> bool {
         let previous = self.focused.lock().take();
         match previous {
             Some(previous) => {
@@ -290,7 +293,7 @@ impl Children {
     fn focus_on(
         &self,
         child: &Arc<dyn ElementWidget>,
-        inputs: &mut Vec<(retrace::ElementId, crate::widget::WidgetInput)>,
+        inputs: &mut Vec<(retrace_core::ElementId, crate::widget::WidgetInput)>,
     ) -> bool {
         let previous = self.focused.lock().replace(child.clone());
         match previous {

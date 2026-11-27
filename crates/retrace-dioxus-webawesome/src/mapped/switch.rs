@@ -14,10 +14,10 @@ pub const BOOLEAN_INPUT_STYLE_SWITCH: &str = "switch";
 pub const SWITCH_STYLES: [&str; 1] = [BOOLEAN_INPUT_STYLE_SWITCH];
 
 /// The property `value` of a `booleanInput` widget, passed on to the `checked` attribute.
-pub const SWITCH_PROP_VALUE: &str = retrace::PROP_VALUE;
+pub const SWITCH_PROP_VALUE: &str = retrace_core::PROP_VALUE;
 
 /// The property `required` of a `booleanInput` widget, passed on to the `required` attribute.
-pub const SWITCH_PROP_REQUIRED: &str = retrace::PROP_REQUIRED;
+pub const SWITCH_PROP_REQUIRED: &str = retrace_core::PROP_REQUIRED;
 
 /// The property for a switch's size: `xs`, `s`, `m` (the default), `l`, or `xl`.
 pub const SWITCH_PROP_SIZE: &str = "size";
@@ -50,14 +50,14 @@ pub fn render_switch(
         let Some(checked) = value.as_bool() else {
             return;
         };
-        let value = retrace::PropValue::from(checked);
+        let value = retrace_core::PropValue::from(checked);
         element.set_user_prop(SWITCH_PROP_VALUE, &value);
-        if element.listens_for(retrace::INPUT_VALUE) {
-            element.send_value(retrace::INPUT_VALUE, &value);
+        if element.listens_for(retrace_core::INPUT_VALUE) {
+            element.send_value(retrace_core::INPUT_VALUE, &value);
         }
     });
     let enabled = element
-        .prop(retrace::PROP_ENABLED)
+        .prop(retrace_core::PROP_ENABLED)
         .as_bool()
         .unwrap_or(true);
     let on_focus = element.clone();
@@ -70,29 +70,29 @@ pub fn render_switch(
             "required": retrace_dioxus::attribute(element.prop(SWITCH_PROP_REQUIRED)),
             "disabled": !enabled,
             "size": retrace_dioxus::attribute(element.prop(SWITCH_PROP_SIZE)),
-            "title": retrace_dioxus::attribute(retrace_dioxus::slot_value(&element, retrace::SLOT_DESCRIPTION)),
+            "title": retrace_dioxus::attribute(retrace_dioxus::slot_value(&element, retrace_core::SLOT_DESCRIPTION)),
             onfocus: move |_: FocusEvent| {
-                if on_focus.listens_for(retrace::INPUT_FOCUS) {
-                    on_focus.send_event(retrace::INPUT_FOCUS);
+                if on_focus.listens_for(retrace_core::INPUT_FOCUS) {
+                    on_focus.send_event(retrace_core::INPUT_FOCUS);
                 }
             },
             onblur: move |_: FocusEvent| {
-                if on_blur.listens_for(retrace::INPUT_BLUR) {
-                    on_blur.send_event(retrace::INPUT_BLUR);
+                if on_blur.listens_for(retrace_core::INPUT_BLUR) {
+                    on_blur.send_event(retrace_core::INPUT_BLUR);
                 }
             },
-            {element.slot(retrace::SLOT_LABEL).render()}
-            if !element.slot(retrace::SLOT_HELP).is_empty() {
+            {element.slot(retrace_core::SLOT_LABEL).render()}
+            if !element.slot(retrace_core::SLOT_HELP).is_empty() {
                 span {
                     "slot": "hint",
-                    {element.slot(retrace::SLOT_HELP).render()}
+                    {element.slot(retrace_core::SLOT_HELP).render()}
                 }
             }
-            if !element.slot(retrace::SLOT_ERROR).is_empty() {
+            if !element.slot(retrace_core::SLOT_ERROR).is_empty() {
                 span {
                     "slot": "hint",
                     "class": "retrace-error",
-                    {element.slot(retrace::SLOT_ERROR).render()}
+                    {element.slot(retrace_core::SLOT_ERROR).render()}
                 }
             }
         }
@@ -104,6 +104,10 @@ pub fn render_switch(
 pub(crate) fn register(registration: &mut dyn retrace_dioxus::DioxusAppRegistration) {
     crate::assets::install_component(registration, "switch");
     for style in SWITCH_STYLES {
-        registration.register(retrace::IFACE_BOOLEAN_INPUT, style, Arc::new(render_switch));
+        registration.register(
+            retrace_core::IFACE_BOOLEAN_INPUT,
+            style,
+            Arc::new(render_switch),
+        );
     }
 }

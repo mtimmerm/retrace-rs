@@ -13,7 +13,7 @@ use ratatui::crossterm::event::{
 };
 use ratatui::layout::Position;
 use ratatui::style::Modifier;
-use retrace::{
+use retrace_core::{
     BuildContext, BuildResult, ComponentBase, ComponentImpl, ComponentImplDelegate,
     DisplayControlExt, DisplayOnlyElementNode, ElementControl, ElementNodeImpl,
     EncapsulatedComponent, ErrorReporter, MSG_KEY, RetraceElementAppHandler, SLOT_MAIN, SLOT_TITLE,

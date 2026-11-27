@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use delegate_trait::delegate_trait;
-use retrace::*;
+use retrace_core::*;
 
 // ---------------------------------------------------------------------------
 // Fake presenter

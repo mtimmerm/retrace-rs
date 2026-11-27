@@ -10,7 +10,7 @@ use ratatui::crossterm::event::{KeyEvent, MouseEvent};
 use ratatui::layout::{Direction, Position, Rect};
 use ratatui::text::Span;
 use ratatui::widgets::{Block, Widget};
-use retrace::{ElementId, ErrorReporter, IFACE_CONTAINER, SLOT_MAIN, SLOT_TITLE};
+use retrace_core::{ElementId, ErrorReporter, IFACE_CONTAINER, SLOT_MAIN, SLOT_TITLE};
 
 use super::spacing::{inner_width, outer_height, outer_width};
 use super::text::slot_text;

@@ -4,7 +4,7 @@
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use retrace::{PROP_REQUIRED, SLOT_ERROR, SLOT_HELP, SLOT_LABEL};
+use retrace_core::{PROP_REQUIRED, SLOT_ERROR, SLOT_HELP, SLOT_LABEL};
 
 use super::text::{longest_line, render_wrapped, slot_text, wrapped_height, wrapped_width};
 use super::theme::Theme;

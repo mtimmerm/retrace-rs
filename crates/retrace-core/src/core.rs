@@ -439,8 +439,8 @@ impl<'a> SiteRef<'a> {
     /// # use std::sync::Arc;
     /// # use std::sync::atomic::{AtomicBool, Ordering};
     /// # use parking_lot::Mutex;
-    /// # use retrace::*;
-    /// # use retrace::{FlexObject, InterfaceKey};
+    /// # use retrace_core::*;
+    /// # use retrace_core::{FlexObject, InterfaceKey};
     /// struct Label { text: Mutex<String>, changed: AtomicBool }
     /// impl Label {
     ///     fn reset(&self, text: &str) {

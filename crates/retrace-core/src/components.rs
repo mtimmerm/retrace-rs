@@ -175,7 +175,7 @@ impl EncapsulatedComponent for ComponentChildSite {
 /// ```
 /// # use std::sync::Arc;
 /// # use parking_lot::Mutex;
-/// # use retrace::*;
+/// # use retrace_core::*;
 /// # use delegate_trait::delegate_trait;
 /// #[delegate_trait(ComponentImplDelegate)]
 /// struct Greeting {

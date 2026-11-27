@@ -23,12 +23,12 @@ use serde::Deserialize;
 /// - A property (in a `prop` expression, or an event's
 ///   [`set_prop`](EventMapping::set_prop)) is one of the [`props`](Self::props)' keys,
 ///   or else the name of a property, such as `value`, which is one of Retrace's
-///   standard properties (`retrace::PROP_VALUE`) if it has that name.
+///   standard properties (`retrace_core::PROP_VALUE`) if it has that name.
 /// - A slot (in a [`SlotNode`], or a `slot` or `has` expression) is one of the
 ///   [`slots`](Self::slots)' keys, or else the name of a slot, such as `label`, which is
-///   one of Retrace's standard slots (`retrace::SLOT_LABEL`) if it has that name.
+///   one of Retrace's standard slots (`retrace_core::SLOT_LABEL`) if it has that name.
 /// - An event's name ([`EventMapping::send_event`]) is one of Retrace's standard
-///   inputs, such as `c` (`retrace::INPUT_CLICK`), or a custom one.
+///   inputs, such as `c` (`retrace_core::INPUT_CLICK`), or a custom one.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WidgetMapping {
@@ -68,7 +68,7 @@ pub struct WidgetMapping {
     /// the prefix, as in `PROP_APPEARANCE`.  A property named `class` is the element's
     /// `class` (`PROP_CLASS`), which has no constant of its own.  The constant of one
     /// named for one of Retrace's standard properties, like `expanded`, is that
-    /// property's (`retrace::PROP_EXPANDED`).
+    /// property's (`retrace_core::PROP_EXPANDED`).
     #[serde(default)]
     pub props: IndexMap<String, PropMapping>,
     /// The Boolean property that enables the widget (unless it is `false`), as in
@@ -215,7 +215,7 @@ pub struct EventMapping {
     /// whose `+` is sent when it is `true`.
     pub send_unchecked: Option<String>,
     /// The input value that is sent to the application with the event's value, as in
-    /// `=` (`retrace::INPUT_VALUE`).
+    /// `=` (`retrace_core::INPUT_VALUE`).
     pub send_value: Option<String>,
     /// The property that is the event's value, as the user changed it (see
     /// [`WidgetMapping`]).  The event records it (see `ElementRef::set_user_prop`),
@@ -239,7 +239,7 @@ pub enum EventValue {
 }
 
 /// A value in a widget mapping, computed from the element as it is rendered, as a
-/// `retrace::PropValue`: a literal, or an operation on other values.
+/// `retrace_core::PropValue`: a literal, or an operation on other values.
 ///
 /// A string, a Boolean, or a number is that value.  A list is an operation, like an
 /// s-expression: its first item is the operation's name, and the others are its
@@ -324,7 +324,7 @@ impl Error for MappingError {}
 /// with the registration and each of the mapping's [`install`](WidgetMapping::install)
 /// names.
 ///
-/// The code uses `dioxus::prelude`, `retrace`, and `retrace_dioxus`.  It is laid out as
+/// The code uses `dioxus::prelude`, `retrace_core`, and `retrace_dioxus`.  It is laid out as
 /// `rustfmt` would, except that `rustfmt` leaves the content of the `rsx!` macro alone.
 pub fn generate_widget(yaml: &str, module: &str, install_fn: &str) -> Result<String, MappingError> {
     check_module_name(module)?;
@@ -481,7 +481,7 @@ const EVENTS: &[(&str, &str)] = &[
 /// The expression of the standard constant for `name` in `table`, or of `name` itself.
 fn standard(table: &[(&str, &str)], name: &str) -> String {
     match table.iter().find(|(n, _)| *n == name) {
-        Some((_, constant)) => format!("retrace::{constant}"),
+        Some((_, constant)) => format!("retrace_core::{constant}"),
         None => format!("{name:?}"),
     }
 }
@@ -523,18 +523,18 @@ fn ordinal(index: usize) -> String {
 
 /// A compiled [`ValueExpression`]: a Rust expression of its value.
 enum Compiled {
-    /// A `retrace::PropValue`.
+    /// A `retrace_core::PropValue`.
     Value(String),
     /// A `bool`, for an expression whose value is always a Boolean.
     Bool(String),
 }
 
 impl Compiled {
-    /// The expression as a `retrace::PropValue`.
+    /// The expression as a `retrace_core::PropValue`.
     fn value(self) -> String {
         match self {
             Self::Value(value) => value,
-            Self::Bool(test) => format!("retrace::PropValue::from({test})"),
+            Self::Bool(test) => format!("retrace_core::PropValue::from({test})"),
         }
     }
 
@@ -758,7 +758,7 @@ impl<'a> Generator<'a> {
                 None => format!("Slot: `{}`.", slot.name),
             };
             let value = if slot.name.is_empty() {
-                "retrace::SLOT_MAIN".to_owned()
+                "retrace_core::SLOT_MAIN".to_owned()
             } else {
                 format!("{:?}", slot.name)
             };
@@ -819,7 +819,7 @@ impl<'a> Generator<'a> {
         }
     }
 
-    /// The Rust expression of the value of `expression`: a `retrace::PropValue`,
+    /// The Rust expression of the value of `expression`: a `retrace_core::PropValue`,
     /// computed from `element`, the element's `ElementRef`, and the renderer's locals.
     fn expression(&mut self, expression: &ValueExpression) -> Result<String, MappingError> {
         Ok(self.compile(expression)?.value())
@@ -832,7 +832,7 @@ impl<'a> Generator<'a> {
 
     /// Compile `expression`: see [`expression`](Self::expression).
     fn compile(&mut self, expression: &ValueExpression) -> Result<Compiled, MappingError> {
-        const VALUE: &str = "retrace::PropValue";
+        const VALUE: &str = "retrace_core::PropValue";
         let items = match expression {
             ValueExpression::Bool(flag) => return Ok(Compiled::Bool(flag.to_string())),
             ValueExpression::Number(number) => {
@@ -1136,7 +1136,7 @@ impl<'a> Generator<'a> {
             (None, _) => "",
             (Some(EventValue::Bool), true) => "let checked = event.checked();\n",
             (Some(EventValue::Text), true) => {
-                "let value = retrace::PropValue::from(event.value());\n"
+                "let value = retrace_core::PropValue::from(event.value());\n"
             }
             (Some(EventValue::Checked), true) => "let checked = true;\n",
             (Some(EventValue::Checked), false) => {
@@ -1152,7 +1152,7 @@ impl<'a> Generator<'a> {
             }
             (Some(EventValue::Text), false) => {
                 "let Some(text) = value.as_str() else {\n    return;\n};\n\
-                 let value = retrace::PropValue::from(text);\n"
+                 let value = retrace_core::PropValue::from(text);\n"
             }
             (Some(EventValue::Number), false) => {
                 "let number = value\n    .as_number()\n    .or_else(|| value.as_str().and_then(|text| text.trim().parse().ok()));\n\
@@ -1166,11 +1166,14 @@ impl<'a> Generator<'a> {
             Some(EventValue::Bool | EventValue::Checked) => {
                 let _ = writeln!(
                     out,
-                    "{indent}let value = retrace::PropValue::from(checked);"
+                    "{indent}let value = retrace_core::PropValue::from(checked);"
                 );
             }
             Some(EventValue::Number) => {
-                let _ = writeln!(out, "{indent}let value = retrace::PropValue::from(number);");
+                let _ = writeln!(
+                    out,
+                    "{indent}let value = retrace_core::PropValue::from(number);"
+                );
             }
             _ => {}
         }
@@ -1371,8 +1374,8 @@ mod tests {
 
     #[test]
     fn standard_names_are_their_constants() {
-        assert_eq!(standard(SLOTS, "label"), "retrace::SLOT_LABEL");
-        assert_eq!(standard(INPUTS, "f+"), "retrace::INPUT_FOCUS");
+        assert_eq!(standard(SLOTS, "label"), "retrace_core::SLOT_LABEL");
+        assert_eq!(standard(INPUTS, "f+"), "retrace_core::INPUT_FOCUS");
         assert_eq!(standard(SLOTS, "start"), "\"start\"");
     }
 
@@ -1408,7 +1411,7 @@ mod tests {
         assert!(
             source.contains(
                 "\"size\": retrace_dioxus::attribute(retrace_dioxus::concat(&[\
-                 retrace::PropValue::from(\"size-\"), retrace::PropValue::from(sizes)])),"
+                 retrace_core::PropValue::from(\"size-\"), retrace_core::PropValue::from(sizes)])),"
             ),
             "{source}"
         );
@@ -1461,11 +1464,11 @@ mod tests {
             ("[not, [enabled]]", "\"a\": !enabled,"),
             (
                 "[and, [has, label], [enabled]]",
-                "\"a\": !element.slot(retrace::SLOT_LABEL).is_empty() && enabled,",
+                "\"a\": !element.slot(retrace_core::SLOT_LABEL).is_empty() && enabled,",
             ),
             (
                 "[or, [has, label], [not, [enabled]]]",
-                "\"a\": !element.slot(retrace::SLOT_LABEL).is_empty() || !enabled,",
+                "\"a\": !element.slot(retrace_core::SLOT_LABEL).is_empty() || !enabled,",
             ),
             (
                 "[bool, [prop, PROP_P]]",
@@ -1474,26 +1477,26 @@ mod tests {
             (
                 "[flag, [prop, value]]",
                 "\"a\": retrace_dioxus::attribute(if retrace_dioxus::truthy(&element.prop(\
-                 retrace::PROP_VALUE)) { retrace::PropValue::from(\"\") } else { \
-                 retrace::PropValue::Null }),",
+                 retrace_core::PROP_VALUE)) { retrace_core::PropValue::from(\"\") } else { \
+                 retrace_core::PropValue::Null }),",
             ),
             (
                 "[\"...\", x, [slot, description]]",
                 "\"a\": retrace_dioxus::attribute(retrace_dioxus::join_words(&[\
-                 retrace::PropValue::from(\"x\"), retrace_dioxus::slot_value(&element, \
-                 retrace::SLOT_DESCRIPTION)])),",
+                 retrace_core::PropValue::from(\"x\"), retrace_dioxus::slot_value(&element, \
+                 retrace_core::SLOT_DESCRIPTION)])),",
             ),
             (
                 "[match, [prop, PROP_P], a, 1, b]",
                 "\"a\": retrace_dioxus::attribute(match retrace_dioxus::text_of(&element.prop(\
-                 X_PROP_P)).as_deref() { Some(\"a\") => retrace::PropValue::from(1.0_f64), _ => \
-                 retrace::PropValue::from(\"b\") }),",
+                 X_PROP_P)).as_deref() { Some(\"a\") => retrace_core::PropValue::from(1.0_f64), _ => \
+                 retrace_core::PropValue::from(\"b\") }),",
             ),
             (
                 "[if, [eq, [prop, PROP_P], 2], yes]",
                 "\"a\": retrace_dioxus::attribute(if retrace_dioxus::text_of(&element.prop(\
-                 X_PROP_P)) == retrace_dioxus::text_of(&retrace::PropValue::from(2.0_f64)) { \
-                 retrace::PropValue::from(\"yes\") } else { retrace::PropValue::Null }),",
+                 X_PROP_P)) == retrace_dioxus::text_of(&retrace_core::PropValue::from(2.0_f64)) { \
+                 retrace_core::PropValue::from(\"yes\") } else { retrace_core::PropValue::Null }),",
             ),
         ];
         for (expression, line) in cases {
@@ -1519,7 +1522,7 @@ mod tests {
         let source = generate_widget(yaml, "x", "install").unwrap();
         for line in [
             "retrace_dioxus::provide_values(&[(\"group\", retrace_dioxus::concat(&[\
-             retrace::PropValue::from(\"g\"), retrace::PropValue::from(f64::from(element.id()))\
+             retrace_core::PropValue::from(\"g\"), retrace_core::PropValue::from(f64::from(element.id()))\
              ]))]);",
             "\"name\": retrace_dioxus::attribute(retrace_dioxus::context_value(\"group\")),",
         ] {
@@ -1536,8 +1539,8 @@ mod tests {
         for line in [
             "oninput: move |event: FormEvent| {",
             "let Ok(number) = event.value().trim().parse::<f64>() else {",
-            "on_input.set_user_prop(retrace::PROP_VALUE, &value);",
-            "on_input.send_value(retrace::INPUT_VALUE, &value);",
+            "on_input.set_user_prop(retrace_core::PROP_VALUE, &value);",
+            "on_input.send_value(retrace_core::INPUT_VALUE, &value);",
         ] {
             assert!(source.contains(line), "{line}\n{source}");
         }
@@ -1560,14 +1563,14 @@ mod tests {
             "{source}"
         );
         assert!(
-            source.contains("pub const X_PROP_EXPANDED: &str = retrace::PROP_EXPANDED;"),
+            source.contains("pub const X_PROP_EXPANDED: &str = retrace_core::PROP_EXPANDED;"),
             "{source}"
         );
         for line in [
             "element.on_dom_event(\"expanded\", |element, value| {",
             "let Some(checked) = value.as_bool() else {",
             "element.set_user_prop(X_PROP_EXPANDED, &value);",
-            "let input = if checked { retrace::INPUT_EXPAND } else { retrace::INPUT_COLLAPSE };",
+            "let input = if checked { retrace_core::INPUT_EXPAND } else { retrace_core::INPUT_COLLAPSE };",
             "if element.listens_for(input) {",
             "element.send_event(input);",
         ] {

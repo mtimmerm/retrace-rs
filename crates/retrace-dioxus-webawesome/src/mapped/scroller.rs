@@ -43,9 +43,9 @@ pub fn render_scroller(
         wa-scroller {
             "class": retrace_dioxus::attribute(element.prop(retrace_dioxus::PROP_CLASS)),
             "orientation": retrace_dioxus::attribute(element.prop(SCROLLER_PROP_ORIENTATION)),
-            "without-scrollbar": retrace_dioxus::attribute(if retrace_dioxus::truthy(&element.prop(SCROLLER_PROP_WITHOUT_SCROLLBAR)) { retrace::PropValue::from("") } else { retrace::PropValue::Null }),
-            "without-shadow": retrace_dioxus::attribute(if retrace_dioxus::truthy(&element.prop(SCROLLER_PROP_WITHOUT_SHADOW)) { retrace::PropValue::from("") } else { retrace::PropValue::Null }),
-            {element.slot(retrace::SLOT_MAIN).render()}
+            "without-scrollbar": retrace_dioxus::attribute(if retrace_dioxus::truthy(&element.prop(SCROLLER_PROP_WITHOUT_SCROLLBAR)) { retrace_core::PropValue::from("") } else { retrace_core::PropValue::Null }),
+            "without-shadow": retrace_dioxus::attribute(if retrace_dioxus::truthy(&element.prop(SCROLLER_PROP_WITHOUT_SHADOW)) { retrace_core::PropValue::from("") } else { retrace_core::PropValue::Null }),
+            {element.slot(retrace_core::SLOT_MAIN).render()}
         }
     }
 }
@@ -55,6 +55,10 @@ pub fn render_scroller(
 pub(crate) fn register(registration: &mut dyn retrace_dioxus::DioxusAppRegistration) {
     crate::assets::install_component(registration, "scroller");
     for style in SCROLLER_STYLES {
-        registration.register(retrace::IFACE_CONTAINER, style, Arc::new(render_scroller));
+        registration.register(
+            retrace_core::IFACE_CONTAINER,
+            style,
+            Arc::new(render_scroller),
+        );
     }
 }

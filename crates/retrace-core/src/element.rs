@@ -160,9 +160,9 @@ impl ElementInputHandler for dyn ElementNodeImplDelegate {
 /// # use std::sync::{Arc, Weak};
 /// # use std::sync::atomic::{AtomicBool, Ordering};
 /// # use delegate_trait::delegate_trait;
-/// # use retrace::*;
-/// # use retrace::PropValue;
-/// # use retrace::DisplayControlExt;
+/// # use retrace_core::*;
+/// # use retrace_core::PropValue;
+/// # use retrace_core::DisplayControlExt;
 /// /// A boolean input element that keeps the value the user chose.
 /// #[delegate_trait(ElementNodeImplDelegate)]
 /// struct Toggle {

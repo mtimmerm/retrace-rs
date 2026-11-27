@@ -3,7 +3,7 @@
 //! See the crate documentation for an overview.
 
 use dioxus::prelude::*;
-use retrace::{PropValue, SLOT_MAIN};
+use retrace_core::{PropValue, SLOT_MAIN};
 
 use crate::element::ElementRef;
 

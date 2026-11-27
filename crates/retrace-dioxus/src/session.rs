@@ -12,7 +12,7 @@ use std::sync::Arc;
 use dioxus::prelude::*;
 use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use futures_util::StreamExt;
-use retrace::{
+use retrace_core::{
     ElementAppConnection, ElementAppHandler, ElementAppUpdateSink, ElementId, ErrorReporter,
     INPUT_PONG, LayoutArea, TARGET_ID_ROOT,
 };

@@ -12,7 +12,7 @@ use parking_lot::Mutex;
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyEvent, MouseEvent};
 use ratatui::layout::{Position, Rect};
-use retrace::{ElementId, ErrorReporter, LayoutArea, PropValue};
+use retrace_core::{ElementId, ErrorReporter, LayoutArea, PropValue};
 
 pub use crate::constraints::{Insets, Justify, SizeConstraint};
 use crate::constraints::{parse_cells, parse_insets, parse_justify, parse_size_constraint};
@@ -108,7 +108,7 @@ pub enum WidgetInput {
     /// name.  Names are never constructed dynamically, so they are static.
     Event(&'static str),
     /// A changed value; the name is normally
-    /// [`INPUT_VALUE`](retrace::INPUT_VALUE).
+    /// [`INPUT_VALUE`](retrace_core::INPUT_VALUE).
     Value(&'static str, PropValue<'static>),
     /// An ad-hoc message, with a name and a value like a changed value, but not
     /// indicating a change of state.
@@ -133,7 +133,7 @@ pub enum FocusEventKind {
     /// Move the focus to the element to the right.
     Right,
     /// Move the focus to the [`target`](FocusEvent::target) element, which asked for it
-    /// with a [`MSG_FOCUS`](retrace::MSG_FOCUS) message.  The containers try all their
+    /// with a [`MSG_FOCUS`](retrace_core::MSG_FOCUS) message.  The containers try all their
     /// children, in tab order, until the target takes it: a focusable control takes it
     /// if it is the target, and a window takes it into itself, as if by Tab, if it is
     /// the target and doesn't contain the focus already.  The element that takes it
@@ -254,15 +254,15 @@ pub trait ElementWidget: Send + Sync {
     // ---- Protocol updates ------------------------------------------------------
 
     /// Set a property.  See
-    /// [`ElementAppUpdateSink::set_element_prop`](retrace::ElementAppUpdateSink::set_element_prop).
+    /// [`ElementAppUpdateSink::set_element_prop`](retrace_core::ElementAppUpdateSink::set_element_prop).
     /// Returns `true` if this invalidated the element's layout constraints.
     fn set_prop(&self, name: &str, value: &PropValue<'_>) -> bool;
 
     /// Handle an ad-hoc message.  See
-    /// [`ElementAppUpdateSink::send_element_message`](retrace::ElementAppUpdateSink::send_element_message).
+    /// [`ElementAppUpdateSink::send_element_message`](retrace_core::ElementAppUpdateSink::send_element_message).
     /// Report what the message did through `ctx`: that it invalidated the element's
     /// layout constraints, or that the element asks for the focus (as a focusable
-    /// control or a window does on a [`MSG_FOCUS`](retrace::MSG_FOCUS) message).
+    /// control or a window does on a [`MSG_FOCUS`](retrace_core::MSG_FOCUS) message).
     fn handle_control_message(
         &self,
         ctx: &mut ElementWidgetControlContext,
@@ -271,7 +271,7 @@ pub trait ElementWidget: Send + Sync {
     );
 
     /// Set the complete set of events the element listens for.  See
-    /// [`ElementAppUpdateSink::set_element_listeners`](retrace::ElementAppUpdateSink::set_element_listeners).
+    /// [`ElementAppUpdateSink::set_element_listeners`](retrace_core::ElementAppUpdateSink::set_element_listeners).
     /// Returns `true` if this invalidated the element's layout constraints.
     fn set_listeners(&self, events: &[&str]) -> bool;
 

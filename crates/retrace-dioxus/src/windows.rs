@@ -3,7 +3,7 @@
 //! See the crate documentation for an overview.
 
 use dioxus::prelude::*;
-use retrace::{INPUT_CLICK, MSG_KEY, PROP_TITLE, PropValue, SLOT_MAIN};
+use retrace_core::{INPUT_CLICK, MSG_KEY, PROP_TITLE, PropValue, SLOT_MAIN};
 
 use crate::element::ElementRef;
 use crate::focus::take_focus_on_request;
@@ -146,7 +146,7 @@ pub(crate) fn layer(element: &ElementRef) -> Element {
 /// The property for the initial size of a popup's content area, as
 /// [`Coords`](PropValue::Coords): its width and height, in pixels.  On the desktop, the
 /// root's, as it is first rendered, is the initial size of the main window's content
-/// area, when the host [runs](retrace::ElementUiHost::run) the app.
+/// area, when the host [runs](retrace_core::ElementUiHost::run) the app.
 pub const PROP_SIZE: &str = "size";
 
 /// Renders a popup.
@@ -157,7 +157,7 @@ pub const PROP_SIZE: &str = "size";
 /// the [`size`](PROP_SIZE) property's size, if that is coordinates.  The popup's
 /// content is a [layer](render_layer) filling the window.  When the user tries to close
 /// the window, it stays open, and the popup reports
-/// [`INPUT_REMOVE`](retrace::INPUT_REMOVE) if the application listens for it, so that
+/// [`INPUT_REMOVE`](retrace_core::INPUT_REMOVE) if the application listens for it, so that
 /// the application decides what to do.
 ///
 /// Elsewhere, a popup is rendered exactly like a layer.

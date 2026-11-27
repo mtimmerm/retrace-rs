@@ -12,7 +12,7 @@ use ratatui::crossterm::event::{
 use ratatui::layout::{Direction, Position, Rect};
 use ratatui::text::Span;
 use ratatui::widgets::{Block, Clear, Widget};
-use retrace::{
+use retrace_core::{
     ElementId, ErrorReporter, IFACE_WINDOW, INPUT_CLICK, INPUT_REMOVE, MSG_FOCUS, MSG_KEY,
     PROP_TITLE, PropValue, SLOT_MAIN,
 };

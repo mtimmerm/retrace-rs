@@ -1,7 +1,7 @@
 //! Tests of the display widgets: the divider, the QR code, the skeleton, and the
 //! spinner, rendered to HTML with `dioxus-ssr`.
 
-use retrace::{StandardDS, StandardElementDS};
+use retrace_core::{StandardDS, StandardElementDS};
 use retrace_dioxus::PROP_CLASS;
 use retrace_dioxus_webawesome::{
     DISPLAY_STYLE_DIVIDER_H, DISPLAY_STYLE_DIVIDER_V, DISPLAY_STYLE_QR_CODE,

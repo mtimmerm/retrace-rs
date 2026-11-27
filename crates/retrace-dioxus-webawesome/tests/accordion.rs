@@ -1,6 +1,6 @@
 //! Tests of the accordion, rendered to HTML with `dioxus-ssr`.
 
-use retrace::{StandardDS, StandardElementDS};
+use retrace_core::{StandardDS, StandardElementDS};
 use retrace_dioxus::PROP_CLASS;
 use retrace_dioxus_webawesome::{
     ACCORDION_PROP_APPEARANCE, ACCORDION_PROP_HEADING_LEVEL, ACCORDION_PROP_ICON_PLACEMENT,

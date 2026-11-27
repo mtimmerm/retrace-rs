@@ -7,7 +7,7 @@
 use std::error::Error;
 use std::sync::Arc;
 
-use retrace::{
+use retrace_core::{
     BuildContext, DisplayControlExt, ElementUiHost, ErrorReporter, PROP_TITLE, PropValue,
     RetraceElementAppHandler, StandardDS, StandardElementDS, WindowControl,
 };

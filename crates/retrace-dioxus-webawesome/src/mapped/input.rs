@@ -40,10 +40,10 @@ pub const INPUT_STYLES: [&str; 6] = [
 ];
 
 /// The property `value` of a `stringInput` widget.
-pub const INPUT_PROP_VALUE: &str = retrace::PROP_VALUE;
+pub const INPUT_PROP_VALUE: &str = retrace_core::PROP_VALUE;
 
 /// The property `required` of a `stringInput` widget.
-pub const INPUT_PROP_REQUIRED: &str = retrace::PROP_REQUIRED;
+pub const INPUT_PROP_REQUIRED: &str = retrace_core::PROP_REQUIRED;
 
 /// The property for an input's appearance: one of Web Awesome's, `filled`,
 /// `outlined` (the default), or `filled-outlined`.
@@ -86,7 +86,7 @@ pub fn render_input(
     let mut parts = style.split('-');
     let types = parts.next().unwrap_or_default();
     let enabled = element
-        .prop(retrace::PROP_ENABLED)
+        .prop(retrace_core::PROP_ENABLED)
         .as_bool()
         .unwrap_or(true);
     let on_input = element.clone();
@@ -94,52 +94,52 @@ pub fn render_input(
     let on_blur = element.clone();
     rsx! {
         div {
-            "class": retrace_dioxus::attribute(retrace_dioxus::join_words(&[retrace::PropValue::from("retrace-field"), retrace_dioxus::concat(&[retrace::PropValue::from("wa-size-"), retrace_dioxus::first_truthy([element.prop(INPUT_PROP_SIZE), retrace::PropValue::from("m")])]), if !element.slot(retrace::SLOT_ERROR).is_empty() { retrace::PropValue::from("wa-invalid") } else { retrace::PropValue::Null }, element.prop(retrace_dioxus::PROP_CLASS)])),
-            if !element.slot(retrace::SLOT_LABEL).is_empty() {
+            "class": retrace_dioxus::attribute(retrace_dioxus::join_words(&[retrace_core::PropValue::from("retrace-field"), retrace_dioxus::concat(&[retrace_core::PropValue::from("wa-size-"), retrace_dioxus::first_truthy([element.prop(INPUT_PROP_SIZE), retrace_core::PropValue::from("m")])]), if !element.slot(retrace_core::SLOT_ERROR).is_empty() { retrace_core::PropValue::from("wa-invalid") } else { retrace_core::PropValue::Null }, element.prop(retrace_dioxus::PROP_CLASS)])),
+            if !element.slot(retrace_core::SLOT_LABEL).is_empty() {
                 label {
-                    "for": retrace_dioxus::attribute(retrace_dioxus::concat(&[retrace::PropValue::from("retrace-"), retrace::PropValue::from(f64::from(element.id()))])),
-                    {element.slot(retrace::SLOT_LABEL).render()}
+                    "for": retrace_dioxus::attribute(retrace_dioxus::concat(&[retrace_core::PropValue::from("retrace-"), retrace_core::PropValue::from(f64::from(element.id()))])),
+                    {element.slot(retrace_core::SLOT_LABEL).render()}
                 }
             }
             input {
-                "id": retrace_dioxus::attribute(retrace_dioxus::concat(&[retrace::PropValue::from("retrace-"), retrace::PropValue::from(f64::from(element.id()))])),
+                "id": retrace_dioxus::attribute(retrace_dioxus::concat(&[retrace_core::PropValue::from("retrace-"), retrace_core::PropValue::from(f64::from(element.id()))])),
                 "data-retrace-id": "{element.id()}",
-                "type": retrace_dioxus::attribute(retrace::PropValue::from(types)),
-                "class": retrace_dioxus::attribute(retrace_dioxus::join_words(&[match retrace_dioxus::text_of(&element.prop(INPUT_PROP_APPEARANCE)).as_deref() { Some("filled") => retrace::PropValue::from("wa-filled"), Some("filled-outlined") => retrace::PropValue::from("wa-filled wa-outlined"), _ => retrace::PropValue::from("wa-outlined") }, if retrace_dioxus::truthy(&element.prop(INPUT_PROP_PILL)) { retrace::PropValue::from("wa-pill") } else { retrace::PropValue::Null }])),
+                "type": retrace_dioxus::attribute(retrace_core::PropValue::from(types)),
+                "class": retrace_dioxus::attribute(retrace_dioxus::join_words(&[match retrace_dioxus::text_of(&element.prop(INPUT_PROP_APPEARANCE)).as_deref() { Some("filled") => retrace_core::PropValue::from("wa-filled"), Some("filled-outlined") => retrace_core::PropValue::from("wa-filled wa-outlined"), _ => retrace_core::PropValue::from("wa-outlined") }, if retrace_dioxus::truthy(&element.prop(INPUT_PROP_PILL)) { retrace_core::PropValue::from("wa-pill") } else { retrace_core::PropValue::Null }])),
                 "value": retrace_dioxus::attribute(element.prop(INPUT_PROP_VALUE)),
-                "placeholder": retrace_dioxus::attribute(retrace_dioxus::slot_value(&element, retrace::SLOT_PLACEHOLDER)),
-                "title": retrace_dioxus::attribute(retrace_dioxus::slot_value(&element, retrace::SLOT_DESCRIPTION)),
+                "placeholder": retrace_dioxus::attribute(retrace_dioxus::slot_value(&element, retrace_core::SLOT_PLACEHOLDER)),
+                "title": retrace_dioxus::attribute(retrace_dioxus::slot_value(&element, retrace_core::SLOT_DESCRIPTION)),
                 "required": retrace_dioxus::truthy(&element.prop(INPUT_PROP_REQUIRED)),
                 "disabled": !enabled,
-                "aria-invalid": retrace_dioxus::attribute(if !element.slot(retrace::SLOT_ERROR).is_empty() { retrace::PropValue::from("true") } else { retrace::PropValue::Null }),
-                "aria-describedby": retrace_dioxus::attribute(if !element.slot(retrace::SLOT_HELP).is_empty() || !element.slot(retrace::SLOT_ERROR).is_empty() { retrace_dioxus::concat(&[retrace::PropValue::from("retrace-"), retrace::PropValue::from(f64::from(element.id())), retrace::PropValue::from("-hint")]) } else { retrace::PropValue::Null }),
+                "aria-invalid": retrace_dioxus::attribute(if !element.slot(retrace_core::SLOT_ERROR).is_empty() { retrace_core::PropValue::from("true") } else { retrace_core::PropValue::Null }),
+                "aria-describedby": retrace_dioxus::attribute(if !element.slot(retrace_core::SLOT_HELP).is_empty() || !element.slot(retrace_core::SLOT_ERROR).is_empty() { retrace_dioxus::concat(&[retrace_core::PropValue::from("retrace-"), retrace_core::PropValue::from(f64::from(element.id())), retrace_core::PropValue::from("-hint")]) } else { retrace_core::PropValue::Null }),
                 oninput: move |event: FormEvent| {
-                    let value = retrace::PropValue::from(event.value());
+                    let value = retrace_core::PropValue::from(event.value());
                     on_input.set_user_prop(INPUT_PROP_VALUE, &value);
-                    if on_input.listens_for(retrace::INPUT_VALUE) {
-                        on_input.send_value(retrace::INPUT_VALUE, &value);
+                    if on_input.listens_for(retrace_core::INPUT_VALUE) {
+                        on_input.send_value(retrace_core::INPUT_VALUE, &value);
                     }
                 },
                 onfocus: move |_: FocusEvent| {
-                    if on_focus.listens_for(retrace::INPUT_FOCUS) {
-                        on_focus.send_event(retrace::INPUT_FOCUS);
+                    if on_focus.listens_for(retrace_core::INPUT_FOCUS) {
+                        on_focus.send_event(retrace_core::INPUT_FOCUS);
                     }
                 },
                 onblur: move |_: FocusEvent| {
-                    if on_blur.listens_for(retrace::INPUT_BLUR) {
-                        on_blur.send_event(retrace::INPUT_BLUR);
+                    if on_blur.listens_for(retrace_core::INPUT_BLUR) {
+                        on_blur.send_event(retrace_core::INPUT_BLUR);
                     }
                 },
             }
-            if !element.slot(retrace::SLOT_HELP).is_empty() || !element.slot(retrace::SLOT_ERROR).is_empty() {
+            if !element.slot(retrace_core::SLOT_HELP).is_empty() || !element.slot(retrace_core::SLOT_ERROR).is_empty() {
                 div {
-                    "id": retrace_dioxus::attribute(retrace_dioxus::concat(&[retrace::PropValue::from("retrace-"), retrace::PropValue::from(f64::from(element.id())), retrace::PropValue::from("-hint")])),
+                    "id": retrace_dioxus::attribute(retrace_dioxus::concat(&[retrace_core::PropValue::from("retrace-"), retrace_core::PropValue::from(f64::from(element.id())), retrace_core::PropValue::from("-hint")])),
                     "class": "retrace-hint",
-                    {element.slot(retrace::SLOT_HELP).render()}
-                    if !element.slot(retrace::SLOT_ERROR).is_empty() {
+                    {element.slot(retrace_core::SLOT_HELP).render()}
+                    if !element.slot(retrace_core::SLOT_ERROR).is_empty() {
                         span {
                             "class": "retrace-error",
-                            {element.slot(retrace::SLOT_ERROR).render()}
+                            {element.slot(retrace_core::SLOT_ERROR).render()}
                         }
                     }
                 }
@@ -151,6 +151,10 @@ pub fn render_input(
 /// Register the widget for each style in [`INPUT_STYLES`], with `registration`.
 pub(crate) fn register(registration: &mut dyn retrace_dioxus::DioxusAppRegistration) {
     for style in INPUT_STYLES {
-        registration.register(retrace::IFACE_STRING_INPUT, style, Arc::new(render_input));
+        registration.register(
+            retrace_core::IFACE_STRING_INPUT,
+            style,
+            Arc::new(render_input),
+        );
     }
 }

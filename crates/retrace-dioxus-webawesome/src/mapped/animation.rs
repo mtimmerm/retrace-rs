@@ -81,7 +81,7 @@ pub fn render_animation(
         wa-animation {
             "class": retrace_dioxus::attribute(element.prop(retrace_dioxus::PROP_CLASS)),
             "name": retrace_dioxus::attribute(element.prop(ANIMATION_PROP_NAME)),
-            "play": retrace_dioxus::attribute(if retrace_dioxus::truthy(&element.prop(ANIMATION_PROP_PLAY)) { retrace::PropValue::from("") } else { retrace::PropValue::Null }),
+            "play": retrace_dioxus::attribute(if retrace_dioxus::truthy(&element.prop(ANIMATION_PROP_PLAY)) { retrace_core::PropValue::from("") } else { retrace_core::PropValue::Null }),
             "delay": retrace_dioxus::attribute(element.prop(ANIMATION_PROP_DELAY)),
             "direction": retrace_dioxus::attribute(element.prop(ANIMATION_PROP_DIRECTION)),
             "duration": retrace_dioxus::attribute(element.prop(ANIMATION_PROP_DURATION)),
@@ -91,7 +91,7 @@ pub fn render_animation(
             "iterations": retrace_dioxus::attribute(element.prop(ANIMATION_PROP_ITERATIONS)),
             "iteration-start": retrace_dioxus::attribute(element.prop(ANIMATION_PROP_ITERATION_START)),
             "playback-rate": retrace_dioxus::attribute(element.prop(ANIMATION_PROP_PLAYBACK_RATE)),
-            {element.slot(retrace::SLOT_MAIN).render()}
+            {element.slot(retrace_core::SLOT_MAIN).render()}
         }
     }
 }
@@ -101,6 +101,10 @@ pub fn render_animation(
 pub(crate) fn register(registration: &mut dyn retrace_dioxus::DioxusAppRegistration) {
     crate::assets::install_component(registration, "animation");
     for style in ANIMATION_STYLES {
-        registration.register(retrace::IFACE_CONTAINER, style, Arc::new(render_animation));
+        registration.register(
+            retrace_core::IFACE_CONTAINER,
+            style,
+            Arc::new(render_animation),
+        );
     }
 }

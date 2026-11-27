@@ -1,10 +1,10 @@
 //! Taking the input focus, as the application asks with
-//! [`MSG_FOCUS`](retrace::MSG_FOCUS) messages.
+//! [`MSG_FOCUS`](retrace_core::MSG_FOCUS) messages.
 //!
 //! See the crate documentation for an overview.
 
 use dioxus::prelude::*;
-use retrace::{ElementId, MSG_FOCUS};
+use retrace_core::{ElementId, MSG_FOCUS};
 
 use crate::app_root::APP_ROOT_CLASS;
 use crate::element::ElementRef;

@@ -5,7 +5,9 @@
 
 use std::sync::Arc;
 
-use retrace::{DisplayControlExt, EncapsulatedComponent, SelectionControlExt, SiteRef, StandardDS};
+use retrace_core::{
+    DisplayControlExt, EncapsulatedComponent, SelectionControlExt, SiteRef, StandardDS,
+};
 use retrace_dioxus::{PROP_CLASS, PROP_GAP};
 use retrace_dioxus_webawesome::{ICON_PROP_ANIMATION, VENDORED_ICONS};
 
@@ -62,7 +64,7 @@ impl EncapsulatedComponent for IconDemo {
                 let parts = cell.content().fragment();
                 let icon = ds.icon(parts.next(), name);
                 if animation == "none" {
-                    icon.set_prop(ICON_PROP_ANIMATION, retrace::PropValue::Null);
+                    icon.set_prop(ICON_PROP_ANIMATION, retrace_core::PropValue::Null);
                 } else {
                     icon.set_str(ICON_PROP_ANIMATION, animation);
                 }

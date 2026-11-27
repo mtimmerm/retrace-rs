@@ -21,7 +21,7 @@
 //! defined once the document's app is mounted; before that, nothing is reported.
 
 use dioxus::prelude::*;
-use retrace::{ElementId, PropValue};
+use retrace_core::{ElementId, PropValue};
 
 use crate::element::ElementRef;
 

@@ -11,7 +11,7 @@ use std::rc::Rc;
 
 use dioxus::core::AttributeValue;
 use dioxus::prelude::{try_consume_context, use_context_provider};
-use retrace::PropValue;
+use retrace_core::PropValue;
 
 use crate::element::ElementRef;
 

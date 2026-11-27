@@ -7,7 +7,7 @@
 //!
 //! ```no_run
 //! # use std::sync::Arc;
-//! # use retrace::ErrorReporter;
+//! # use retrace_core::ErrorReporter;
 //! # use retrace_dioxus::DioxusAppUiHost;
 //! # fn host(errors: Arc<dyn ErrorReporter>) {
 //! let mut host = DioxusAppUiHost::new(errors);
@@ -143,7 +143,7 @@ pub use mapped::*;
 
 use std::fmt;
 
-use retrace::IFACE_ICON;
+use retrace_core::IFACE_ICON;
 use retrace_dioxus::DioxusAppRegistration;
 
 /// Register every widget in the crate, for all of its styles, with `registration` (a

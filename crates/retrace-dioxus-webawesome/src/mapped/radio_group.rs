@@ -42,20 +42,20 @@ pub fn render_radio_group(
     retrace_dioxus::provide_values(&[(
         "group",
         retrace_dioxus::concat(&[
-            retrace::PropValue::from("retrace-"),
-            retrace::PropValue::from(f64::from(element.id())),
+            retrace_core::PropValue::from("retrace-"),
+            retrace_core::PropValue::from(f64::from(element.id())),
         ]),
     )]);
     rsx! {
         fieldset {
-            "class": retrace_dioxus::attribute(retrace_dioxus::join_words(&[retrace::PropValue::from("retrace-radio-group"), retrace_dioxus::concat(&[retrace::PropValue::from("wa-size-"), retrace_dioxus::first_truthy([element.prop(RADIO_GROUP_PROP_SIZE), retrace::PropValue::from("m")])]), if retrace_dioxus::text_of(&element.prop(RADIO_GROUP_PROP_ORIENTATION)) == retrace_dioxus::text_of(&retrace::PropValue::from("horizontal")) { retrace::PropValue::from("retrace-horizontal") } else { retrace::PropValue::Null }, element.prop(retrace_dioxus::PROP_CLASS)])),
-            "aria-description": retrace_dioxus::attribute(retrace_dioxus::slot_value(&element, retrace::SLOT_DESCRIPTION)),
-            if !element.slot(retrace::SLOT_LABEL).is_empty() {
+            "class": retrace_dioxus::attribute(retrace_dioxus::join_words(&[retrace_core::PropValue::from("retrace-radio-group"), retrace_dioxus::concat(&[retrace_core::PropValue::from("wa-size-"), retrace_dioxus::first_truthy([element.prop(RADIO_GROUP_PROP_SIZE), retrace_core::PropValue::from("m")])]), if retrace_dioxus::text_of(&element.prop(RADIO_GROUP_PROP_ORIENTATION)) == retrace_dioxus::text_of(&retrace_core::PropValue::from("horizontal")) { retrace_core::PropValue::from("retrace-horizontal") } else { retrace_core::PropValue::Null }, element.prop(retrace_dioxus::PROP_CLASS)])),
+            "aria-description": retrace_dioxus::attribute(retrace_dioxus::slot_value(&element, retrace_core::SLOT_DESCRIPTION)),
+            if !element.slot(retrace_core::SLOT_LABEL).is_empty() {
                 legend {
-                    {element.slot(retrace::SLOT_LABEL).render()}
+                    {element.slot(retrace_core::SLOT_LABEL).render()}
                 }
             }
-            {element.slot(retrace::SLOT_MAIN).render()}
+            {element.slot(retrace_core::SLOT_MAIN).render()}
         }
     }
 }
@@ -64,7 +64,7 @@ pub fn render_radio_group(
 pub(crate) fn register(registration: &mut dyn retrace_dioxus::DioxusAppRegistration) {
     for style in RADIO_GROUP_STYLES {
         registration.register(
-            retrace::IFACE_SELECTION_GROUP,
+            retrace_core::IFACE_SELECTION_GROUP,
             style,
             Arc::new(render_radio_group),
         );

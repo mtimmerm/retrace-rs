@@ -47,7 +47,7 @@ pub fn render_accordion(
             "appearance": retrace_dioxus::attribute(element.prop(ACCORDION_PROP_APPEARANCE)),
             "icon-placement": retrace_dioxus::attribute(element.prop(ACCORDION_PROP_ICON_PLACEMENT)),
             "heading-level": retrace_dioxus::attribute(element.prop(ACCORDION_PROP_HEADING_LEVEL)),
-            {element.slot(retrace::SLOT_MAIN).render()}
+            {element.slot(retrace_core::SLOT_MAIN).render()}
         }
     }
 }
@@ -58,7 +58,7 @@ pub(crate) fn register(registration: &mut dyn retrace_dioxus::DioxusAppRegistrat
     crate::assets::install_component(registration, "accordion");
     for style in ACCORDION_STYLES {
         registration.register(
-            retrace::IFACE_EXPANDER_GROUP,
+            retrace_core::IFACE_EXPANDER_GROUP,
             style,
             Arc::new(render_accordion),
         );

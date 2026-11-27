@@ -44,7 +44,7 @@ use std::sync::Arc;
 use delegate_trait::delegate_trait;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
-use retrace::{
+use retrace_core::{
     BuildContext, BuildResult, ComponentBase, ComponentImpl, ComponentImplDelegate,
     DisplayControlExt, ElementUiHost, EncapsulatedComponent, ErrorReporter, MSG_KEY, Observable,
     PROP_TITLE, RetraceElementAppHandler, SLOT_TITLE, SiteRef, StandardDS, WindowControl,

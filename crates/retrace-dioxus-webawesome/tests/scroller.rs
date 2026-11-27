@@ -1,6 +1,6 @@
 //! Tests of the scroller, rendered to HTML with `dioxus-ssr`.
 
-use retrace::{StandardDS, StandardElementDS};
+use retrace_core::{StandardDS, StandardElementDS};
 use retrace_dioxus::PROP_CLASS;
 use retrace_dioxus_webawesome::{
     CONTAINER_STYLE_SCROLLER, SCROLLER_PROP_ORIENTATION, SCROLLER_PROP_WITHOUT_SCROLLBAR,

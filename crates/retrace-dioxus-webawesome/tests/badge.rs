@@ -1,6 +1,6 @@
 //! Tests of the badge, rendered to HTML with `dioxus-ssr`.
 
-use retrace::{StandardDS, StandardElementDS};
+use retrace_core::{StandardDS, StandardElementDS};
 use retrace_dioxus::PROP_CLASS;
 use retrace_dioxus_webawesome::{
     BADGE_PROP_APPEARANCE, BADGE_PROP_ATTENTION, BADGE_PROP_PILL, BADGE_SIZES, BADGE_SLOT_END,

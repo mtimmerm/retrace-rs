@@ -44,13 +44,13 @@ pub fn render_segmented_group(
             "class": retrace_dioxus::attribute(element.prop(retrace_dioxus::PROP_CLASS)),
             "orientation": retrace_dioxus::attribute(element.prop(SEGMENTED_GROUP_PROP_ORIENTATION)),
             "size": retrace_dioxus::attribute(element.prop(SEGMENTED_GROUP_PROP_SIZE)),
-            if !element.slot(retrace::SLOT_LABEL).is_empty() {
+            if !element.slot(retrace_core::SLOT_LABEL).is_empty() {
                 span {
                     "slot": "label",
-                    {element.slot(retrace::SLOT_LABEL).render()}
+                    {element.slot(retrace_core::SLOT_LABEL).render()}
                 }
             }
-            {element.slot(retrace::SLOT_MAIN).render()}
+            {element.slot(retrace_core::SLOT_MAIN).render()}
         }
     }
 }
@@ -61,7 +61,7 @@ pub(crate) fn register(registration: &mut dyn retrace_dioxus::DioxusAppRegistrat
     crate::assets::install_component(registration, "radio-group");
     for style in SEGMENTED_GROUP_STYLES {
         registration.register(
-            retrace::IFACE_SELECTION_GROUP,
+            retrace_core::IFACE_SELECTION_GROUP,
             style,
             Arc::new(render_segmented_group),
         );

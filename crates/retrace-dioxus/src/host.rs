@@ -7,7 +7,7 @@ use std::sync::Arc;
 use dioxus::prelude::*;
 #[cfg(not(feature = "desktop"))]
 use parking_lot::Mutex;
-use retrace::{
+use retrace_core::{
     ElementAppHandler, ElementUiHost, ErrorReporter, IFACE_BUTTON, IFACE_CONTAINER, IFACE_WINDOW,
 };
 
@@ -141,10 +141,10 @@ impl ElementUiHost for DioxusAppUiHost {
     ///
     /// On the desktop, with this crate's `desktop` feature, the app is created before
     /// its window opens, so that the root's initial properties can configure the window:
-    /// its [`title`](retrace::PROP_TITLE) is the window's from the start, and its
+    /// its [`title`](retrace_core::PROP_TITLE) is the window's from the start, and its
     /// [`size`](crate::PROP_SIZE), if it has one, is the initial size of the window's
     /// content area.  Until the window opens, the app's root
-    /// [`LayoutArea`](retrace::LayoutArea) is 800 by 600 pixels; it is resized as soon
+    /// [`LayoutArea`](retrace_core::LayoutArea) is 800 by 600 pixels; it is resized as soon
     /// as the real size is known.  Dioxus's `logger` isn't initialized, as Dioxus's own
     /// launch would: an app that uses it initializes it first.
     fn run(&self, app_handler: Box<dyn ElementAppHandler>) {

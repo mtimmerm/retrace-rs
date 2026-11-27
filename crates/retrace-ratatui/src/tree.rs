@@ -8,7 +8,7 @@ use std::sync::Arc;
 use delegate_trait::delegate_trait;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use retrace::{
+use retrace_core::{
     ElementAppUpdateSink, ElementContentProvider, ElementContentSink, ElementId, ErrorReporter,
     PropValue, TARGET_ID_ROOT, TextContentSink,
 };

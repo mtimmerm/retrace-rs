@@ -333,8 +333,8 @@
 //! any implementation of it:
 //!
 //! ```
-//! use retrace::StandardDS;
-//! use retrace::SiteRef;
+//! use retrace_core::StandardDS;
+//! use retrace_core::SiteRef;
 //!
 //! fn name_form(site: SiteRef, ds: &dyn StandardDS, name: &mut String) {
 //!     let form = site.fragment();
@@ -415,7 +415,7 @@
 //! ```
 //! use std::error::Error;
 //! use std::sync::Arc;
-//! use retrace::*;
+//! use retrace_core::*;
 //!
 //! // ---- A tiny presenter ------------------------------------------------------
 //!

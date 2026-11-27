@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use retrace::{DisplayControlExt, EncapsulatedComponent, SiteRef, StandardDS};
+use retrace_core::{DisplayControlExt, EncapsulatedComponent, SiteRef, StandardDS};
 use retrace_dioxus_webawesome::{
     DISPLAY_STYLE_QR_CODE, QR_CODE_PROP_RADIUS, QR_CODE_PROP_SIZE, QR_CODE_PROP_VALUE,
 };

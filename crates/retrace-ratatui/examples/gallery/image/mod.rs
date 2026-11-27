@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use retrace::{EncapsulatedComponent, SiteRef, StandardDS};
+use retrace_core::{EncapsulatedComponent, SiteRef, StandardDS};
 
 use crate::common::GalleryDS;
 

@@ -2,9 +2,9 @@
 //!
 //! [`register_default_widgets`] registers a factory for each `iface`/`style` below, so
 //! that an application written against the standard design system
-//! ([`StandardElementDS`](retrace::StandardElementDS)) can use them all by choosing a
+//! ([`StandardElementDS`](retrace_core::StandardElementDS)) can use them all by choosing a
 //! style, and tune them with properties set through
-//! [`init_prop`](retrace::DisplayControl::init_prop).  Every widget honours the standard
+//! [`init_prop`](retrace_core::DisplayControl::init_prop).  Every widget honours the standard
 //! layout properties (`width`, `height`, `margins`, and `padding`; see
 //! [below](#layout-properties)), and the containers the `gap`, `justify`, and `align`
 //! properties.
@@ -48,9 +48,9 @@
 //! # The field frame
 //!
 //! Every input widget (Boolean, number, string, and selection option) has the same
-//! slots around its control: a [`label`](retrace::SLOT_LABEL), [`help`](retrace::SLOT_HELP) text, and an
-//! [`error`](retrace::SLOT_ERROR) message, shown as text.  [`FieldParts`] gathers them, with the
-//! element's [`required`](retrace::PROP_REQUIRED) flag, and lays them out around the control
+//! slots around its control: a [`label`](retrace_core::SLOT_LABEL), [`help`](retrace_core::SLOT_HELP) text, and an
+//! [`error`](retrace_core::SLOT_ERROR) message, shown as text.  [`FieldParts`] gathers them, with the
+//! element's [`required`](retrace_core::PROP_REQUIRED) flag, and lays them out around the control
 //! according to the element's `label_pos` property.
 //!
 //! # Selection groups
@@ -59,7 +59,7 @@
 //! group's main slot, each a [`SelectionOption`] whose look follows the group's style
 //! (the element layer gives the options the group's style).  Whether only one option
 //! may be selected is up to the element layer: when it is, the
-//! [standard elements](retrace#standard-elements) turn the other options off after the
+//! [standard elements](retrace_core#standard-elements) turn the other options off after the
 //! user selects one, and set their values like any other.  The widgets only show the
 //! options' values and report the user's changes to them.
 //!

@@ -3,7 +3,7 @@
 //! See the crate documentation for an overview.
 
 use dioxus::prelude::*;
-use retrace::SLOT_MAIN;
+use retrace_core::SLOT_MAIN;
 
 use crate::element::ElementRef;
 use crate::focus::take_focus_on_request;
@@ -34,12 +34,12 @@ const LAYER_STYLE: &str = "position: absolute; inset: 0; display: flex; \
 /// The root is a window itself.  It takes the focus when it is mounted, so that key
 /// presses reach it, and the clicks and key presses that its windows let through are
 /// its own: it reports them like a [panel](crate::render_panel), when the app's renderer
-/// listens for them.  Its [`title`](retrace::PROP_TITLE) is the document's title, which
+/// listens for them.  Its [`title`](retrace_core::PROP_TITLE) is the document's title, which
 /// on the desktop is the window's.  Its [`class`](crate::PROP_CLASS) is added to the classes of
 /// its HTML element, and of desktop popups' windows.  On the desktop, with this crate's `desktop` feature,
 /// the user's attempt to close the window is a request to close the root
-/// ([`INPUT_REMOVE`](retrace::INPUT_REMOVE)) when the renderer listens for it; the app
-/// closes when the renderer says so.  There, when the host [runs](retrace::ElementUiHost::run)
+/// ([`INPUT_REMOVE`](retrace_core::INPUT_REMOVE)) when the renderer listens for it; the app
+/// closes when the renderer says so.  There, when the host [runs](retrace_core::ElementUiHost::run)
 /// the app, its initial [`size`](crate::PROP_SIZE), if it has one, is the initial size of
 /// the window's content area.
 pub(crate) fn render_app_root(

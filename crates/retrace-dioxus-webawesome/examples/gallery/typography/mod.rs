@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use retrace::{DisplayControlExt, EncapsulatedComponent, SiteRef, StandardDS};
+use retrace_core::{DisplayControlExt, EncapsulatedComponent, SiteRef, StandardDS};
 use retrace_dioxus::{BUTTON_STYLE_LINK, CONTAINER_STYLE_LINK, PROP_HREF};
 
 use crate::common::GalleryDS;

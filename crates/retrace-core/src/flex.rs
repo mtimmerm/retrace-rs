@@ -18,7 +18,7 @@ use crate::inerts::{InertCallback, InertContext};
 /// can be named at the point of a query:
 ///
 /// ```
-/// use retrace::{FlexObject, InterfaceKey};
+/// use retrace_core::{FlexObject, InterfaceKey};
 ///
 /// pub trait Greeter { fn greet(&self) -> String; }
 ///
@@ -76,7 +76,7 @@ impl<T: ?Sized + 'static> fmt::Debug for InterfaceKey<T> {
 /// everything it has:
 ///
 /// ```
-/// use retrace::{FlexObject, InterfaceKey, InterfaceRequest};
+/// use retrace_core::{FlexObject, InterfaceKey, InterfaceRequest};
 ///
 /// pub trait TextSink { fn write(&mut self, text: &str); }
 ///

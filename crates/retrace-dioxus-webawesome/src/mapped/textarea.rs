@@ -15,10 +15,10 @@ pub const STRING_INPUT_STYLE_MULTILINE: &str = "multiline";
 pub const TEXTAREA_STYLES: [&str; 1] = [STRING_INPUT_STYLE_MULTILINE];
 
 /// The property `value` of a `stringInput` widget.
-pub const TEXTAREA_PROP_VALUE: &str = retrace::PROP_VALUE;
+pub const TEXTAREA_PROP_VALUE: &str = retrace_core::PROP_VALUE;
 
 /// The property `required` of a `stringInput` widget.
-pub const TEXTAREA_PROP_REQUIRED: &str = retrace::PROP_REQUIRED;
+pub const TEXTAREA_PROP_REQUIRED: &str = retrace_core::PROP_REQUIRED;
 
 /// The property for a text area's appearance: one of Web Awesome's, `filled`,
 /// `outlined` (the default), or `filled-outlined`.
@@ -61,7 +61,7 @@ pub fn render_textarea(
     let element = element();
     retrace_dioxus::take_focus_on_request(&element);
     let enabled = element
-        .prop(retrace::PROP_ENABLED)
+        .prop(retrace_core::PROP_ENABLED)
         .as_bool()
         .unwrap_or(true);
     let on_input = element.clone();
@@ -69,53 +69,53 @@ pub fn render_textarea(
     let on_blur = element.clone();
     rsx! {
         div {
-            "class": retrace_dioxus::attribute(retrace_dioxus::join_words(&[retrace::PropValue::from("retrace-field"), retrace_dioxus::concat(&[retrace::PropValue::from("wa-size-"), retrace_dioxus::first_truthy([element.prop(TEXTAREA_PROP_SIZE), retrace::PropValue::from("m")])]), if !element.slot(retrace::SLOT_ERROR).is_empty() { retrace::PropValue::from("wa-invalid") } else { retrace::PropValue::Null }, element.prop(retrace_dioxus::PROP_CLASS)])),
-            if !element.slot(retrace::SLOT_LABEL).is_empty() {
+            "class": retrace_dioxus::attribute(retrace_dioxus::join_words(&[retrace_core::PropValue::from("retrace-field"), retrace_dioxus::concat(&[retrace_core::PropValue::from("wa-size-"), retrace_dioxus::first_truthy([element.prop(TEXTAREA_PROP_SIZE), retrace_core::PropValue::from("m")])]), if !element.slot(retrace_core::SLOT_ERROR).is_empty() { retrace_core::PropValue::from("wa-invalid") } else { retrace_core::PropValue::Null }, element.prop(retrace_dioxus::PROP_CLASS)])),
+            if !element.slot(retrace_core::SLOT_LABEL).is_empty() {
                 label {
-                    "for": retrace_dioxus::attribute(retrace_dioxus::concat(&[retrace::PropValue::from("retrace-"), retrace::PropValue::from(f64::from(element.id()))])),
-                    {element.slot(retrace::SLOT_LABEL).render()}
+                    "for": retrace_dioxus::attribute(retrace_dioxus::concat(&[retrace_core::PropValue::from("retrace-"), retrace_core::PropValue::from(f64::from(element.id()))])),
+                    {element.slot(retrace_core::SLOT_LABEL).render()}
                 }
             }
             textarea {
-                "id": retrace_dioxus::attribute(retrace_dioxus::concat(&[retrace::PropValue::from("retrace-"), retrace::PropValue::from(f64::from(element.id()))])),
+                "id": retrace_dioxus::attribute(retrace_dioxus::concat(&[retrace_core::PropValue::from("retrace-"), retrace_core::PropValue::from(f64::from(element.id()))])),
                 "data-retrace-id": "{element.id()}",
-                "class": retrace_dioxus::attribute(retrace_dioxus::join_words(&[match retrace_dioxus::text_of(&element.prop(TEXTAREA_PROP_APPEARANCE)).as_deref() { Some("filled") => retrace::PropValue::from("wa-filled"), Some("filled-outlined") => retrace::PropValue::from("wa-filled wa-outlined"), _ => retrace::PropValue::from("wa-outlined") }])),
+                "class": retrace_dioxus::attribute(retrace_dioxus::join_words(&[match retrace_dioxus::text_of(&element.prop(TEXTAREA_PROP_APPEARANCE)).as_deref() { Some("filled") => retrace_core::PropValue::from("wa-filled"), Some("filled-outlined") => retrace_core::PropValue::from("wa-filled wa-outlined"), _ => retrace_core::PropValue::from("wa-outlined") }])),
                 "value": retrace_dioxus::attribute(element.prop(TEXTAREA_PROP_VALUE)),
                 "rows": retrace_dioxus::attribute(element.prop(TEXTAREA_PROP_ROWS)),
-                "style": retrace_dioxus::attribute(retrace_dioxus::concat(&[retrace::PropValue::from("resize: "), element.prop(TEXTAREA_PROP_RESIZE)])),
-                "placeholder": retrace_dioxus::attribute(retrace_dioxus::slot_value(&element, retrace::SLOT_PLACEHOLDER)),
-                "title": retrace_dioxus::attribute(retrace_dioxus::slot_value(&element, retrace::SLOT_DESCRIPTION)),
+                "style": retrace_dioxus::attribute(retrace_dioxus::concat(&[retrace_core::PropValue::from("resize: "), element.prop(TEXTAREA_PROP_RESIZE)])),
+                "placeholder": retrace_dioxus::attribute(retrace_dioxus::slot_value(&element, retrace_core::SLOT_PLACEHOLDER)),
+                "title": retrace_dioxus::attribute(retrace_dioxus::slot_value(&element, retrace_core::SLOT_DESCRIPTION)),
                 "required": retrace_dioxus::truthy(&element.prop(TEXTAREA_PROP_REQUIRED)),
                 "disabled": !enabled,
-                "aria-invalid": retrace_dioxus::attribute(if !element.slot(retrace::SLOT_ERROR).is_empty() { retrace::PropValue::from("true") } else { retrace::PropValue::Null }),
-                "aria-describedby": retrace_dioxus::attribute(if !element.slot(retrace::SLOT_HELP).is_empty() || !element.slot(retrace::SLOT_ERROR).is_empty() { retrace_dioxus::concat(&[retrace::PropValue::from("retrace-"), retrace::PropValue::from(f64::from(element.id())), retrace::PropValue::from("-hint")]) } else { retrace::PropValue::Null }),
+                "aria-invalid": retrace_dioxus::attribute(if !element.slot(retrace_core::SLOT_ERROR).is_empty() { retrace_core::PropValue::from("true") } else { retrace_core::PropValue::Null }),
+                "aria-describedby": retrace_dioxus::attribute(if !element.slot(retrace_core::SLOT_HELP).is_empty() || !element.slot(retrace_core::SLOT_ERROR).is_empty() { retrace_dioxus::concat(&[retrace_core::PropValue::from("retrace-"), retrace_core::PropValue::from(f64::from(element.id())), retrace_core::PropValue::from("-hint")]) } else { retrace_core::PropValue::Null }),
                 oninput: move |event: FormEvent| {
-                    let value = retrace::PropValue::from(event.value());
+                    let value = retrace_core::PropValue::from(event.value());
                     on_input.set_user_prop(TEXTAREA_PROP_VALUE, &value);
-                    if on_input.listens_for(retrace::INPUT_VALUE) {
-                        on_input.send_value(retrace::INPUT_VALUE, &value);
+                    if on_input.listens_for(retrace_core::INPUT_VALUE) {
+                        on_input.send_value(retrace_core::INPUT_VALUE, &value);
                     }
                 },
                 onfocus: move |_: FocusEvent| {
-                    if on_focus.listens_for(retrace::INPUT_FOCUS) {
-                        on_focus.send_event(retrace::INPUT_FOCUS);
+                    if on_focus.listens_for(retrace_core::INPUT_FOCUS) {
+                        on_focus.send_event(retrace_core::INPUT_FOCUS);
                     }
                 },
                 onblur: move |_: FocusEvent| {
-                    if on_blur.listens_for(retrace::INPUT_BLUR) {
-                        on_blur.send_event(retrace::INPUT_BLUR);
+                    if on_blur.listens_for(retrace_core::INPUT_BLUR) {
+                        on_blur.send_event(retrace_core::INPUT_BLUR);
                     }
                 },
             }
-            if !element.slot(retrace::SLOT_HELP).is_empty() || !element.slot(retrace::SLOT_ERROR).is_empty() {
+            if !element.slot(retrace_core::SLOT_HELP).is_empty() || !element.slot(retrace_core::SLOT_ERROR).is_empty() {
                 div {
-                    "id": retrace_dioxus::attribute(retrace_dioxus::concat(&[retrace::PropValue::from("retrace-"), retrace::PropValue::from(f64::from(element.id())), retrace::PropValue::from("-hint")])),
+                    "id": retrace_dioxus::attribute(retrace_dioxus::concat(&[retrace_core::PropValue::from("retrace-"), retrace_core::PropValue::from(f64::from(element.id())), retrace_core::PropValue::from("-hint")])),
                     "class": "retrace-hint",
-                    {element.slot(retrace::SLOT_HELP).render()}
-                    if !element.slot(retrace::SLOT_ERROR).is_empty() {
+                    {element.slot(retrace_core::SLOT_HELP).render()}
+                    if !element.slot(retrace_core::SLOT_ERROR).is_empty() {
                         span {
                             "class": "retrace-error",
-                            {element.slot(retrace::SLOT_ERROR).render()}
+                            {element.slot(retrace_core::SLOT_ERROR).render()}
                         }
                     }
                 }
@@ -128,7 +128,7 @@ pub fn render_textarea(
 pub(crate) fn register(registration: &mut dyn retrace_dioxus::DioxusAppRegistration) {
     for style in TEXTAREA_STYLES {
         registration.register(
-            retrace::IFACE_STRING_INPUT,
+            retrace_core::IFACE_STRING_INPUT,
             style,
             Arc::new(render_textarea),
         );

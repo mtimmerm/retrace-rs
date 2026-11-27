@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use dioxus::core::NoOpMutations;
 use dioxus::prelude::*;
-use retrace::{BuildContext, ErrorReporter, RetraceElementAppHandler, SiteRef, WindowControl};
+use retrace_core::{BuildContext, ErrorReporter, RetraceElementAppHandler, SiteRef, WindowControl};
 use retrace_dioxus::{AppSession, DioxusAppUiHost, RetraceElement};
 use retrace_dioxus_webawesome::register_widgets;
 

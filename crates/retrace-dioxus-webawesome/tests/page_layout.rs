@@ -1,6 +1,6 @@
 //! Tests of the page layout, rendered to HTML with `dioxus-ssr`.
 
-use retrace::{StandardDS, StandardElementDS};
+use retrace_core::{StandardDS, StandardElementDS};
 use retrace_dioxus::PROP_CLASS;
 use retrace_dioxus_webawesome::{
     CONTAINER_STYLE_PAGE, PAGE_PROP_DISABLE_NAVIGATION_TOGGLE, PAGE_PROP_DISABLE_STICKY,

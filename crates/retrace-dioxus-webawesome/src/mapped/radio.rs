@@ -15,10 +15,10 @@ pub const SELECTION_STYLE_RADIO: &str = "radio";
 pub const RADIO_STYLES: [&str; 1] = [SELECTION_STYLE_RADIO];
 
 /// The property `id` of a `selection` widget.
-pub const RADIO_PROP_ID: &str = retrace::PROP_ID;
+pub const RADIO_PROP_ID: &str = retrace_core::PROP_ID;
 
 /// The property `value` of a `selection` widget.
-pub const RADIO_PROP_VALUE: &str = retrace::PROP_VALUE;
+pub const RADIO_PROP_VALUE: &str = retrace_core::PROP_VALUE;
 
 /// Renders an option of a selection group as a native `<input type="radio">`, in a
 /// [radio group](crate::render_radio_group): the `radio` style
@@ -44,7 +44,7 @@ pub fn render_radio(
     let element = element();
     retrace_dioxus::take_focus_on_request(&element);
     let enabled = element
-        .prop(retrace::PROP_ENABLED)
+        .prop(retrace_core::PROP_ENABLED)
         .as_bool()
         .unwrap_or(true);
     let on_change = element.clone();
@@ -52,7 +52,7 @@ pub fn render_radio(
     let on_blur = element.clone();
     rsx! {
         label {
-            "class": retrace_dioxus::attribute(retrace_dioxus::join_words(&[retrace::PropValue::from("retrace-radio"), element.prop(retrace_dioxus::PROP_CLASS)])),
+            "class": retrace_dioxus::attribute(retrace_dioxus::join_words(&[retrace_core::PropValue::from("retrace-radio"), element.prop(retrace_dioxus::PROP_CLASS)])),
             input {
                 "data-retrace-id": "{element.id()}",
                 "type": "radio",
@@ -60,28 +60,28 @@ pub fn render_radio(
                 "value": retrace_dioxus::attribute(element.prop(RADIO_PROP_ID)),
                 "checked": retrace_dioxus::truthy(&element.prop(RADIO_PROP_VALUE)),
                 "disabled": !enabled,
-                "aria-description": retrace_dioxus::attribute(retrace_dioxus::slot_value(&element, retrace::SLOT_DESCRIPTION)),
+                "aria-description": retrace_dioxus::attribute(retrace_dioxus::slot_value(&element, retrace_core::SLOT_DESCRIPTION)),
                 onchange: move |_: FormEvent| {
                     let checked = true;
-                    let value = retrace::PropValue::from(checked);
+                    let value = retrace_core::PropValue::from(checked);
                     on_change.set_user_prop(RADIO_PROP_VALUE, &value);
-                    if on_change.listens_for(retrace::INPUT_VALUE) {
-                        on_change.send_value(retrace::INPUT_VALUE, &value);
+                    if on_change.listens_for(retrace_core::INPUT_VALUE) {
+                        on_change.send_value(retrace_core::INPUT_VALUE, &value);
                     }
                 },
                 onfocus: move |_: FocusEvent| {
-                    if on_focus.listens_for(retrace::INPUT_FOCUS) {
-                        on_focus.send_event(retrace::INPUT_FOCUS);
+                    if on_focus.listens_for(retrace_core::INPUT_FOCUS) {
+                        on_focus.send_event(retrace_core::INPUT_FOCUS);
                     }
                 },
                 onblur: move |_: FocusEvent| {
-                    if on_blur.listens_for(retrace::INPUT_BLUR) {
-                        on_blur.send_event(retrace::INPUT_BLUR);
+                    if on_blur.listens_for(retrace_core::INPUT_BLUR) {
+                        on_blur.send_event(retrace_core::INPUT_BLUR);
                     }
                 },
             }
-            {element.slot(retrace::SLOT_ICON).render()}
-            {element.slot(retrace::SLOT_LABEL).render()}
+            {element.slot(retrace_core::SLOT_ICON).render()}
+            {element.slot(retrace_core::SLOT_LABEL).render()}
         }
     }
 }
@@ -89,6 +89,6 @@ pub fn render_radio(
 /// Register the widget for each style in [`RADIO_STYLES`], with `registration`.
 pub(crate) fn register(registration: &mut dyn retrace_dioxus::DioxusAppRegistration) {
     for style in RADIO_STYLES {
-        registration.register(retrace::IFACE_SELECTION, style, Arc::new(render_radio));
+        registration.register(retrace_core::IFACE_SELECTION, style, Arc::new(render_radio));
     }
 }
