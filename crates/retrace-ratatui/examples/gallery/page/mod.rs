@@ -8,8 +8,8 @@ use std::sync::Arc;
 use delegate_trait::delegate_trait;
 use parking_lot::Mutex;
 use retrace::{
-    BuildResult, ChildPosition, ComponentBase, ComponentImpl, ComponentImplDelegate,
-    EncapsulatedComponent, StandardDS, refresh_lock,
+    BuildResult, ComponentBase, ComponentImpl, ComponentImplDelegate, EncapsulatedComponent,
+    SiteRef, StandardDS, refresh_lock,
 };
 
 use crate::common::GalleryDS;
@@ -42,7 +42,7 @@ impl EncapsulatedComponent for PageDemo {
     /// at the site does, and lives as long as the site keeps it (see "Components are
     /// objects" in `common.rs`).  `check` is how a site keeps what is already
     /// there ("Sites, not a virtual DOM").
-    fn at(&self, site: &dyn ChildPosition) {
+    fn at(&self, site: SiteRef) {
         site.check(
             |old: &PageDemoInstance| {
                 // The same kind of node is already here: keep it, with its state, and
@@ -77,7 +77,7 @@ impl ComponentImpl for PageDemoInstance {
     }
 
     /// Build the demo into the instance's own site.
-    fn build(&self, site: &dyn ChildPosition) -> BuildResult {
+    fn build(&self, site: SiteRef) -> BuildResult {
         let ds = &*self.ds;
         let column = site.fragment();
         ds.note(

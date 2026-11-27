@@ -49,9 +49,9 @@ use delegate_trait::delegate_trait;
 use dioxus::core::NoOpMutations;
 use dioxus::prelude::*;
 use retrace::{
-    BuildContext, BuildResult, ChildPosition, ComponentBase, ComponentImpl, ComponentImplDelegate,
+    BuildContext, BuildResult, ComponentBase, ComponentImpl, ComponentImplDelegate,
     DisplayControlExt, ElementUiHost, EncapsulatedComponent, ErrorReporter, Observable, PROP_TITLE,
-    PropValue, RetraceElementAppHandler, StandardDS, WindowControl,
+    PropValue, RetraceElementAppHandler, SiteRef, StandardDS, WindowControl,
 };
 use retrace_dioxus::{
     AppSession, DioxusAppRegistration, DioxusAppUiHost, PROP_ALIGN, PROP_CLASS, PROP_JUSTIFY,
@@ -141,7 +141,7 @@ impl ComponentImpl for GalleryAppInstance {
         &self.base
     }
 
-    fn build(&self, target: &dyn ChildPosition) -> BuildResult {
+    fn build(&self, target: SiteRef) -> BuildResult {
         let ds = &*self.ds;
 
         // The gallery is the root's content, so what it puts at its site is the app's
@@ -211,7 +211,7 @@ impl ComponentImpl for GalleryAppInstance {
                 // `select` shows the site for this demo, and keeps the sites of the
                 // others, with their state, for when they are shown again ("Hidden
                 // isn't unmounted").
-                component.at(&*column.next().select(name));
+                component.at(column.next().select(name));
                 did_select = true;
             }
         }

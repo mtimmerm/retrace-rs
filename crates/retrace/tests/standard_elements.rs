@@ -18,7 +18,7 @@ struct Knobs {
 }
 
 impl Knobs {
-    fn capture(&self, site: &dyn ChildPosition) {
+    fn capture(&self, site: SiteRef) {
         *self.refresh.lock().unwrap() = Some(site.context().refresh_listener());
     }
     fn refresh(&self) {
@@ -34,7 +34,7 @@ fn display_only_components_reuse_or_replace_nodes() {
         ..Default::default()
     });
     let k = knobs.clone();
-    let mut h = Harness::with_procedure(move |site: &dyn ChildPosition| {
+    let mut h = Harness::with_procedure(move |site: SiteRef| {
         k.capture(site);
         let row = site.fragment();
         ElementIconComponent.at(row.next(), *k.name.lock().unwrap());
@@ -73,7 +73,7 @@ fn display_only_components_reuse_or_replace_nodes() {
 
 #[test]
 fn container_and_list_fill_their_slots() {
-    let mut h = Harness::with_procedure(|site: &dyn ChildPosition| {
+    let mut h = Harness::with_procedure(|site: SiteRef| {
         let container = ElementContainerComponent.at(site, "card");
         container.slot(SLOT_TITLE).text("Title");
         let items = ElementListComponent.at(container.content(), "bullets");
@@ -97,7 +97,7 @@ fn container_and_list_fill_their_slots() {
 fn button_reports_clicks_from_its_event() {
     let clicks = Arc::new(AtomicUsize::new(0));
     let c = clicks.clone();
-    let mut h = Harness::with_procedure(move |site: &dyn ChildPosition| {
+    let mut h = Harness::with_procedure(move |site: SiteRef| {
         let button = ElementButtonComponent.at(site, "primary", "ok");
         button.label().text("OK");
         if button.is_clicked() {
@@ -133,7 +133,7 @@ fn string_input_tracks_user_and_application_values() {
     let seen = Arc::new(Mutex::new(Vec::<String>::new()));
     let app_value = Arc::new(Mutex::new(None::<&str>));
     let (s, a) = (seen.clone(), app_value.clone());
-    let mut h = Harness::with_procedure(move |site: &dyn ChildPosition| {
+    let mut h = Harness::with_procedure(move |site: SiteRef| {
         let input = ElementStringComponent.at(site, "text", "name", true, "");
         input.placeholder().text("Your name");
         if input.is_changed() {
@@ -177,7 +177,7 @@ fn string_input_tracks_user_and_application_values() {
 fn boolean_and_number_inputs_report_set_values() {
     let state = Arc::new(Mutex::new((None::<bool>, f64::NAN)));
     let st = state.clone();
-    let mut h = Harness::with_procedure(move |site: &dyn ChildPosition| {
+    let mut h = Harness::with_procedure(move |site: SiteRef| {
         let row = site.fragment();
         let flag = ElementBooleanComponent.at(row.next(), "check", "flag", false, None);
         let num = ElementNumberComponent.at(row.next(), "spin", "num", true, 0.0, 10.0, f64::NAN);
@@ -214,7 +214,7 @@ fn boolean_and_number_inputs_report_set_values() {
 fn page_control_clamps_page_numbers() {
     let request = Arc::new(Mutex::new(None::<isize>));
     let r = request.clone();
-    let mut h = Harness::with_procedure(move |site: &dyn ChildPosition| {
+    let mut h = Harness::with_procedure(move |site: SiteRef| {
         let pages = ElementPageComponent.at(site, "tabs", "p", 3, 0);
         pages.is_changed();
         if let Some(n) = *r.lock().unwrap() {
@@ -271,7 +271,7 @@ fn page_control_clamps_page_numbers() {
 fn expander_follows_user_and_application_state() {
     let app = Arc::new(Mutex::new(None::<bool>));
     let a = app.clone();
-    let mut h = Harness::with_procedure(move |site: &dyn ChildPosition| {
+    let mut h = Harness::with_procedure(move |site: SiteRef| {
         let exp = ElementExpanderComponent.at(site, "section", "more");
         exp.label().text("More");
         if let Some(expanded) = *a.lock().unwrap() {
@@ -318,7 +318,7 @@ fn expander_follows_user_and_application_state() {
 fn selection_group_tracks_its_options() {
     let seen = Arc::new(Mutex::new(Vec::<String>::new()));
     let s = seen.clone();
-    let mut h = Harness::with_procedure(move |site: &dyn ChildPosition| {
+    let mut h = Harness::with_procedure(move |site: SiteRef| {
         let group = ElementSelectionComponent.at(site, "radio", "color", false);
         group.label().text("Color");
         for value in ["red", "green"] {
@@ -366,7 +366,7 @@ fn selection_group_leaves_application_selections_alone() {
     let knobs = Arc::new(Knobs::default());
     let seen = Arc::new(Mutex::new(Vec::<String>::new()));
     let (k, s) = (knobs.clone(), seen.clone());
-    let mut h = Harness::with_procedure(move |site: &dyn ChildPosition| {
+    let mut h = Harness::with_procedure(move |site: SiteRef| {
         k.capture(site);
         let group = ElementSelectionComponent.at(site, "radio", "color", false);
         let red = group.add_option("red", true);
@@ -400,7 +400,7 @@ fn container_group_keys_its_containers_in_its_style() {
     });
     let k = knobs.clone();
     let ds: Arc<dyn StandardDS> = Arc::new(StandardElementDS::new());
-    let mut h = Harness::with_procedure(move |site: &dyn ChildPosition| {
+    let mut h = Harness::with_procedure(move |site: SiteRef| {
         k.capture(site);
         let group = ds.container_group(site, "tabs");
         group.label().text("Sections");
@@ -442,7 +442,7 @@ fn expander_group_prefixes_ids_and_expands_one_at_a_time() {
     let seen = Arc::new(Mutex::new(Vec::<String>::new()));
     let s = seen.clone();
     let ds: Arc<dyn StandardDS> = Arc::new(StandardElementDS::new());
-    let mut h = Harness::with_procedure(move |site: &dyn ChildPosition| {
+    let mut h = Harness::with_procedure(move |site: SiteRef| {
         let group = ds.expander_group(site, "accordion", "faq", false);
         let expanded: Vec<_> = ["a", "b"]
             .into_iter()
@@ -492,7 +492,7 @@ fn button_group_prefixes_ids_and_reports_clicks() {
     let seen = Arc::new(Mutex::new(Vec::<String>::new()));
     let s = seen.clone();
     let ds: Arc<dyn StandardDS> = Arc::new(StandardElementDS::new());
-    let mut h = Harness::with_procedure(move |site: &dyn ChildPosition| {
+    let mut h = Harness::with_procedure(move |site: SiteRef| {
         let group = ds.button_group(site, "toolbar", "edit");
         for key in ["cut", "copy"] {
             let button = group.add(key);
@@ -529,7 +529,7 @@ fn button_group_prefixes_ids_and_reports_clicks() {
 #[test]
 fn element_design_system_offers_every_standard_control() {
     let ds: Arc<dyn StandardDS> = Arc::new(StandardElementDS::new());
-    let mut h = Harness::with_procedure(move |site: &dyn ChildPosition| {
+    let mut h = Harness::with_procedure(move |site: SiteRef| {
         let row = site.fragment();
         ds.icon(row.next(), "star");
         let button = ds.button(row.next(), "primary", "ok");
@@ -563,7 +563,7 @@ fn element_design_system_offers_every_standard_control() {
 fn default_design_system_components_are_inert() {
     let seen = Arc::new(Mutex::new(Vec::<String>::new()));
     let s = seen.clone();
-    let mut h = Harness::with_procedure(move |site: &dyn ChildPosition| {
+    let mut h = Harness::with_procedure(move |site: SiteRef| {
         let ds = StandardDSComponents::default();
         let row = site.fragment();
         ds.icon(row.next(), "star");
@@ -603,7 +603,7 @@ fn window_has_a_title_and_content_and_reports_clicks_closes_and_messages() {
     let seen: Seen = Arc::default();
     let s = seen.clone();
     let ds: Arc<dyn StandardDS> = Arc::new(StandardElementDS::new());
-    let mut h = Harness::with_procedure(move |site: &dyn ChildPosition| {
+    let mut h = Harness::with_procedure(move |site: SiteRef| {
         let window = ds.window(site, "panel", "Hello");
         window.content().text("x");
         if window.is_clicked() {
@@ -642,7 +642,7 @@ fn window_has_a_title_and_content_and_reports_clicks_closes_and_messages() {
 #[test]
 fn components_at_ignored_positions_return_inert_controls() {
     let ds = StandardElementDS::new();
-    let ignored: &dyn ChildPosition = InertLocation::as_ref();
+    let ignored = SiteRef::new(InertLocation::as_ref(), 0);
     let window = ds.window(ignored, "layer", "Title");
     let container = ds.container(window.content(), "card");
     container.slot(SLOT_TITLE).text("Title");

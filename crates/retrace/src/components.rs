@@ -3,15 +3,15 @@
 //! See the crate documentation for an overview.
 
 use std::error::Error;
-use std::ops::Deref;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use delegate_trait::delegate_trait;
 use parking_lot::{Mutex, MutexGuard};
 
+use crate::SiteRefHost;
 use crate::core::{
-    BuildContext, ChildPosition, ChildPositionContents, CompletionContext, Node, NodeSite, RootSite,
+    BuildContext, CompletionContext, Node, NodeSite, RootSite, SiteRef, SiteRefContents,
 };
 use crate::flex::FlexObject;
 
@@ -30,16 +30,16 @@ pub type BuildResult = Result<(), Box<dyn Error + Send + Sync>>;
 /// requires no parameters and returns no control interface.
 ///
 /// This type of component is often used to pass an encapsulated UI definition as a
-/// parameter.  Any `Fn(&dyn ChildPosition) + Send + Sync` closure is an
+/// parameter.  Any `Fn(SiteRef) + Send + Sync` closure is an
 /// `EncapsulatedComponent`.  Components are `Send + Sync` because build procedures,
 /// which use them, may run on any thread.
 pub trait EncapsulatedComponent: Send + Sync {
     /// Install (or reuse) this component's node at `position`.
-    fn at(&self, position: &dyn ChildPosition);
+    fn at(&self, position: SiteRef);
 }
 
-impl<F: Fn(&dyn ChildPosition) + Send + Sync> EncapsulatedComponent for F {
-    fn at(&self, position: &dyn ChildPosition) {
+impl<F: Fn(SiteRef) + Send + Sync> EncapsulatedComponent for F {
+    fn at(&self, position: SiteRef) {
         self(position)
     }
 }
@@ -48,8 +48,9 @@ impl<F: Fn(&dyn ChildPosition) + Send + Sync> EncapsulatedComponent for F {
 // ComponentChildSite
 //=============================================================================
 
-/// This struct implements [`ChildPosition`] for a child of a Component.  Component
-/// positions exposed by a component's control interface will typically be one of these.
+/// The site of a child of a component, which the component's caller fills: its
+/// [`site`](Self::site) is the [`SiteRef`] that the component's control interface
+/// exposes.
 ///
 /// It also implements [`EncapsulatedComponent`] so that a component can use it to place its
 /// caller's content in its own build procedure.
@@ -87,9 +88,15 @@ impl ComponentChildSite {
     pub fn archive(&self) {
         self.site.lock().archive();
     }
+
+    /// The [`SiteRef`] of this site: what the component lends its caller's build
+    /// procedure, to fill.
+    pub fn site(&self) -> SiteRef<'_> {
+        SiteRef::new(self, 0)
+    }
 }
 
-impl ChildPosition for ComponentChildSite {
+impl SiteRefHost for ComponentChildSite {
     #[inline]
     fn context(&self) -> &Arc<dyn BuildContext> {
         // SAFETY: the context of a `NodeSite` is set at construction and never written
@@ -101,30 +108,25 @@ impl ChildPosition for ComponentChildSite {
     }
 
     #[inline]
-    fn get_child(&self) -> ChildPositionContents {
-        self.site.lock().get_child().into()
+    fn get_specific_child(&self, locator: u32) -> SiteRefContents {
+        if locator == 0 {
+            self.site.lock().get_child()
+        } else {
+            SiteRefContents::Ignored
+        }
     }
 
     #[inline]
-    fn set_child(&self, child: Option<Arc<dyn Node>>) {
-        self.site.lock().set_child(child);
-    }
-}
-
-/// A `ComponentChildSite` can be used directly as a child position, with all the building methods of
-/// `dyn ChildPosition`.
-impl Deref for ComponentChildSite {
-    type Target = dyn ChildPosition + 'static;
-
-    #[inline]
-    fn deref(&self) -> &(dyn ChildPosition + 'static) {
-        self
+    fn set_specific_child(&self, locator: u32, child: Option<Arc<dyn Node>>) {
+        if locator == 0 {
+            self.site.lock().set_child(child);
+        }
     }
 }
 
 /// A [`ComponentChildSite`] owned by a component instance is how the component lets its caller
 /// supply child content.  The component exposes the site to the caller's build procedure
-/// (as a `&dyn ChildPosition`, which the site dereferences to), and uses it as an
+/// (as the [`SiteRef`] from [`site`](ComponentChildSite::site)), and uses it as an
 /// `EncapsulatedComponent` in its own build procedure to place the caller's node at a
 /// target position.  Note that the node can only be used in *one* target position per
 /// build.  Undefined (but memory-safe) behaviour results if it is used in more.
@@ -141,13 +143,14 @@ impl EncapsulatedComponent for ComponentChildSite {
     ///
     /// If this site is empty, `target` is blanked.  If `target` already holds the same
     /// node, or is ignored, it is left alone; otherwise the node at `target` is replaced.
-    fn at(&self, target: &dyn ChildPosition) {
+    fn at(&self, target: SiteRef) {
         let node = self.site.lock().get_child();
         match (node, target.get_child()) {
-            (_, ChildPositionContents::Ignored) => {}
-            (None, _) => target.blank(),
-            (Some(node), ChildPositionContents::Some(current)) if Arc::ptr_eq(&current, &node) => {}
-            (Some(node), _) => target.set_child(Some(node)),
+            (_, SiteRefContents::Ignored) => {}
+            (SiteRefContents::Some(node), SiteRefContents::Some(current))
+                if Arc::ptr_eq(&current, &node) => {}
+            (SiteRefContents::Some(node), _) => target.set_child(Some(node)),
+            (_, _) => target.blank(),
         }
     }
 }
@@ -183,7 +186,7 @@ impl EncapsulatedComponent for ComponentChildSite {
 ///     fn base(&self) -> &ComponentBase {
 ///         &self.base
 ///     }
-///     fn build(&self, target: &dyn ChildPosition) -> BuildResult {
+///     fn build(&self, target: SiteRef) -> BuildResult {
 ///         target.text(&format!("Hello, {}!", self.name.lock()));
 ///         Ok(())
 ///     }
@@ -192,7 +195,7 @@ impl EncapsulatedComponent for ComponentChildSite {
 /// /// The component: a node factory with no per-node state.
 /// struct GreetingComponent;
 /// impl GreetingComponent {
-///     fn at(&self, position: &dyn ChildPosition, name: &str) -> Arc<Greeting> {
+///     fn at(&self, position: SiteRef, name: &str) -> Arc<Greeting> {
 ///         position.reuse_or_set(
 ///             |old: &Greeting| {
 ///                 old.base().reset();
@@ -216,7 +219,7 @@ pub trait ComponentImpl: Send + Sync {
     /// already there wherever possible.
     ///
     /// This is called from every [`Node::complete`] of the instance.
-    fn build(&self, target: &dyn ChildPosition) -> BuildResult;
+    fn build(&self, target: SiteRef) -> BuildResult;
 
     /// Called when the instance is archived, after its internal site.  Instances that
     /// own [`ComponentChildSite`]s lent to their caller must archive them here.
@@ -323,7 +326,7 @@ impl ComponentBase {
         let site = self
             .internal
             .get_or_init(|| RootSite::new(cx.child_build_context()));
-        let build_result = instance.build(site);
+        let build_result = instance.build(site.site());
         self.building.store(false, Ordering::Release);
         if let Err(error) = build_result {
             site.context()

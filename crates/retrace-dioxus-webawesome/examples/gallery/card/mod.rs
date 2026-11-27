@@ -5,9 +5,7 @@
 
 use std::sync::Arc;
 
-use retrace::{
-    ChildPosition, DisplayControlExt, EncapsulatedComponent, SelectionControlExt, StandardDS,
-};
+use retrace::{DisplayControlExt, EncapsulatedComponent, SelectionControlExt, SiteRef, StandardDS};
 use retrace_dioxus_webawesome::{
     BUTTON_STYLE_BRAND_S, CARD_PROP_APPEARANCE, CARD_PROP_ORIENTATION, CARD_SLOT_FOOTER,
     CARD_SLOT_HEADER, CARD_SLOT_MEDIA, CONTAINER_STYLE_CARD,
@@ -30,7 +28,7 @@ impl CardDemo {
 }
 
 impl EncapsulatedComponent for CardDemo {
-    fn at(&self, site: &dyn ChildPosition) {
+    fn at(&self, site: SiteRef) {
         let ds = &*self.ds;
         let column = ds.column(site, 16.0);
         ds.note(
@@ -39,9 +37,9 @@ impl EncapsulatedComponent for CardDemo {
              slots for media, a header, and a footer around its content.",
         );
         // The card isn't in a section: a card in a card would be hard to tell apart.
-        // Its place is reserved, with a container, and it is built after the controls
-        // ("Build order isn't render order").
-        let place = ds.column(column.next(), 0.0);
+        // Its place is reserved, and it is built after the controls ("Build order isn't
+        // render order").
+        let place = column.next();
 
         let props = ds.section(column.next(), "Properties");
         let row = ds.row(props.next(), 16.0);
@@ -64,7 +62,7 @@ impl EncapsulatedComponent for CardDemo {
         let header = ds.checkbox_field(row.next(), "header", "Header", true);
         let footer = ds.checkbox_field(row.next(), "footer", "Footer", true);
 
-        let card = ds.container(place.next(), CONTAINER_STYLE_CARD);
+        let card = ds.container(place, CONTAINER_STYLE_CARD);
         card.set_str(
             CARD_PROP_APPEARANCE,
             appearance.first_chosen(&APPEARANCES).unwrap_or("outlined"),

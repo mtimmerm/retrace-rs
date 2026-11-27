@@ -5,9 +5,7 @@
 
 use std::sync::Arc;
 
-use retrace::{
-    ChildPosition, DisplayControlExt, EncapsulatedComponent, SelectionControlExt, StandardDS,
-};
+use retrace::{DisplayControlExt, EncapsulatedComponent, SelectionControlExt, SiteRef, StandardDS};
 
 use crate::common::GalleryDS;
 
@@ -26,7 +24,7 @@ impl StringInputDemo {
 }
 
 impl EncapsulatedComponent for StringInputDemo {
-    fn at(&self, site: &dyn ChildPosition) {
+    fn at(&self, site: SiteRef) {
         let ds = &*self.ds;
         let column = site.fragment();
         ds.note(

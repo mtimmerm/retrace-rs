@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use crate::core::ChildPosition;
+use crate::core::SiteRef;
 use crate::element::{DisplayOnlyElementNode, ElementNodeImpl};
 use crate::prop_value::PropValue;
 
@@ -75,7 +75,7 @@ pub const MSG_FOCUS: &str = "focus";
 /// Place a [`DisplayOnlyElementNode`] with the given interface and style at `site`,
 /// reusing the one already there if it matches; `None` if `site` is ignored.
 pub(super) fn display_only(
-    site: &dyn ChildPosition,
+    site: SiteRef,
     iface: &'static str,
     style: &'static str,
 ) -> Option<Arc<DisplayOnlyElementNode>> {

@@ -18,7 +18,7 @@ trait PositionExt {
     fn set<N: Node>(&self, node: impl Into<Arc<N>>) -> Arc<N>;
 }
 
-impl PositionExt for dyn ChildPosition + '_ {
+impl PositionExt for SiteRef<'_> {
     fn node_as<N: Node>(&self) -> Option<Arc<N>> {
         self.get_child().into_option()?.downcast_arc::<N>().ok()
     }
@@ -144,20 +144,27 @@ impl Harness {
 #[test]
 fn text_node_renders_and_tracks_changes() {
     let mut h = Harness::new();
-    h.root.text("hello");
+    h.root.site().text("hello");
     assert_eq!(h.complete_and_render(), ["hello"]);
 
     // Unchanged text: nothing to render.
-    h.root.text("hello");
+    h.root.site().text("hello");
     assert!(!h.complete());
 
     // Changed text: re-render.
-    h.root.text("world");
+    h.root.site().text("world");
     assert_eq!(h.complete_and_render(), ["world"]);
 
     // The node is reused, not replaced.
-    assert!(h.root.get_child().into_option().unwrap().is::<TextNode>());
-    assert_eq!(h.root.node_as::<TextNode>().unwrap().text(), "world");
+    assert!(
+        h.root
+            .site()
+            .get_child()
+            .into_option()
+            .unwrap()
+            .is::<TextNode>()
+    );
+    assert_eq!(h.root.site().node_as::<TextNode>().unwrap().text(), "world");
 }
 
 #[test]
@@ -171,21 +178,21 @@ fn empty_site_renders_nothing_but_is_initially_changed() {
 #[test]
 fn blank_archives_and_drops_the_node() {
     let mut h = Harness::new();
-    h.root.text("x");
+    h.root.site().text("x");
     h.complete_and_render();
-    h.root.blank();
-    assert!(h.root.get_child().into_option().is_none());
+    h.root.site().blank();
+    assert!(h.root.site().get_child().into_option().is_none());
     assert!(h.complete());
     assert!(h.render().is_empty());
     // Blanking an empty site is not a change.
-    h.root.blank();
+    h.root.site().blank();
     assert!(!h.complete());
 }
 
 #[test]
 fn archive_forces_rerender_on_next_complete() {
     let mut h = Harness::new();
-    h.root.text("x");
+    h.root.site().text("x");
     h.complete_and_render();
     assert!(!h.complete());
     h.root.archive();
@@ -195,7 +202,7 @@ fn archive_forces_rerender_on_next_complete() {
 #[test]
 fn render_target_without_text_sink_ignores_text() {
     let mut h = Harness::new();
-    h.root.text("invisible");
+    h.root.site().text("invisible");
     assert!(h.complete());
     h.root.render(&mut InertContext::new());
     assert!(!h.complete());
@@ -204,13 +211,27 @@ fn render_target_without_text_sink_ignores_text() {
 #[test]
 fn replacing_node_kind_archives_old_node() {
     let mut h = Harness::new();
-    h.root.text("t");
+    h.root.site().text("t");
     h.complete_and_render();
-    h.root.fragment().next().text("in list");
-    assert!(h.root.get_child().into_option().unwrap().is::<ListNode>());
+    h.root.site().fragment().next().text("in list");
+    assert!(
+        h.root
+            .site()
+            .get_child()
+            .into_option()
+            .unwrap()
+            .is::<ListNode>()
+    );
     assert_eq!(h.complete_and_render(), ["in list"]);
-    h.root.text("t");
-    assert!(h.root.get_child().into_option().unwrap().is::<TextNode>());
+    h.root.site().text("t");
+    assert!(
+        h.root
+            .site()
+            .get_child()
+            .into_option()
+            .unwrap()
+            .is::<TextNode>()
+    );
     assert_eq!(h.complete_and_render(), ["t"]);
 }
 
@@ -257,7 +278,7 @@ fn reuse_or_set_reuses_compatible_nodes_and_replaces_others() {
     let mut h = Harness::new();
     let log: Log = Default::default();
 
-    let install = |site: &dyn ChildPosition, kind: u32, log: &Log| {
+    let install = |site: SiteRef, kind: u32, log: &Log| {
         site.reuse_or_set(
             |old: &Probe| {
                 old.log.lock().unwrap().push("reset");
@@ -270,54 +291,62 @@ fn reuse_or_set_reuses_compatible_nodes_and_replaces_others() {
         );
     };
 
-    install(&h.root, 1, &log);
+    install(h.root.site(), 1, &log);
     h.complete_and_render();
     assert_eq!(*log.lock().unwrap(), ["make", "complete", "render"]);
     log.lock().unwrap().clear();
 
     // Same kind: reused.
-    install(&h.root, 1, &log);
+    install(h.root.site(), 1, &log);
     assert_eq!(*log.lock().unwrap(), ["reset"]);
     log.lock().unwrap().clear();
 
     // Different kind: a new node is made and the old one is archived when it is
     // replaced (the same order as `new X(); site.setNode(x)` in TypeScript).
-    install(&h.root, 2, &log);
+    install(h.root.site(), 2, &log);
     assert_eq!(*log.lock().unwrap(), ["reset", "make", "archive"]);
 }
 
 #[test]
 fn set_returns_shared_typed_node_and_downcasts_work() {
     let h = Harness::new();
-    let probe = h.root.set(Probe::default());
+    let probe = h.root.site().set(Probe::default());
     probe.kind.store(7, Ordering::SeqCst);
     // The site and the caller share the node.
-    assert_eq!(h.root.node_as::<Probe>().unwrap().kind(), 7);
+    assert_eq!(h.root.site().node_as::<Probe>().unwrap().kind(), 7);
     let as_node: Arc<dyn Node> = probe.clone();
     assert!(Arc::ptr_eq(
         &as_node,
-        &h.root.get_child().into_option().unwrap()
+        &h.root.site().get_child().into_option().unwrap()
     ));
-    assert!(h.root.node_as::<TextNode>().is_none());
+    assert!(h.root.site().node_as::<TextNode>().is_none());
     assert!(
         h.root
+            .site()
             .get_child()
             .into_option()
             .unwrap()
             .downcast_ref::<Probe>()
             .is_some()
     );
-    assert!(!h.root.get_child().into_option().unwrap().is::<TextNode>());
+    assert!(
+        !h.root
+            .site()
+            .get_child()
+            .into_option()
+            .unwrap()
+            .is::<TextNode>()
+    );
     // A node given as an `Arc` is used as is.
     let shared = Arc::new(Probe::default());
-    let placed = h.root.set(shared.clone());
+    let placed = h.root.site().set(shared.clone());
     assert!(Arc::ptr_eq(&shared, &placed));
 }
 
 #[test]
 fn context_is_available_from_sites_and_reports_errors() {
     let h = Harness::new();
-    let list = h.root.fragment();
+    let list = h.root.site().fragment();
     let child = list.next();
     // Child sites share their parent's context.
     assert!(Arc::ptr_eq(child.context(), &h.cx.0));
@@ -333,7 +362,7 @@ fn context_is_available_from_sites_and_reports_errors() {
 // ListNode
 // ---------------------------------------------------------------------------
 
-fn build_list(site: &dyn ChildPosition, items: &[&str]) {
+fn build_list(site: SiteRef, items: &[&str]) {
     let list = site.fragment();
     for item in items {
         list.next().text(item);
@@ -343,33 +372,33 @@ fn build_list(site: &dyn ChildPosition, items: &[&str]) {
 #[test]
 fn list_renders_children_in_order() {
     let mut h = Harness::new();
-    build_list(&h.root, &["a", "b", "c"]);
+    build_list(h.root.site(), &["a", "b", "c"]);
     assert_eq!(h.complete_and_render(), ["a", "b", "c"]);
-    build_list(&h.root, &["a", "b", "c"]);
+    build_list(h.root.site(), &["a", "b", "c"]);
     assert!(!h.complete());
 }
 
 #[test]
 fn list_detects_growth_and_shrinkage() {
     let mut h = Harness::new();
-    build_list(&h.root, &["a"]);
+    build_list(h.root.site(), &["a"]);
     assert_eq!(h.complete_and_render(), ["a"]);
-    build_list(&h.root, &["a", "b"]);
+    build_list(h.root.site(), &["a", "b"]);
     assert_eq!(h.complete_and_render(), ["a", "b"]);
-    build_list(&h.root, &["a"]);
+    build_list(h.root.site(), &["a"]);
     assert_eq!(h.complete_and_render(), ["a"]);
-    build_list(&h.root, &[]);
+    build_list(h.root.site(), &[]);
     assert_eq!(h.complete_and_render(), Vec::<String>::new());
-    build_list(&h.root, &[]);
+    build_list(h.root.site(), &[]);
     assert!(!h.complete());
 }
 
 #[test]
 fn list_change_in_one_child_rerenders_the_list() {
     let mut h = Harness::new();
-    build_list(&h.root, &["a", "b"]);
+    build_list(h.root.site(), &["a", "b"]);
     h.complete_and_render();
-    build_list(&h.root, &["a", "B"]);
+    build_list(h.root.site(), &["a", "B"]);
     assert_eq!(h.complete_and_render(), ["a", "B"]);
 }
 
@@ -377,7 +406,7 @@ fn list_change_in_one_child_rerenders_the_list() {
 fn list_children_are_matched_by_position() {
     let mut h = Harness::new();
     {
-        let list = h.root.fragment();
+        let list = h.root.site().fragment();
         list.next().set(Probe::default());
         list.next().text("t");
     }
@@ -385,7 +414,7 @@ fn list_children_are_matched_by_position() {
     {
         // Positions shift: the probe is now at index 1, where a text node lives, so
         // it is replaced, and the text at index 0 replaces the probe.
-        let list = h.root.fragment();
+        let list = h.root.site().fragment();
         list.next().text("t");
         assert!(list.next().node_as::<Probe>().is_none());
     }
@@ -395,7 +424,7 @@ fn list_children_are_matched_by_position() {
 fn nested_fragments() {
     let mut h = Harness::new();
     {
-        let outer = h.root.fragment();
+        let outer = h.root.site().fragment();
         // The child site guard is a temporary here; the inner list is returned as a
         // node reference, so it stays usable after the guard is gone.
         let inner = outer.next().fragment();
@@ -407,25 +436,24 @@ fn nested_fragments() {
 }
 
 #[test]
-fn a_position_from_a_fragment_follows_the_fragment() {
-    // A position obtained from a container is the container itself, delegating to the
-    // most recently indicated child: using it after another `next` acts on the new
-    // child.
+fn a_position_from_a_fragment_stays_put() {
+    // A position obtained from a container refers to the same child for the whole
+    // build: using it after another `next` still acts on its own child.
     let mut h = Harness::new();
-    let list = h.root.fragment();
+    let list = h.root.site().fragment();
     let first = list.next();
     first.text("1");
     let second = list.next();
     second.text("2");
-    first.text("2 again"); // acts on the second child
-    assert_eq!(h.complete_and_render(), ["1", "2 again"]);
+    first.text("1 again"); // acts on the first child, not the second
+    assert_eq!(h.complete_and_render(), ["1 again", "2"]);
 }
 
 // ---------------------------------------------------------------------------
 // MapNode
 // ---------------------------------------------------------------------------
 
-fn build_map(site: &dyn ChildPosition, items: &[&str]) {
+fn build_map(site: SiteRef, items: &[&str]) {
     let map = site.mapped();
     for item in items {
         map.next(item).text(item);
@@ -435,22 +463,22 @@ fn build_map(site: &dyn ChildPosition, items: &[&str]) {
 #[test]
 fn map_renders_in_use_order_and_detects_no_change() {
     let mut h = Harness::new();
-    build_map(&h.root, &["a", "b", "c"]);
+    build_map(h.root.site(), &["a", "b", "c"]);
     assert_eq!(h.complete_and_render(), ["a", "b", "c"]);
-    build_map(&h.root, &["a", "b", "c"]);
+    build_map(h.root.site(), &["a", "b", "c"]);
     assert!(!h.complete());
 }
 
 #[test]
 fn map_detects_reorder_insert_and_removal() {
     let mut h = Harness::new();
-    build_map(&h.root, &["a", "b", "c"]);
+    build_map(h.root.site(), &["a", "b", "c"]);
     h.complete_and_render();
-    build_map(&h.root, &["c", "b", "a"]);
+    build_map(h.root.site(), &["c", "b", "a"]);
     assert_eq!(h.complete_and_render(), ["c", "b", "a"]);
-    build_map(&h.root, &["c", "x", "b", "a"]);
+    build_map(h.root.site(), &["c", "x", "b", "a"]);
     assert_eq!(h.complete_and_render(), ["c", "x", "b", "a"]);
-    build_map(&h.root, &["c", "a"]);
+    build_map(h.root.site(), &["c", "a"]);
     assert_eq!(h.complete_and_render(), ["c", "a"]);
 }
 
@@ -459,7 +487,7 @@ fn map_preserves_node_identity_across_reorder_and_drops_unused() {
     let mut h = Harness::new();
     let log: Log = Default::default();
     {
-        let map = h.root.mapped();
+        let map = h.root.site().mapped();
         map.next("p").set(Probe::with_kind(&log, 42));
         map.next("t").text("t");
     }
@@ -467,7 +495,7 @@ fn map_preserves_node_identity_across_reorder_and_drops_unused() {
     log.lock().unwrap().clear();
     {
         // Reordered: the probe keeps its state.
-        let map = h.root.mapped();
+        let map = h.root.site().mapped();
         map.next("t").text("t");
         assert_eq!(map.next("p").node_as::<Probe>().unwrap().kind(), 42);
     }
@@ -475,13 +503,13 @@ fn map_preserves_node_identity_across_reorder_and_drops_unused() {
     log.lock().unwrap().clear();
     {
         // Unused: the probe is archived at completion and then forgotten.
-        let map = h.root.mapped();
+        let map = h.root.site().mapped();
         map.next("t").text("t");
     }
     assert!(h.complete());
     assert_eq!(*log.lock().unwrap(), ["archive"]);
     {
-        let map = h.root.mapped();
+        let map = h.root.site().mapped();
         map.next("t").text("t");
         assert!(map.next("p").get_child().into_option().is_none());
     }
@@ -495,31 +523,37 @@ fn map_preserves_node_identity_across_reorder_and_drops_unused() {
 fn select_keeps_a_site_per_value() {
     let mut h = Harness::new();
     let log: Log = Default::default();
-    h.root.select("a").set(Probe::with_kind(&log, 1));
+    h.root.site().select("a").set(Probe::with_kind(&log, 1));
     h.complete_and_render();
-    h.root.select("b").set(Probe::with_kind(&log, 2));
+    h.root.site().select("b").set(Probe::with_kind(&log, 2));
     h.complete_and_render();
     // Switching back finds the original node, with its state.
-    assert_eq!(h.root.select("a").node_as::<Probe>().unwrap().kind(), 1);
+    assert_eq!(
+        h.root.site().select("a").node_as::<Probe>().unwrap().kind(),
+        1
+    );
     assert!(h.complete());
     // And forward again.
-    assert_eq!(h.root.select("b").node_as::<Probe>().unwrap().kind(), 2);
+    assert_eq!(
+        h.root.site().select("b").node_as::<Probe>().unwrap().kind(),
+        2
+    );
     assert!(h.complete());
 }
 
 #[test]
 fn select_reports_change_only_when_selection_or_content_changes() {
     let mut h = Harness::new();
-    h.root.select("a").text("A");
+    h.root.site().select("a").text("A");
     assert_eq!(h.complete_and_render(), ["A"]);
-    h.root.select("a").text("A");
+    h.root.site().select("a").text("A");
     assert!(!h.complete());
-    h.root.select("b").text("B");
+    h.root.site().select("b").text("B");
     assert_eq!(h.complete_and_render(), ["B"]);
-    h.root.select("a").text("A");
+    h.root.site().select("a").text("A");
     assert_eq!(h.complete_and_render(), ["A"]);
     // Reselecting a value whose content changes.
-    h.root.select("a").text("A2");
+    h.root.site().select("a").text("A2");
     assert_eq!(h.complete_and_render(), ["A2"]);
 }
 
@@ -527,10 +561,10 @@ fn select_reports_change_only_when_selection_or_content_changes() {
 fn select_archives_the_previous_selection() {
     let mut h = Harness::new();
     let log: Log = Default::default();
-    h.root.select("a").set(Probe::with_kind(&log, 0));
+    h.root.site().select("a").set(Probe::with_kind(&log, 0));
     h.complete_and_render();
     log.lock().unwrap().clear();
-    h.root.select("b").text("b");
+    h.root.site().select("b").text("b");
     assert_eq!(*log.lock().unwrap(), ["archive"]);
     h.complete_and_render();
     // Archiving the select node archives only the selected child.
@@ -545,20 +579,24 @@ fn select_weighted_forgets_least_recently_used_alternatives() {
     let log: Log = Default::default();
     // Each alternative weighs 0.5, so at most two are remembered.
     h.root
+        .site()
         .select_weighted("a", 0.5)
         .set(Probe::with_kind(&log, 1));
     h.complete_and_render();
     h.root
+        .site()
         .select_weighted("b", 0.5)
         .set(Probe::with_kind(&log, 2));
     h.complete_and_render();
     h.root
+        .site()
         .select_weighted("c", 0.5)
         .set(Probe::with_kind(&log, 3));
     h.complete_and_render();
     // "b" and "c" are remembered; "a" was forgotten.
     assert_eq!(
         h.root
+            .site()
             .select_weighted("b", 0.5)
             .node_as::<Probe>()
             .unwrap()
@@ -567,6 +605,7 @@ fn select_weighted_forgets_least_recently_used_alternatives() {
     );
     assert_eq!(
         h.root
+            .site()
             .select_weighted("c", 0.5)
             .node_as::<Probe>()
             .unwrap()
@@ -575,6 +614,7 @@ fn select_weighted_forgets_least_recently_used_alternatives() {
     );
     assert!(
         h.root
+            .site()
             .select_weighted("a", 0.5)
             .get_child()
             .into_option()
@@ -585,12 +625,16 @@ fn select_weighted_forgets_least_recently_used_alternatives() {
 #[test]
 fn select_weight_one_remembers_only_the_current_selection() {
     let mut h = Harness::new();
-    h.root.select_weighted("a", 1.0).set(Probe::default());
+    h.root
+        .site()
+        .select_weighted("a", 1.0)
+        .set(Probe::default());
     h.complete_and_render();
-    h.root.select_weighted("b", 1.0).text("b");
+    h.root.site().select_weighted("b", 1.0).text("b");
     h.complete_and_render();
     assert!(
         h.root
+            .site()
             .select_weighted("a", 1.0)
             .get_child()
             .into_option()
@@ -603,12 +647,16 @@ fn select_with_zero_weight_remembers_everything() {
     let mut h = Harness::new();
     let log: Log = Default::default();
     for i in 0..20 {
-        h.root.select(&i.to_string()).set(Probe::with_kind(&log, i));
+        h.root
+            .site()
+            .select(&i.to_string())
+            .set(Probe::with_kind(&log, i));
         h.complete_and_render();
     }
     for i in 0..20 {
         assert_eq!(
             h.root
+                .site()
                 .select(&i.to_string())
                 .node_as::<Probe>()
                 .unwrap()
@@ -624,7 +672,7 @@ fn selection_position_stays_valid_while_the_list_is_used() {
     // while the list that holds the selection node is used further.
     let mut h = Harness::new();
     {
-        let list = h.root.fragment();
+        let list = h.root.site().fragment();
         let tab = list.next().select("one");
         list.next().text("after");
         tab.text("tab one");
@@ -638,7 +686,7 @@ fn selection_position_stays_valid_while_the_list_is_used() {
 
 #[test]
 fn mixed_tree_only_reports_changes_when_something_changed() {
-    fn build(site: &dyn ChildPosition, tab: &str, rows: &[&str], footer: &str) {
+    fn build(site: SiteRef, tab: &str, rows: &[&str], footer: &str) {
         let list = site.fragment();
         let tabs = list.next().select(tab);
         let rows_map = tabs.mapped();
@@ -649,15 +697,15 @@ fn mixed_tree_only_reports_changes_when_something_changed() {
     }
 
     let mut h = Harness::new();
-    build(&h.root, "one", &["r1", "r2"], "end");
+    build(h.root.site(), "one", &["r1", "r2"], "end");
     assert_eq!(h.complete_and_render(), ["r1", "r2", "end"]);
-    build(&h.root, "one", &["r1", "r2"], "end");
+    build(h.root.site(), "one", &["r1", "r2"], "end");
     assert!(!h.complete());
-    build(&h.root, "two", &["x"], "end");
+    build(h.root.site(), "two", &["x"], "end");
     assert_eq!(h.complete_and_render(), ["x", "end"]);
-    build(&h.root, "one", &["r1", "r2"], "end");
+    build(h.root.site(), "one", &["r1", "r2"], "end");
     assert_eq!(h.complete_and_render(), ["r1", "r2", "end"]);
-    build(&h.root, "one", &["r1", "r2"], "fin");
+    build(h.root.site(), "one", &["r1", "r2"], "fin");
     assert_eq!(h.complete_and_render(), ["r1", "r2", "fin"]);
 }
 
@@ -666,13 +714,13 @@ fn a_reference_to_a_node_can_modify_it_outside_its_site() {
     // The site owns the node; the `Arc` the caller keeps is a reference for accessing
     // and modifying the node's state.
     let mut h = Harness::new();
-    let node = h.root.fragment().next().set(TextNode::new("first"));
+    let node = h.root.site().fragment().next().set(TextNode::new("first"));
     assert_eq!(h.complete_and_render(), ["first"]);
     node.reset("changed");
-    h.root.fragment().next();
+    h.root.site().fragment().next();
     assert_eq!(h.complete_and_render(), ["changed"]);
     // Removing the node from the UI does not invalidate the reference.
-    h.root.blank();
+    h.root.site().blank();
     h.complete_and_render();
     assert_eq!(node.text(), "changed");
 }
@@ -692,10 +740,10 @@ fn tree_can_move_between_threads() {
     assert_send_sync::<TextNode>();
 
     let mut h = Harness::new();
-    h.root.fragment().next().text("built on thread 1");
+    h.root.site().fragment().next().text("built on thread 1");
     let mut h = std::thread::spawn(move || {
         assert_eq!(h.complete_and_render(), ["built on thread 1"]);
-        h.root.fragment().next().text("built on thread 2");
+        h.root.site().fragment().next().text("built on thread 2");
         h
     })
     .join()
@@ -705,7 +753,7 @@ fn tree_can_move_between_threads() {
 
 #[test]
 fn the_inert_position_ignores_its_content() {
-    let position: &dyn ChildPosition = InertLocation::as_ref();
+    let position = SiteRef::new(InertLocation::as_ref(), 0);
     assert!(position.get_child().is_ignored());
     position.text("dropped");
     assert!(position.get_child().is_ignored());
@@ -721,20 +769,21 @@ fn check_fills_positions_unless_they_are_ignored() {
     };
 
     // An ignored position is left alone: nothing is made.
-    let inert: &dyn ChildPosition = InertLocation::as_ref();
+    let inert = SiteRef::new(InertLocation::as_ref(), 0);
     assert!(inert.check(|_: &TextNode| true, make).is_none());
     assert_eq!(made.load(Ordering::SeqCst), 0);
 
     // Otherwise, it's like `reuse_or_set`: a node is made, then reused.
     let h = Harness::new();
-    let node = h.root.check(|_: &TextNode| true, make).unwrap();
+    let node = h.root.site().check(|_: &TextNode| true, make).unwrap();
     assert_eq!(made.load(Ordering::SeqCst), 1);
     assert!(
         h.root
+            .site()
             .node_as::<TextNode>()
             .is_some_and(|n| Arc::ptr_eq(&n, &node))
     );
-    let again = h.root.check(|_: &TextNode| true, make).unwrap();
+    let again = h.root.site().check(|_: &TextNode| true, make).unwrap();
     assert!(Arc::ptr_eq(&again, &node));
     assert_eq!(made.load(Ordering::SeqCst), 1);
 }

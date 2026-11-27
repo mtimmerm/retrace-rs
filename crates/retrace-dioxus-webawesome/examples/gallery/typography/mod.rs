@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use retrace::{ChildPosition, DisplayControlExt, EncapsulatedComponent, StandardDS};
+use retrace::{DisplayControlExt, EncapsulatedComponent, SiteRef, StandardDS};
 use retrace_dioxus::{BUTTON_STYLE_LINK, CONTAINER_STYLE_LINK, PROP_HREF};
 
 use crate::common::GalleryDS;
@@ -28,7 +28,7 @@ impl TypographyDemo {
 }
 
 impl EncapsulatedComponent for TypographyDemo {
-    fn at(&self, site: &dyn ChildPosition) {
+    fn at(&self, site: SiteRef) {
         let ds = &*self.ds;
         let column = ds.column(site, 16.0);
         ds.note(

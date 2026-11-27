@@ -5,7 +5,6 @@
 use std::any::Any;
 use std::collections::HashMap;
 use std::error::Error;
-use std::ops::Deref;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock};
 
@@ -26,7 +25,7 @@ use delegate_trait::DelegateProvider;
 /// during a UI build procedure.
 ///
 /// During a UI build procedure, one of these contexts is available to every node that
-/// is used, via the [`ChildPosition`] that it's placed in ([`ChildPosition::context`]).
+/// is used, via the [`SiteRef`] that it's placed in ([`SiteRef::context`]).
 ///
 /// It provides a "refresh listener", which can be fired at any time in any thread to
 /// request a rebuilding of the UI at that site.
@@ -69,7 +68,7 @@ pub trait BuildContext: FlexObject + Send + Sync {
 
 /// The inert build context: an [`InertContext`] never refreshes anything and discards
 /// reported errors, with an [`InertCallback`] for both.  It is the context of the inert
-/// [`ChildPosition`], [`InertLocation`].
+/// [`SiteRef`], [`InertLocation`].
 impl BuildContext for InertContext {
     fn refresh_listener(&self) -> Arc<dyn Listener> {
         InertCallback::arc()
@@ -137,7 +136,7 @@ pub trait TextContentSink {
 /// A Retrace UI is a tree of *nodes*.  Each node maintains the state for a component of
 /// the user interface.
 ///
-/// An active node is owned by the [`ChildPosition`] it occupies, and exists in at most one
+/// An active node is owned by the [`SiteRef`] it occupies, and exists in at most one
 /// position at a time.  It is held as an `Arc<dyn Node>` because other references to it may
 /// exist, and may outlive its time in that position; those references are used to access or
 /// modify the node's state, not to place it in the UI.  All of a node's methods take
@@ -153,7 +152,7 @@ pub trait TextContentSink {
 /// These are the primary states of the node and allowable transitions:
 ///
 /// - **BUILDING**: A node is building when it is newly created during a UI-building
-///   procedure and is definitely being added to a [`ChildPosition`], intended to be part of
+///   procedure and is definitely being added to a [`SiteRef`], intended to be part of
 ///   the UI, or if it was previously in the UI and is being reused by a build procedure
 ///   in a new UI iteration.
 ///   - The build procedure that created or reset the node may set properties or
@@ -177,7 +176,7 @@ pub trait TextContentSink {
 ///   is done and it is ready to be rendered.  A node enters this state from the BUILDING
 ///   state when `complete` is called.
 ///   - A call to `reset` means that the node is being reused in the next iteration of
-///     the UI, in the same or equivalent [`ChildPosition`] with the same build context.  It
+///     the UI, in the same or equivalent [`SiteRef`] with the same build context.  It
 ///     transitions to the BUILDING state.
 ///   - `complete` may be called at any time if the representation of the node in the UI
 ///     may need to change.  A call to `complete` in the COMPLETE state is a "refresh",
@@ -221,7 +220,7 @@ pub trait TextContentSink {
 /// get context objects that they can query for UI-specific interfaces.
 ///
 /// `Node` requires [`Any`] so that components can recognize their own node type at a
-/// position and reuse it (see `ChildPosition::reuse_or_set`), and `Send + Sync` so that
+/// position and reuse it (see [`SiteRef::reuse_or_set`]), and `Send + Sync` so that
 /// nodes can be reached from any thread.
 pub trait Node: Any + Send + Sync {
     /// This is called to complete the UI-building process for a node that was started
@@ -280,46 +279,90 @@ impl dyn Node {
 }
 
 //=============================================================================
-// ChildPosition
+// SiteRefHost
 //=============================================================================
 
-/// A position in the UI where a node can be placed.  This is what a build procedure
-/// works with: it is the type passed to a component's `at` method, and the type returned
-/// when a container is asked for a child position.
+/// Implemented by objects that can host child nodes.  An opaque `locator` value is
+/// used in [`SiteRef`] to indicate which child among possibly many is being referred
+/// to.
 ///
-/// Common implementations are [`NodeSite`], which owns a child node, and [`RootSite`],
-/// which owns root nodes that stand on their own.  Container nodes provide positions for their
-/// children without exposing anything else: the position a container returns from
-/// [`Fragment::next`], [`MappedFragment::next`], or an element's slot accessor is a
-/// [`CurrentChildPosition`] view of the container, whose methods delegate to the child
-/// site that was most recently indicated by such a call (see [`HasCurrentChild`]).  A
-/// position obtained from a container is therefore only meaningful until the next call
-/// into that container.  Using it afterwards acts on the newly indicated child, and using
-/// it before any child has been indicated does nothing: [`set_child`](Self::set_child) is
-/// ignored and [`get_child`](Self::get_child) returns [`ChildPositionContents::None`].
-///
-/// The object-safe methods here are the primitives.  The convenient building methods
-/// (`text`, `fragment`, `reuse_or_set`, and so on) are implemented once for
-/// `dyn ChildPosition`, and are available on any `&dyn ChildPosition` as well as on a
-/// [`RootSite`] or [`ComponentChildSite`](crate::ComponentChildSite).
-/// [`reuse_or_set`](#method.reuse_or_set) is the proper way to put a node in a
-/// position: it reuses the node already there when it can.
-pub trait ChildPosition: Send + Sync {
-    /// The build context of this position.  The context does not change during the
-    /// lifetime of the position.
+/// This trait is only used by [`SiteRef`]s that are created by the host object, and
+/// it is typically not possible for callers to acquire or construct a meaningful
+/// locator.
+pub trait SiteRefHost: Send + Sync {
+    /// The build context of the container's children.
     fn context(&self) -> &Arc<dyn BuildContext>;
 
-    /// Get what is currently at this position: its child node, if it has one, or
-    /// [`Ignored`](ChildPositionContents::Ignored) if anything put here would be dropped.
+    /// What is at the child site that `locator` identifies: see
+    /// [`SiteRef::get_child`].  A locator that identifies no child site is
+    /// [ignored](SiteRefContents::Ignored).
+    fn get_specific_child(&self, locator: u32) -> SiteRefContents;
+
+    /// Set (or, with `None`, blank) the node at the child site that `locator`
+    /// identifies: see [`SiteRef::set_child`].  Ignored if it identifies no child site.
+    fn set_specific_child(&self, locator: u32, child: Option<Arc<dyn Node>>);
+}
+
+//=============================================================================
+// SiteRef
+//=============================================================================
+
+/// A [`SiteRef`] represents a position in the UI where a node can be placed. This is what
+/// a build procedure works with: it is the type passed to a component's `at` method, and
+/// the type returned when a container is asked for a child position.
+///
+/// Its host is the [`SiteRefHost`] that owns the site: a container node, which provides
+/// sites for its children, a [`RootSite`], which owns a root node that stands on its own,
+/// or a [`ComponentChildSite`](crate::ComponentChildSite), which a component lends its
+/// caller to fill.  A `SiteRef` refers to the same site for the whole build.
+#[derive(Copy, Clone)]
+pub struct SiteRef<'a> {
+    // Identifies the site among those of the host.
+    locator: u32,
+    // The number of [`SelectNode`]s to drill down into, through their current
+    // selections, from the host's site.
+    drill_selects: u32,
+    host: &'a dyn SiteRefHost,
+}
+
+impl SiteRef<'_> {
+    /// Create a new SiteRef.  This should only be called by a [`SiteRefHost`] implementation.
+    pub fn new<'a>(host: &'a dyn SiteRefHost, locator: u32) -> SiteRef<'a> {
+        SiteRef {
+            locator,
+            drill_selects: 0,
+            host,
+        }
+    }
+}
+
+impl<'a> SiteRef<'a> {
+    /// The build context of this position.  The context does not change during the
+    /// lifetime of the position.
+    pub fn context(&self) -> &Arc<dyn BuildContext> {
+        self.host.context()
+    }
+    /// Get what is currently in this site: its child node, if it has one, or
+    /// [`Ignored`](SiteRefContents::Ignored) if anything put here would be dropped.
     ///
-    /// Components that need to fill a position should check the previous node to see
+    /// Components that need to fill a site should check the previous node to see
     /// if it can be reused or not.  If so, then they must reset it into the BUILDING
     /// state before it can be returned to a build procedure.
     /// [`reuse_or_set`](#method.reuse_or_set) does that, and is the proper way to put
     /// a node in a position.
-    fn get_child(&self) -> ChildPositionContents;
+    pub fn get_child(&self) -> SiteRefContents {
+        if self.drill_selects > 0 {
+            if let Ok(sel) = self.get_select_level(self.drill_selects - 1) {
+                sel.get_specific_child(0)
+            } else {
+                SiteRefContents::Ignored
+            }
+        } else {
+            self.host.get_specific_child(self.locator)
+        }
+    }
 
-    /// Set the child node that will be used at this position in the next iteration of
+    /// Set the child node that will be used at this site in the next iteration of
     /// the UI, or make the position blank with `None`.  When a component calls this
     /// during a build procedure, the node must be in the BUILDING state if it is to be
     /// reused in a build procedure.
@@ -340,66 +383,36 @@ pub trait ChildPosition: Send + Sync {
     /// [`reuse_or_set`](#method.reuse_or_set), which reuses the node already here when
     /// it can, is the proper way to put a node in a position; `blank` is the same as
     /// `set_child(None)`.
-    fn set_child(&self, child: Option<Arc<dyn Node>>);
-}
-
-/// What is at a [`ChildPosition`]: see [`ChildPosition::get_child`].  `None` and `Some`
-/// are like [`Option`]'s.
-#[derive(Clone)]
-pub enum ChildPositionContents {
-    /// Content at the position is known to be ignored: a node set there would just be
-    /// dropped.  Inert positions, like [`InertLocation`], are ignored.
-    Ignored,
-    /// The position is empty.
-    None,
-    /// The node at the position.
-    Some(Arc<dyn Node>),
-}
-
-impl ChildPositionContents {
-    /// The node at the position, if there is one.
-    pub fn into_option(self) -> Option<Arc<dyn Node>> {
-        match self {
-            Self::Some(node) => Some(node),
-            Self::Ignored | Self::None => None,
+    pub fn set_child(&self, child: Option<Arc<dyn Node>>) {
+        if self.drill_selects > 0 {
+            if let Ok(sel) = self.get_select_level(self.drill_selects - 1) {
+                sel.set_specific_child(0, child);
+            }
+        } else {
+            self.host.set_specific_child(self.locator, child);
         }
     }
 
-    /// Whether content at the position is known to be ignored.
-    pub fn is_ignored(&self) -> bool {
-        matches!(self, Self::Ignored)
-    }
-}
-
-/// The contents of a position that isn't ignored: `Some` node, or `None`.
-impl From<Option<Arc<dyn Node>>> for ChildPositionContents {
-    fn from(node: Option<Arc<dyn Node>>) -> Self {
-        match node {
-            Some(node) => Self::Some(node),
-            None => Self::None,
+    fn get_select_level(&self, mut drill_selects: u32) -> Result<Arc<SelectNode>, SiteRefContents> {
+        let SiteRefContents::Some(node) = self.host.get_specific_child(self.locator) else {
+            return Err(SiteRefContents::Ignored);
+        };
+        let Ok(mut sel) = node.downcast_arc::<SelectNode>() else {
+            return Err(SiteRefContents::Ignored);
+        };
+        while drill_selects > 0 {
+            let SiteRefContents::Some(node) = sel.get_specific_child(0) else {
+                return Err(SiteRefContents::Ignored);
+            };
+            let Ok(subsel) = node.downcast_arc::<SelectNode>() else {
+                return Err(SiteRefContents::Ignored);
+            };
+            drill_selects -= 1;
+            sel = subsel;
         }
-    }
-}
-
-/// The inert position: an [`InertLocation`] keeps nothing.  Its content is
-/// [ignored](ChildPositionContents::Ignored): a child set on it is dropped.  Its context
-/// is the inert [`BuildContext`], [`InertContext`].  Controls that do nothing use it for their slots.
-impl ChildPosition for InertLocation {
-    fn context(&self) -> &Arc<dyn BuildContext> {
-        static CONTEXT: LazyLock<Arc<dyn BuildContext>> = LazyLock::new(|| InertContext::arc());
-        &CONTEXT
+        Ok(sel)
     }
 
-    fn get_child(&self) -> ChildPositionContents {
-        ChildPositionContents::Ignored
-    }
-
-    fn set_child(&self, child: Option<Arc<dyn Node>>) {
-        drop(child);
-    }
-}
-
-impl dyn ChildPosition + '_ {
     /// Make this position blank.
     ///
     /// Any node at the position will be archived and released.  This is
@@ -455,7 +468,7 @@ impl dyn ChildPosition + '_ {
     /// /// A component: a node factory with no per-node state.
     /// struct LabelComponent;
     /// impl LabelComponent {
-    ///     fn at(&self, position: &dyn ChildPosition, text: &str) -> Arc<Label> {
+    ///     fn at(&self, position: SiteRef, text: &str) -> Arc<Label> {
     ///         position.reuse_or_set(
     ///             |old: &Label| { old.reset(text); true },
     ///             |_ctx| Label { text: Mutex::new(text.to_owned()), changed: AtomicBool::new(true) },
@@ -472,7 +485,7 @@ impl dyn ChildPosition + '_ {
     }
 
     /// Like [`reuse_or_set`](#method.reuse_or_set), but for a position whose content is
-    /// [ignored](ChildPositionContents::Ignored), this returns `None`, and calls neither
+    /// [ignored](SiteRefContents::Ignored), this returns `None`, and calls neither
     /// closure: filling an inert position is free.
     ///
     /// A component that returns a control interface can return an inert one instead:
@@ -484,7 +497,7 @@ impl dyn ChildPosition + '_ {
         make: impl FnOnce(&Arc<dyn BuildContext>) -> A,
     ) -> Option<Arc<N>> {
         match self.get_child() {
-            ChildPositionContents::Ignored => None,
+            SiteRefContents::Ignored => None,
             contents => Some(self.reuse_or_make(contents, reuse, make)),
         }
     }
@@ -494,11 +507,11 @@ impl dyn ChildPosition + '_ {
     /// [`reuse_or_set`](#method.reuse_or_set).
     fn reuse_or_make<N: Node, A: Into<Arc<N>>>(
         &self,
-        contents: ChildPositionContents,
+        contents: SiteRefContents,
         reuse: impl FnOnce(&N) -> bool,
         make: impl FnOnce(&Arc<dyn BuildContext>) -> A,
     ) -> Arc<N> {
-        if let ChildPositionContents::Some(old) = contents
+        if let SiteRefContents::Some(old) = contents
             && let Ok(old) = old.downcast_arc::<N>()
             && reuse(&old)
         {
@@ -513,7 +526,7 @@ impl dyn ChildPosition + '_ {
     ///
     /// Any previous node at this position will be archived and released unless it can
     /// be reused as a text node.  On a position whose content is
-    /// [ignored](ChildPositionContents::Ignored), this does nothing.
+    /// [ignored](SiteRefContents::Ignored), this does nothing.
     pub fn text(&self, text: &str) {
         self.check(
             |old: &TextNode| {
@@ -531,7 +544,7 @@ impl dyn ChildPosition + '_ {
     ///
     /// The returned handle exposes only the building interface of the fragment, not the
     /// lifecycle of the node behind it.  On a position whose content is
-    /// [ignored](ChildPositionContents::Ignored), it is an inert fragment.
+    /// [ignored](SiteRefContents::Ignored), it is an inert fragment.
     pub fn fragment(&self) -> Arc<dyn Fragment> {
         let Some(node) = self.check(
             |old: &ListNode| {
@@ -553,7 +566,7 @@ impl dyn ChildPosition + '_ {
     ///
     /// The returned handle exposes only the building interface of the fragment, not the
     /// lifecycle of the node behind it.  On a position whose content is
-    /// [ignored](ChildPositionContents::Ignored), it is an inert fragment.
+    /// [ignored](SiteRefContents::Ignored), it is an inert fragment.
     pub fn mapped(&self) -> Arc<dyn MappedFragment> {
         let Some(node) = self.check(
             |old: &MapNode| {
@@ -579,11 +592,11 @@ impl dyn ChildPosition + '_ {
     /// Any previous node at this position will be archived and released unless it can
     /// be reused as a selection node.
     ///
-    /// The returned position is the selection node, delegating to the currently selected
-    /// child site; it stays meaningful until the next selection at this position.  On a
-    /// position whose content is [ignored](ChildPositionContents::Ignored), it is an
-    /// inert position.
-    pub fn select(&self, value: &str) -> Arc<dyn ChildPosition> {
+    /// The returned position reaches the currently selected child site through this
+    /// position, so it refers to whatever is selected here: selecting another value at
+    /// this position, later in the build, moves it to that value's site.  On a position
+    /// whose content is [ignored](SiteRefContents::Ignored), it is an inert position.
+    pub fn select(&self, value: &str) -> SiteRef<'a> {
         self.select_weighted(value, 0.0)
     }
 
@@ -595,101 +608,77 @@ impl dyn ChildPosition + '_ {
     /// the current selection) is at most 1.0.  A weight of 0.0 (as used by
     /// `select`) therefore never causes anything to be dropped, and a
     /// weight of 1.0 remembers only the current selection.
-    // TODO return &dyn ChildPosition
-    pub fn select_weighted(&self, value: &str, weight: f64) -> Arc<dyn ChildPosition> {
-        let Some(node) = self.check(
+    pub fn select_weighted(&self, value: &str, weight: f64) -> SiteRef<'a> {
+        let Some(_node) = self.check(
             |old: &SelectNode| {
                 old.reset(value, weight);
                 true
             },
             |ctx| SelectNode::new(ctx.clone(), value, weight),
         ) else {
-            return InertLocation::arc();
+            return SiteRef::new(InertLocation::as_ref(), 0);
         };
-        CurrentChildPosition::into_position(node)
+        SiteRef {
+            host: self.host,
+            locator: self.locator,
+            drill_selects: self.drill_selects + 1,
+        }
     }
 }
 
-//=============================================================================
-// HasCurrentChild / CurrentChildPosition
-//=============================================================================
-
-/// Implemented by container nodes that keep a notion of a *current* child site: the one
-/// most recently indicated to a build procedure (by [`Fragment::next`], for example).
-///
-/// This is the container's half of a [`ChildPosition`].  A container does not implement
-/// `ChildPosition` itself, so that its control handle does not expose child placement;
-/// instead it hands out a [`CurrentChildPosition`] view of itself, which forwards
-/// [`ChildPosition::get_child`] and [`ChildPosition::set_child`] to these methods.
-///
-/// Before any child has been indicated, `get_current_child` should return `None` and
-/// `set_current_child` should do nothing.
-pub trait HasCurrentChild: Send + Sync {
-    /// The build context of the container's children.
-    fn context(&self) -> &Arc<dyn BuildContext>;
-
-    /// The node at the current child site, if there is a current child and it holds a
-    /// node.
-    fn get_current_child(&self) -> Option<Arc<dyn Node>>;
-
-    /// Set (or, with `None`, blank) the node at the current child site.  Ignored if no
-    /// child is current.
-    fn set_current_child(&self, child: Option<Arc<dyn Node>>);
+/// What is at a [`SiteRef`]: see [`SiteRef::get_child`].  `None` and `Some`
+/// are like [`Option`]'s.
+#[derive(Clone)]
+pub enum SiteRefContents {
+    /// Content at the position is known to be ignored: a node set there would just be
+    /// dropped.  Inert positions, like [`InertLocation`], are ignored.
+    Ignored,
+    /// The position is empty.
+    None,
+    /// The node at the position.
+    Some(Arc<dyn Node>),
 }
 
-/// A [`ChildPosition`] view of a container's current child.
-///
-/// This is a transparent, zero-cost wrapper around a [`HasCurrentChild`] container:
-/// [`wrap`](Self::wrap) reinterprets a `&T` as a `&CurrentChildPosition<T>` and
-/// [`into_position`](Self::into_position) reinterprets an `Arc<T>` as an
-/// `Arc<dyn ChildPosition>`.  Containers use it to lend positions to build procedures
-/// without exposing their own interface.
-#[repr(transparent)]
-pub struct CurrentChildPosition<T: HasCurrentChild>(T);
-
-impl<T: HasCurrentChild> CurrentChildPosition<T> {
-    /// View a container as the position of its current child.
-    pub fn wrap(container: &T) -> &Self {
-        // SAFETY: `CurrentChildPosition<T>` is `#[repr(transparent)]` over `T`, so the two
-        // types have identical layout, and the shared borrow and its lifetime carry over
-        // unchanged.
-        unsafe { &*(container as *const T as *const Self) }
+impl SiteRefContents {
+    /// The node at the position, if there is one.
+    pub fn into_option(self) -> Option<Arc<dyn Node>> {
+        match self {
+            Self::Some(node) => Some(node),
+            Self::Ignored | Self::None => None,
+        }
     }
 
-    /// View a shared container as the position of its current child.
-    pub fn wrap_arc(container: Arc<T>) -> Arc<Self> {
-        // SAFETY: `CurrentChildPosition<T>` is `#[repr(transparent)]` over `T`, so it has
-        // the same size and alignment, which is what `Arc::from_raw` requires of a pointer
-        // obtained from `Arc<T>::into_raw`.  Ownership of the one strong count moves from
-        // the input to the output.
-        unsafe { Arc::from_raw(Arc::into_raw(container) as *const Self) }
-    }
-
-    /// Translate a shared container into a shared position for its current child.
-    pub fn into_position(container: Arc<T>) -> Arc<dyn ChildPosition>
-    where
-        T: 'static,
-    {
-        Self::wrap_arc(container)
-    }
-
-    /// The wrapped container.
-    pub fn container(&self) -> &T {
-        &self.0
+    /// Whether content at the position is known to be ignored.
+    pub fn is_ignored(&self) -> bool {
+        matches!(self, Self::Ignored)
     }
 }
 
-impl<T: HasCurrentChild> ChildPosition for CurrentChildPosition<T> {
+/// The contents of a position that isn't ignored: `Some` node, or `None`.
+impl From<Option<Arc<dyn Node>>> for SiteRefContents {
+    fn from(node: Option<Arc<dyn Node>>) -> Self {
+        match node {
+            Some(node) => Self::Some(node),
+            None => Self::None,
+        }
+    }
+}
+
+/// The inert position: an [`InertLocation`] keeps nothing.  Its content is
+/// [ignored](SiteRefContents::Ignored): a child set on it is dropped.  Its context
+/// is the inert [`BuildContext`], [`InertContext`].  Controls that do nothing use it for their slots.
+impl SiteRefHost for InertLocation {
     fn context(&self) -> &Arc<dyn BuildContext> {
-        self.0.context()
+        static CONTEXT: LazyLock<Arc<dyn BuildContext>> = LazyLock::new(|| InertContext::arc());
+        &CONTEXT
     }
 
-    fn get_child(&self) -> ChildPositionContents {
-        self.0.get_current_child().into()
+    fn get_specific_child(&self, _locator: u32) -> SiteRefContents {
+        SiteRefContents::Ignored
     }
 
-    fn set_child(&self, child: Option<Arc<dyn Node>>) {
-        self.0.set_current_child(child)
+    fn set_specific_child(&self, _locator: u32, child: Option<Arc<dyn Node>>) {
+        drop(child);
     }
 }
 
@@ -702,10 +691,10 @@ impl<T: HasCurrentChild> ChildPosition for CurrentChildPosition<T> {
 ///
 /// A site is a plain value owned by the node that contains it, kept behind that node's
 /// lock.  Containers never lend out their sites; a build procedure reaches a site through
-/// the [`ChildPosition`] that the container implements, and the container delegates to
+/// the [`SiteRef`] that the container implements, and the container delegates to
 /// the site's [`get_child`](Self::get_child) and [`set_child`](Self::set_child).  A site
 /// that is not inside a container (the root of a UI, or a site a component lends to its
-/// caller) is wrapped in a [`RootSite`], which is the `ChildPosition` for it.
+/// caller) is wrapped in a [`RootSite`], which is the `SiteRef` for it.
 ///
 /// The lifecycle methods on this type, [`complete`](Self::complete),
 /// [`render`](Self::render), and [`archive`](Self::archive), should be called when the
@@ -738,14 +727,17 @@ impl NodeSite {
     }
 
     /// Get the child node that is currently at this site, or `None` if there isn't one.
-    pub fn get_child(&self) -> Option<Arc<dyn Node>> {
-        self.node.clone()
+    pub fn get_child(&self) -> SiteRefContents {
+        match self.node.clone() {
+            Some(node) => SiteRefContents::Some(node),
+            None => SiteRefContents::None,
+        }
     }
 
     /// Set the child node at this site, or make the site blank with `None`.  A previous
     /// node is archived and released; setting `None` on an empty site is not a change.
     ///
-    /// This is what a container's [`ChildPosition::set_child`] delegates to.
+    /// This is what a container's [`SiteRef::set_child`] comes to.
     pub fn set_child(&mut self, child: Option<Arc<dyn Node>>) {
         let placing = child.is_some();
         match std::mem::replace(&mut self.node, child) {
@@ -796,8 +788,9 @@ impl NodeSite {
 /// A [`NodeSite`] that stands on its own rather than inside a container node: the site of
 /// a UI root.
 ///
-/// It is the [`ChildPosition`] for that site, so it can be handed to a build procedure,
-/// and it carries the site's lifecycle methods so that its host can drive the subtree.
+/// Its [`site`](Self::site) is the [`SiteRef`] for that site, which can be handed to a
+/// build procedure, and it carries the site's lifecycle methods so that its host can
+/// drive the subtree.
 /// The site lives behind a mutex, which is held while the lifecycle methods recurse into
 /// the subtree, like any container's lock.
 pub struct RootSite {
@@ -832,9 +825,14 @@ impl RootSite {
     pub fn archive(&self) {
         self.site.lock().archive();
     }
+
+    /// The [`SiteRef`] for this site, to hand to a build procedure.
+    pub fn site(&self) -> SiteRef<'_> {
+        SiteRef::new(self, 0)
+    }
 }
 
-impl ChildPosition for RootSite {
+impl SiteRefHost for RootSite {
     #[inline]
     fn context(&self) -> &Arc<dyn BuildContext> {
         // SAFETY: the context of a `NodeSite` is set at construction and never written
@@ -846,24 +844,18 @@ impl ChildPosition for RootSite {
     }
 
     #[inline]
-    fn get_child(&self) -> ChildPositionContents {
-        self.site.lock().get_child().into()
+    fn get_specific_child(&self, locator: u32) -> SiteRefContents {
+        if locator != 0 {
+            return SiteRefContents::Ignored;
+        }
+        self.site.lock().get_child()
     }
 
     #[inline]
-    fn set_child(&self, child: Option<Arc<dyn Node>>) {
-        self.site.lock().set_child(child);
-    }
-}
-
-/// A root site can be used directly as a position, with all the building methods of
-/// `dyn ChildPosition`.
-impl Deref for RootSite {
-    type Target = dyn ChildPosition + 'static;
-
-    #[inline]
-    fn deref(&self) -> &(dyn ChildPosition + 'static) {
-        self
+    fn set_specific_child(&self, locator: u32, child: Option<Arc<dyn Node>>) {
+        if locator == 0 {
+            self.site.lock().set_child(child);
+        }
     }
 }
 
@@ -874,7 +866,7 @@ impl Deref for RootSite {
 /// This is the standard building interface for a sequence of nodes.
 ///
 /// The fragment has a "current position" that starts at 0 in every iteration of the UI
-/// and advances when [`next`](Self::next) is called to access the [`ChildPosition`] at
+/// and advances when [`next`](Self::next) is called to access the [`SiteRef`] at
 /// the current position.  Children are matched to the previous iteration by position, so
 /// inserting a child in the middle of a fragment changes every child after it; use a
 /// [`MappedFragment`] when children move around.
@@ -882,19 +874,18 @@ impl Deref for RootSite {
 /// Build procedures receive fragments as `Arc<dyn Fragment>`, which deliberately hides
 /// the lifecycle methods of the node that implements the fragment.
 pub trait Fragment: Send + Sync {
-    /// Advance the current position and get the [`ChildPosition`] for the child there.
+    /// Advance the current position and get the [`SiteRef`] for the child there.
     ///
     /// The returned position should be used to add a new node at the current position,
-    /// or to reuse the old one.  It is a view of the fragment delegating to the child just
-    /// indicated (see [`CurrentChildPosition`]), so it is only meaningful until the next
-    /// call to `next`.
-    fn next(&self) -> &dyn ChildPosition;
+    /// or to reuse the old one.  It refers to that child for the whole build, however
+    /// many more positions are taken from the fragment before it is filled.
+    fn next(&self) -> SiteRef<'_>;
 }
 
 /// The inert fragment: every position of an [`InertLocation`] is itself, inert.
 impl Fragment for InertLocation {
-    fn next(&self) -> &dyn ChildPosition {
-        self
+    fn next(&self) -> SiteRef<'_> {
+        SiteRef::new(self, 0)
     }
 }
 
@@ -903,20 +894,18 @@ impl Fragment for InertLocation {
 /// Build procedures receive mapped fragments as `Arc<dyn MappedFragment>`, which
 /// deliberately hides the lifecycle methods of the node that implements the fragment.
 pub trait MappedFragment: Send + Sync {
-    /// Get the [`ChildPosition`] for the given key.
+    /// Get the [`SiteRef`] for the given key.
     ///
     /// If the node sites within this fragment are rendered in sequence, they will be
-    /// rendered in the order in which `next` was called.  The returned position is a view
-    /// of the fragment delegating to the child just indicated (see
-    /// [`CurrentChildPosition`]), so it is only meaningful until the next call to `next`.
-    fn next(&self, key: &str) -> &dyn ChildPosition;
+    /// rendered in the order in which `next` was called.
+    fn next(&self, key: &str) -> SiteRef<'_>;
 }
 
 /// The inert mapped fragment: every position of an [`InertLocation`] is itself, inert.
 impl MappedFragment for InertLocation {
-    fn next(&self, key: &str) -> &dyn ChildPosition {
+    fn next(&self, key: &str) -> SiteRef<'_> {
         let _ = key;
-        self
+        SiteRef::new(self, 0)
     }
 }
 
@@ -924,7 +913,7 @@ impl MappedFragment for InertLocation {
 // TextNode
 //=============================================================================
 
-/// The standard node for a run of text.  Installed by `ChildPosition::text`.
+/// The standard node for a run of text.  Installed by [`SiteRef::text`].
 ///
 /// It renders through the [`TextContentSink`] interface of the render target, and
 /// reports a change only when its text actually differs from what was last rendered.
@@ -983,14 +972,14 @@ impl Node for TextNode {
 
 /// This is the standard [`Fragment`] implementation that is used by most parent nodes
 /// to maintain their children.  It also implements [`Node`] and is used as the standard
-/// node implementation for fragment positions (`ChildPosition::fragment`).
+/// node implementation for fragment positions ([`SiteRef::fragment`]).
 ///
 /// Children are kept in a `Vec` of sites.  Each build iteration walks the sites from
 /// the start; sites beyond the last one used are archived and dropped at completion.
 ///
-/// As a [`HasCurrentChild`] container, a list's current child is the one most recently
-/// returned by [`next`](Fragment::next); before the first `next` of an iteration there is
-/// none.
+/// As a [`SiteRefHost`], a list identifies each of its children by its index: the
+/// [`SiteRef`] that [`next`](Fragment::next) returns refers to the same child for the
+/// whole build iteration.
 pub struct ListNode {
     /// The build context for this list, shared with every child site.
     ctx: Arc<dyn BuildContext>,
@@ -1006,15 +995,6 @@ struct ListState {
     rendered_len: Option<usize>,
     /// The children of this list.
     children: Vec<NodeSite>,
-}
-
-impl ListState {
-    /// The child indicated by the last `next`, if any.
-    fn current_mut(&mut self) -> Option<&mut NodeSite> {
-        self.pos
-            .checked_sub(1)
-            .and_then(|i| self.children.get_mut(i))
-    }
 }
 
 impl ListNode {
@@ -1046,33 +1026,36 @@ impl ListNode {
     }
 }
 
+impl SiteRefHost for ListNode {
+    fn context(&self) -> &Arc<dyn BuildContext> {
+        &self.ctx
+    }
+
+    fn get_specific_child(&self, locator: u32) -> SiteRefContents {
+        let st = self.state.lock();
+        if (locator as usize) < st.pos {
+            st.children[locator as usize].get_child()
+        } else {
+            SiteRefContents::Ignored
+        }
+    }
+
+    fn set_specific_child(&self, locator: u32, child: Option<Arc<dyn Node>>) {
+        let mut st = self.state.lock();
+        if (locator as usize) < st.pos {
+            st.children[locator as usize].set_child(child)
+        }
+    }
+}
+
 impl Fragment for ListNode {
-    fn next(&self) -> &dyn ChildPosition {
+    fn next(&self) -> SiteRef<'_> {
         let mut state = self.state.lock();
         if state.children.len() <= state.pos {
             state.children.push(NodeSite::new(self.ctx.clone()));
         }
         state.pos += 1;
-        CurrentChildPosition::wrap(self)
-    }
-}
-
-impl HasCurrentChild for ListNode {
-    fn context(&self) -> &Arc<dyn BuildContext> {
-        &self.ctx
-    }
-
-    fn get_current_child(&self) -> Option<Arc<dyn Node>> {
-        self.state
-            .lock()
-            .current_mut()
-            .and_then(|site| site.get_child())
-    }
-
-    fn set_current_child(&self, child: Option<Arc<dyn Node>>) {
-        if let Some(site) = self.state.lock().current_mut() {
-            site.set_child(child);
-        }
+        SiteRef::new(self, (state.pos as u32) - 1)
     }
 }
 
@@ -1123,7 +1106,7 @@ struct SelectEntry {
     site: NodeSite,
 }
 
-/// The node implementation that backs `ChildPosition::select`.
+/// The node implementation that backs [`SiteRef::select`].
 ///
 /// Alternatives are kept in most-recently-used order, with the current selection last.
 /// Reselecting a remembered value moves it to the end and archives the previously
@@ -1131,8 +1114,9 @@ struct SelectEntry {
 /// least recently used alternatives are forgotten while the total remembered weight
 /// exceeds 1.0.
 ///
-/// As a [`HasCurrentChild`] container, the node's current child is the currently
-/// selected site; `select` hands out a [`CurrentChildPosition`] view of it.
+/// As a [`SiteRefHost`], the node's one child is the currently selected site: the
+/// [`SiteRef`] that `select` hands out reaches it through the position of the node
+/// itself.
 struct SelectNode {
     ctx: Arc<dyn BuildContext>,
     /// Least recently used first; the current selection is the last element.  Never
@@ -1205,17 +1189,23 @@ impl SelectNode {
     }
 }
 
-impl HasCurrentChild for SelectNode {
+impl SiteRefHost for SelectNode {
     fn context(&self) -> &Arc<dyn BuildContext> {
         &self.ctx
     }
 
-    fn get_current_child(&self) -> Option<Arc<dyn Node>> {
-        selected(&mut self.use_order.lock()).get_child()
+    fn get_specific_child(&self, locator: u32) -> SiteRefContents {
+        if locator == 0 {
+            selected(&mut self.use_order.lock()).get_child()
+        } else {
+            SiteRefContents::Ignored
+        }
     }
 
-    fn set_current_child(&self, child: Option<Arc<dyn Node>>) {
-        selected(&mut self.use_order.lock()).set_child(child);
+    fn set_specific_child(&self, locator: u32, child: Option<Arc<dyn Node>>) {
+        if locator == 0 {
+            selected(&mut self.use_order.lock()).set_child(child);
+        }
     }
 }
 
@@ -1247,16 +1237,17 @@ struct MapEntry {
 }
 
 /// This is a generic [`MappedFragment`] implementation.  It is also the [`Node`]
-/// implementation for mapped fragment positions (`ChildPosition::mapped`).
+/// implementation for mapped fragment positions ([`SiteRef::mapped`]).
 ///
 /// Children are stored by key, so a child keeps its node (and state) when the children
 /// are reordered or others are inserted or removed.  Children are rendered in the order
 /// their keys were used in the build iteration.  Keys that were not used in an iteration
 /// are archived and dropped at completion.
 ///
-/// As a [`HasCurrentChild`] container, a map's current child is the one most recently
-/// returned by [`next`](MappedFragment::next); before the first `next` of an iteration
-/// there is none.
+/// As a [`SiteRefHost`], a map identifies each of its children by the order its key
+/// was first used in the build iteration: the [`SiteRef`] that
+/// [`next`](MappedFragment::next) returns refers to the same child for the whole
+/// iteration.
 pub struct MapNode {
     ctx: Arc<dyn BuildContext>,
     state: Mutex<MapState>,
@@ -1274,14 +1265,6 @@ struct MapState {
     /// The number of keys when last rendered, or `None` if not rendered since the key
     /// sequence changed.
     rendered_keys: Option<usize>,
-}
-
-impl MapState {
-    /// The child indicated by the last `next`, if any.
-    fn current_mut(&mut self) -> Option<&mut NodeSite> {
-        let key = self.keys.get(self.key_pos.checked_sub(1)?)?;
-        self.sites.get_mut(key).map(|entry| &mut entry.site)
-    }
 }
 
 impl MapNode {
@@ -1321,7 +1304,7 @@ impl MapNode {
 }
 
 impl MappedFragment for MapNode {
-    fn next(&self, key: &str) -> &dyn ChildPosition {
+    fn next(&self, key: &str) -> SiteRef<'_> {
         let mut state = self.state.lock();
         // Record the key at the current position, noting whether the key sequence
         // differs from what was rendered.
@@ -1354,25 +1337,38 @@ impl MappedFragment for MapNode {
                 );
             }
         }
-        CurrentChildPosition::wrap(self)
+        SiteRef::new(self, (state.key_pos - 1) as u32)
     }
 }
 
-impl HasCurrentChild for MapNode {
+impl SiteRefHost for MapNode {
     fn context(&self) -> &Arc<dyn BuildContext> {
         &self.ctx
     }
 
-    fn get_current_child(&self) -> Option<Arc<dyn Node>> {
-        self.state
-            .lock()
-            .current_mut()
-            .and_then(|site| site.get_child())
+    fn get_specific_child(&self, locator: u32) -> SiteRefContents {
+        let st = self.state.lock();
+        if (locator as usize) < st.key_pos {
+            let Some(key) = st.keys.get(locator as usize) else {
+                return SiteRefContents::Ignored;
+            };
+            if let Some(entry) = st.sites.get(key) {
+                return entry.site.get_child();
+            }
+        }
+        SiteRefContents::Ignored
     }
 
-    fn set_current_child(&self, child: Option<Arc<dyn Node>>) {
-        if let Some(site) = self.state.lock().current_mut() {
-            site.set_child(child);
+    fn set_specific_child(&self, locator: u32, child: Option<Arc<dyn Node>>) {
+        let mut st_guard = self.state.lock();
+        let st = &mut *st_guard;
+        if (locator as usize) < st.key_pos {
+            let Some(key) = st.keys.get(locator as usize) else {
+                return;
+            };
+            if let Some(entry) = st.sites.get_mut(key) {
+                entry.site.set_child(child);
+            }
         }
     }
 }

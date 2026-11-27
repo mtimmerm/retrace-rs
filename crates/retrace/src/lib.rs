@@ -14,7 +14,7 @@
 //!
 //! Retrace keeps a retained tree of [`Node`]s, but the tree is populated
 //! by immediate-mode-style *build procedures*.  A build procedure runs against a
-//! [`ChildPosition`] in the tree and, walking from top to bottom, *inputs*
+//! [`SiteRef`] in the tree and, walking from top to bottom, *inputs*
 //! what should be at each position: text, fragments of children, a selection between
 //! alternatives, or an application-defined component.  Each site reuses the node that
 //! is already there when it is of the right kind and simply resets it, so state is
@@ -35,7 +35,7 @@
 //! values, allocated presenter resources, and so on).  The tree is *built* by ordinary
 //! procedural code, written in the style of an immediate-mode UI: each time a build
 //! procedure runs, it walks its part of the UI from top to bottom and *inputs* what
-//! should be there into the [`ChildPosition`]s of the tree, either reusing the node that
+//! should be there into the [`SiteRef`]s of the tree, either reusing the node that
 //! is already at each position or replacing it.  Hence "immediate input": immediate-mode
 //! code driving a retained tree.
 //!
@@ -46,12 +46,12 @@
 //!
 //! ## Ownership, locking, and threads
 //!
-//! An active node is owned by its [`ChildPosition`], and a node exists in at most one
-//! position at a time.  The position holds it as an `Arc<dyn Node>` because there may be other
+//! An active node is owned by its site, and a node exists in at most one position at a
+//! time.  The site holds it as an `Arc<dyn Node>` because there may be other
 //! *references* to the node as well, which are used to access or modify its state
 //! rather than to place it in the UI: the control handle returned to a build procedure,
 //! a presenter's input registry, or a component that lets its caller fill a child node.
-//! Such references may outlive the position's ownership; the node's memory is released when
+//! Such references may outlive the site's ownership; the node's memory is released when
 //! the last of them goes away.  Consequently every lifecycle and building method takes
 //! `&self`, and nodes keep their mutable state behind atomics or
 //! [`parking_lot::Mutex`]es.
@@ -61,10 +61,11 @@
 //! [`RootSite`]), and the tree of sites and nodes is a strict hierarchy.  A parent therefore holds its lock while it recurses
 //! into its children, and locks are only ever taken parent-first, so the standard nodes
 //! cannot deadlock against each other.  A container never lends out a reference to one
-//! of its sites; instead it hands a build procedure a [`ChildPosition`] view of itself
-//! ([`CurrentChildPosition`]) that delegates to the child site most recently indicated
-//! (see [`Fragment::next`] and [`HasCurrentChild`]).  This is the TypeScript rule that a site obtained from a parent
-//! "is only valid until the next call into that parent", made concrete without guards.
+//! of its sites; instead it hands a build procedure a [`SiteRef`]: a small, copyable
+//! reference to the container, as a [`SiteRefHost`], with a locator for one of its
+//! children, which the container resolves, under its lock, whenever the `SiteRef` is
+//! used.  A `SiteRef` refers to the same position for the whole build, so a build
+//! procedure can hold one while it asks the container for more, and fill it later.
 //!
 //! Build procedures are not required to run on any particular thread, although a tree
 //! is only ever used by one thread at a time.  Nodes and sites are `Send + Sync`, build
@@ -109,7 +110,7 @@
 //!
 //! There is no generic "component" type in Retrace, but the common pattern is that a
 //! component is an *object* with an `at` method that installs an instance of the
-//! component in a given [`ChildPosition`].
+//! component in a given [`SiteRef`].
 //!
 //! They are objects, rather than functions, so that you can use their constructors to
 //! provide their dependencies in the most idiomatic way possible.
@@ -123,7 +124,7 @@
 //!
 //! As part of its implementation, a component will have:
 //! - A [`Node`] implementation that represents instances of the component in
-//!   [`ChildPosition`]s.
+//!   [`SiteRef`]s.
 //! - A control interface that is returned when the component is used in a UI. The
 //!   control interface is returned by the component's `at` method, and is usually a
 //!   an `Arc<dyn ...>` reference to the node itself.
@@ -132,7 +133,7 @@
 //!   to set properties and children.
 //! - Often, some per-instance state.  This should also be stored in the node.
 //! - A component struct that implements the component itself.  This is like a factory
-//!   that populates [`ChildPosition`]s with instances of the component node.
+//!   that populates [`SiteRef`]s with instances of the component node.
 //!
 //! Retrace provides some common traits and types to facilitate component
 //! development.  To implement a component using these facilities, define the component's
@@ -221,7 +222,7 @@
 //!
 //! - [`RetraceElementAppHandler`]: an [`ElementAppHandler`] that presents a
 //!   [`WindowRenderer`] as an app: the renderer builds the app's root window, whose
-//!   content is the app's windows.  It owns the root [`ChildPosition`] and the app context, and turns presenter
+//!   content is the app's windows.  It owns the root site ([`RootSite`]) and the app context, and turns presenter
 //!   callbacks into node
 //!   lifecycle calls.
 //! - [`ElementAppContext`]: the interface that every build context in an
@@ -272,7 +273,7 @@
 //! Each kind of standard control is described by two traits:
 //!
 //! - A *component* trait (for example [`ButtonComponent`]) with an `at` method that
-//!   places the control at a [`ChildPosition`] in the UI, creating a new node there or
+//!   places the control at a [`SiteRef`] in the UI, creating a new node there or
 //!   reusing the one that is already there.  A component object implements exactly one
 //!   of these traits; a *design system* is a collection of such objects, one for each
 //!   kind of control, which build procedures call.  Build procedures may run on any
@@ -316,7 +317,7 @@
 //! - An `id` identifies an interactive control to the presenter (for automation,
 //!   accessibility, and so on).  Controls within a composite control may have IDs that
 //!   are derived from it.
-//! - Slot accessors on a control (for example `label`) return the [`ChildPosition`] of
+//! - Slot accessors on a control (for example `label`) return the [`SiteRef`] of
 //!   that part of the control, which belongs to the control's node and stays valid for
 //!   as long as the control does.  Slots that a particular style doesn't display can be
 //!   left empty or filled; the content simply won't be shown.
@@ -333,9 +334,9 @@
 //!
 //! ```
 //! use retrace::StandardDS;
-//! use retrace::ChildPosition;
+//! use retrace::SiteRef;
 //!
-//! fn name_form(site: &dyn ChildPosition, ds: &dyn StandardDS, name: &mut String) {
+//! fn name_form(site: SiteRef, ds: &dyn StandardDS, name: &mut String) {
 //!     let form = site.fragment();
 //!
 //!     let input = ds.string_input(form.next(), "text", "name", true, "");
@@ -445,7 +446,7 @@
 //!
 //! // ---- A build procedure -----------------------------------------------------
 //!
-//! fn build(site: &dyn ChildPosition, items: &[&str], selected: &str) {
+//! fn build(site: SiteRef, items: &[&str], selected: &str) {
 //!     let list = site.fragment();
 //!     list.next().text("Items:");
 //!     let by_key = list.next().mapped();
@@ -462,18 +463,18 @@
 //! let root = RootSite::new(ctx.clone());
 //! let mut cx = Completion(ctx.clone());
 //!
-//! build(&root, &["a", "b"], "x");
+//! build(root.site(), &["a", "b"], "x");
 //! assert!(root.complete(&mut cx));
 //! let mut out = Output::default();
 //! root.render(&mut out);
 //! assert_eq!(out.0, "Items:|a|b|selected x|");
 //!
 //! // Rebuilding with the same input changes nothing, so nothing needs rendering.
-//! build(&root, &["a", "b"], "x");
+//! build(root.site(), &["a", "b"], "x");
 //! assert!(!root.complete(&mut cx));
 //!
 //! // Reordering keyed children is detected and re-rendered.
-//! build(&root, &["b", "a"], "x");
+//! build(root.site(), &["b", "a"], "x");
 //! assert!(root.complete(&mut cx));
 //! let mut out = Output::default();
 //! root.render(&mut out);

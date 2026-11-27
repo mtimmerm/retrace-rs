@@ -9,9 +9,7 @@
 
 use std::sync::Arc;
 
-use retrace::{
-    ChildPosition, DisplayControlExt, EncapsulatedComponent, SelectionControlExt, StandardDS,
-};
+use retrace::{DisplayControlExt, EncapsulatedComponent, SelectionControlExt, SiteRef, StandardDS};
 use retrace_dioxus::{PROP_ALIGN, PROP_CLASS, PROP_GAP, PROP_JUSTIFY};
 use retrace_dioxus_webawesome::BUTTON_STYLE_NEUTRAL_M;
 
@@ -35,7 +33,7 @@ impl LayoutDemo {
 }
 
 impl EncapsulatedComponent for LayoutDemo {
-    fn at(&self, site: &dyn ChildPosition) {
+    fn at(&self, site: SiteRef) {
         let ds = &*self.ds;
         let column = ds.column(site, 16.0);
         ds.note(

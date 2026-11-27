@@ -36,7 +36,7 @@
 //! most.  Comments in the demos point back to them by name.
 //!
 //! - **Sites, not a virtual DOM.**  A build procedure doesn't return a description of
-//!   the UI to be diffed.  It puts things at *sites* (`&dyn ChildPosition`) directly,
+//!   the UI to be diffed.  It puts things at *sites* (`SiteRef`) directly,
 //!   and each site reuses the node already there if it is the same kind of thing,
 //!   resetting it, or replaces it if not.  No tree of descriptions is compared, so
 //!   there is no diffing cost.
@@ -92,8 +92,8 @@
 use std::sync::{Arc, Weak};
 
 use retrace::{
-    ButtonControl, ChildPosition, ComponentBase, ComponentImpl, DisplayControlExt, Fragment,
-    InputControl, RwObservable, SLOT_TITLE, SelectionControl, StandardDS, StandardDSComponents,
+    ButtonControl, ComponentBase, ComponentImpl, DisplayControlExt, Fragment, InputControl,
+    RwObservable, SLOT_TITLE, SelectionControl, SiteRef, StandardDS, StandardDSComponents,
     StandardDSProvider, StandardDSProviderDelegate, StandardElementDS, StringControl,
 };
 
@@ -149,7 +149,7 @@ impl GalleryDS {
     // instance already there.  The component's dependencies are the design system's.
 
     /// The gallery app, showing demo number `initial` when it starts.
-    pub fn app(&self, site: &dyn ChildPosition, initial: usize) {
+    pub fn app(&self, site: SiteRef, initial: usize) {
         // The instance already at the site is reused, keeping its state, and reset so
         // that it is built again; otherwise a new one is made.  This is how a
         // component's state carries over from one build of its parent to the next.
@@ -173,7 +173,7 @@ impl GalleryDS {
     /// A titled box whose content is a column with a gap between its items.  Returns
     /// the column, to put the items in.  It can be filled in at any time during the
     /// build.
-    pub fn section(&self, site: &dyn ChildPosition, title: &str) -> Arc<dyn Fragment> {
+    pub fn section(&self, site: SiteRef, title: &str) -> Arc<dyn Fragment> {
         let container = self.container(site, "box");
         container.slot(SLOT_TITLE).text(title);
         // These never change, so they only need setting when the box is created.
@@ -184,7 +184,7 @@ impl GalleryDS {
     }
 
     /// A row of items with a gap between them.  Returns the row, to put the items in.
-    pub fn row(&self, site: &dyn ChildPosition, gap: u16) -> Arc<dyn Fragment> {
+    pub fn row(&self, site: SiteRef, gap: u16) -> Arc<dyn Fragment> {
         let row = self.container(site, "row");
         row.init_number("gap", f64::from(gap));
         row.content().fragment()
@@ -193,19 +193,19 @@ impl GalleryDS {
     /// A column of items with a gap between them.  Returns the column, to put the
     /// items in.  Like any container, it reserves its place, so it can be filled in
     /// later in the build.
-    pub fn column(&self, site: &dyn ChildPosition, gap: u16) -> Arc<dyn Fragment> {
+    pub fn column(&self, site: SiteRef, gap: u16) -> Arc<dyn Fragment> {
         let column = self.container(site, "col");
         column.init_number("gap", f64::from(gap));
         column.content().fragment()
     }
 
     /// A line of secondary text.
-    pub fn note(&self, site: &dyn ChildPosition, text: &str) {
+    pub fn note(&self, site: SiteRef, text: &str) {
         self.string_formatter(site, "dim", text);
     }
 
     /// A line of ordinary text.
-    pub fn text(&self, site: &dyn ChildPosition, text: &str) {
+    pub fn text(&self, site: SiteRef, text: &str) {
         self.string_formatter(site, "text", text);
     }
 
@@ -216,12 +216,7 @@ impl GalleryDS {
 
     /// A secondary button with a text label.  Call `is_clicked` on it to find out
     /// whether it was just clicked; asking is also what makes it live.
-    pub fn sec_button(
-        &self,
-        site: &dyn ChildPosition,
-        id: &str,
-        label: &str,
-    ) -> Arc<dyn ButtonControl> {
+    pub fn sec_button(&self, site: SiteRef, id: &str, label: &str) -> Arc<dyn ButtonControl> {
         let button = self.button(site, "secondary", id);
         button.label().text(label);
         button
@@ -230,7 +225,7 @@ impl GalleryDS {
     /// A text field.
     pub fn text_field(
         &self,
-        site: &dyn ChildPosition,
+        site: SiteRef,
         id: &str,
         label: &str,
         default_value: &str,
@@ -243,7 +238,7 @@ impl GalleryDS {
     /// A spinner for a number between `min` and `max`.
     pub fn spinner_field(
         &self,
-        site: &dyn ChildPosition,
+        site: SiteRef,
         id: &str,
         label: &str,
         min: f64,
@@ -258,7 +253,7 @@ impl GalleryDS {
     /// A check box.  Read it with `value() == Some(true)`.
     pub fn checkbox_field(
         &self,
-        site: &dyn ChildPosition,
+        site: SiteRef,
         id: &str,
         label: &str,
         default_value: bool,
@@ -272,7 +267,7 @@ impl GalleryDS {
     /// [`first_chosen`](retrace::SelectionControlExt::first_chosen).
     pub fn choice_field(
         &self,
-        site: &dyn ChildPosition,
+        site: SiteRef,
         id: &str,
         label: &str,
         choices: &[&'static str],

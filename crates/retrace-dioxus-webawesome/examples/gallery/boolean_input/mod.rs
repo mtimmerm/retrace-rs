@@ -6,9 +6,7 @@
 
 use std::sync::Arc;
 
-use retrace::{
-    ChildPosition, DisplayControlExt, EncapsulatedComponent, SelectionControlExt, StandardDS,
-};
+use retrace::{DisplayControlExt, EncapsulatedComponent, SelectionControlExt, SiteRef, StandardDS};
 use retrace_dioxus_webawesome::{
     BOOLEAN_INPUT_STYLE_CHECKBOX, BOOLEAN_INPUT_STYLE_SWITCH, CHECKBOX_PROP_SIZE, SWITCH_PROP_SIZE,
 };
@@ -27,7 +25,7 @@ impl BooleanInputDemo {
 }
 
 impl EncapsulatedComponent for BooleanInputDemo {
-    fn at(&self, site: &dyn ChildPosition) {
+    fn at(&self, site: SiteRef) {
         let ds = &*self.ds;
         let column = ds.column(site, 16.0);
         ds.note(

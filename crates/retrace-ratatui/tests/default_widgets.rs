@@ -14,10 +14,10 @@ use ratatui::crossterm::event::{
 use ratatui::layout::Position;
 use ratatui::style::Modifier;
 use retrace::{
-    BuildContext, BuildResult, ChildPosition, ComponentBase, ComponentImpl, ComponentImplDelegate,
+    BuildContext, BuildResult, ComponentBase, ComponentImpl, ComponentImplDelegate,
     DisplayControlExt, DisplayOnlyElementNode, ElementControl, ElementNodeImpl,
     EncapsulatedComponent, ErrorReporter, MSG_KEY, RetraceElementAppHandler, SLOT_MAIN, SLOT_TITLE,
-    SelectionControlExt, StandardDS, StandardElementDS, WindowControl, WindowRenderer,
+    SelectionControlExt, SiteRef, StandardDS, StandardElementDS, WindowControl, WindowRenderer,
     refresh_lock,
 };
 use retrace_ratatui::default_widgets::register_default_widgets;
@@ -27,7 +27,7 @@ use retrace_ratatui::{AppSession, Message, RatatuiUiHost};
 // Harness
 // ---------------------------------------------------------------------------
 
-type BuildProc = Arc<dyn Fn(&dyn ChildPosition) + Send + Sync>;
+type BuildProc = Arc<dyn Fn(SiteRef) + Send + Sync>;
 
 /// A component that runs a closure as its build procedure, so that refreshes re-run it.
 #[delegate_trait(ComponentImplDelegate)]
@@ -40,14 +40,14 @@ impl ComponentImpl for Procedure {
     fn base(&self) -> &ComponentBase {
         &self.base
     }
-    fn build(&self, target: &dyn ChildPosition) -> BuildResult {
+    fn build(&self, target: SiteRef) -> BuildResult {
         (self.build)(window(target).slot(SLOT_MAIN));
         Ok(())
     }
 }
 
 /// The app's only window, at `site`: a column that fills the terminal.
-fn window(site: &dyn ChildPosition) -> Arc<DisplayOnlyElementNode> {
+fn window(site: SiteRef) -> Arc<DisplayOnlyElementNode> {
     let window = site.reuse_or_set(
         |old: &DisplayOnlyElementNode| {
             old.base().reset();
@@ -61,10 +61,10 @@ fn window(site: &dyn ChildPosition) -> Arc<DisplayOnlyElementNode> {
 }
 
 fn procedure_root(
-    build: impl Fn(&dyn ChildPosition) + Send + Sync + 'static,
+    build: impl Fn(SiteRef) + Send + Sync + 'static,
 ) -> impl EncapsulatedComponent + 'static {
     let build: BuildProc = Arc::new(build);
-    move |site: &dyn ChildPosition| {
+    move |site: SiteRef| {
         site.reuse_or_set(
             |old: &Procedure| {
                 old.base().reset();
@@ -104,7 +104,7 @@ impl ErrorReporter for Errors {
 fn session(
     width: u16,
     height: u16,
-    build: impl Fn(&dyn ChildPosition) + Send + Sync + 'static,
+    build: impl Fn(SiteRef) + Send + Sync + 'static,
 ) -> (AppSession<TestBackend>, Arc<Errors>) {
     let (session, _, errors) = session_with_queue(width, height, build);
     (session, errors)
@@ -115,7 +115,7 @@ fn session(
 fn session_with_queue(
     width: u16,
     height: u16,
-    build: impl Fn(&dyn ChildPosition) + Send + Sync + 'static,
+    build: impl Fn(SiteRef) + Send + Sync + 'static,
 ) -> (AppSession<TestBackend>, Receiver<Message>, Arc<Errors>) {
     let errors = Arc::new(Errors::default());
     let handler = RetraceElementAppHandler::new(renderer(procedure_root(build)), errors.clone());
@@ -564,7 +564,7 @@ impl ComponentImpl for Counter {
     fn base(&self) -> &ComponentBase {
         &self.base
     }
-    fn build(&self, target: &dyn ChildPosition) -> BuildResult {
+    fn build(&self, target: SiteRef) -> BuildResult {
         let mut count = refresh_lock(&self.count, target.context());
         let window = window(target);
         let col = window.slot(SLOT_MAIN).fragment();
@@ -583,7 +583,7 @@ impl ComponentImpl for Counter {
 fn state_changed_through_a_refresh_lock_is_shown() {
     let errors = Arc::new(Errors::default());
     let ds = StandardElementDS::new();
-    let root = move |site: &dyn ChildPosition| {
+    let root = move |site: SiteRef| {
         site.reuse_or_set(
             |old: &Counter| {
                 old.base().reset();
@@ -624,7 +624,7 @@ fn controls_hidden_by_a_select_keep_their_values() {
         }
         let which = choice.first_chosen(&["a", "b"]).unwrap_or("a");
         let shown = col.next().select(which);
-        let input = ds.string_input(&*shown, "text", which, false, "");
+        let input = ds.string_input(shown, "text", which, false, "");
         input.label().text(which);
     });
     session.draw().unwrap();
@@ -730,7 +730,7 @@ fn a_window_reports_the_keys_its_contents_let_through() {
         fn base(&self) -> &ComponentBase {
             &self.base
         }
-        fn build(&self, target: &dyn ChildPosition) -> BuildResult {
+        fn build(&self, target: SiteRef) -> BuildResult {
             let window = StandardElementDS::new().window(target, "panel", "");
             window.content().text("w");
             if let Some((_, key)) = window.take_message(&[MSG_KEY]) {
@@ -742,7 +742,7 @@ fn a_window_reports_the_keys_its_contents_let_through() {
     }
 
     let (keys, k) = seen();
-    let root = move |site: &dyn ChildPosition| {
+    let root = move |site: SiteRef| {
         site.reuse_or_set(
             |old: &KeyWindow| {
                 old.base().reset();

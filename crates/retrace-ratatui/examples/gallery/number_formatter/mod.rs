@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use retrace::{ChildPosition, DisplayControlExt, EncapsulatedComponent, StandardDS};
+use retrace::{DisplayControlExt, EncapsulatedComponent, SiteRef, StandardDS};
 
 use crate::common::GalleryDS;
 
@@ -22,7 +22,7 @@ impl NumberFormatterDemo {
 }
 
 impl EncapsulatedComponent for NumberFormatterDemo {
-    fn at(&self, site: &dyn ChildPosition) {
+    fn at(&self, site: SiteRef) {
         let ds = &*self.ds;
         let column = site.fragment();
         ds.note(column.next(), "A number formatter shows a number whole, as a decimal, as a percentage, or on a gauge.");

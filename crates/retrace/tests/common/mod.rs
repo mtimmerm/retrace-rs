@@ -195,7 +195,7 @@ impl Harness {
 // ---------------------------------------------------------------------------
 
 /// A shareable build procedure.
-pub type BuildProc = Arc<dyn Fn(&dyn ChildPosition) + Send + Sync>;
+pub type BuildProc = Arc<dyn Fn(SiteRef) + Send + Sync>;
 
 /// A component that runs a closure as its build procedure, so that it is rebuilt when
 /// what it read changes, by itself rather than with the whole root.
@@ -209,7 +209,7 @@ impl ComponentImpl for Procedure {
     fn base(&self) -> &ComponentBase {
         &self.base
     }
-    fn build(&self, target: &dyn ChildPosition) -> BuildResult {
+    fn build(&self, target: SiteRef) -> BuildResult {
         (self.build)(target);
         Ok(())
     }
@@ -217,12 +217,12 @@ impl ComponentImpl for Procedure {
 
 /// A root component that places a [`Procedure`] running `build` at the root.
 pub fn procedure_root(
-    build: impl Fn(&dyn ChildPosition) + Send + Sync + 'static,
+    build: impl Fn(SiteRef) + Send + Sync + 'static,
 ) -> impl EncapsulatedComponent + 'static {
     let build: BuildProc = Arc::new(build);
     // The root's renderer runs whenever the root is refreshed, so the procedure is
     // reused, keeping what it built.
-    move |site: &dyn ChildPosition| {
+    move |site: SiteRef| {
         site.reuse_or_set(
             |old: &Procedure| {
                 old.base().reset();
@@ -239,7 +239,7 @@ pub fn procedure_root(
 impl Harness {
     /// A harness whose root runs `build` inside a [`Procedure`], so that it is re-run
     /// whenever its build context is refreshed.
-    pub fn with_procedure(build: impl Fn(&dyn ChildPosition) + Send + Sync + 'static) -> Self {
+    pub fn with_procedure(build: impl Fn(SiteRef) + Send + Sync + 'static) -> Self {
         Self::new(procedure_root(build))
     }
 }

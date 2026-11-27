@@ -14,7 +14,7 @@ use super::{
     DisplayControl, MSG_FOCUS, PROP_ENABLED, PROP_ID, SLOT_BADGE, SLOT_DESCRIPTION, SLOT_ICON,
     SLOT_LABEL,
 };
-use crate::core::ChildPosition;
+use crate::core::SiteRef;
 use crate::element::{ElementNodeBase, ElementNodeImpl, ElementNodeImplDelegate};
 use crate::inerts::{InertComponent, InertControl, InertLocation};
 use crate::prop_value::PropValue;
@@ -23,17 +23,17 @@ use crate::protocol::INPUT_CLICK;
 /// The control interface for a button.
 pub trait ButtonControl: DisplayControl {
     /// Get the site of the button label.
-    fn label(&self) -> &dyn ChildPosition;
+    fn label(&self) -> SiteRef<'_>;
 
     /// Get the site of the button's badge, if any.  Not all types of button can display
     /// this.
-    fn badge(&self) -> &dyn ChildPosition;
+    fn badge(&self) -> SiteRef<'_>;
 
     /// Get the site of the button's icon, if any.
-    fn icon(&self) -> &dyn ChildPosition;
+    fn icon(&self) -> SiteRef<'_>;
 
     /// Get a site for the button description to be used by assistive technologies.
-    fn description(&self) -> &dyn ChildPosition;
+    fn description(&self) -> SiteRef<'_>;
 
     /// Was the button clicked?
     ///
@@ -59,22 +59,22 @@ where
     T::Target: ButtonControl,
 {
     #[inline]
-    fn label(&self) -> &dyn ChildPosition {
+    fn label(&self) -> SiteRef<'_> {
         self.delegate_ref().label()
     }
 
     #[inline]
-    fn badge(&self) -> &dyn ChildPosition {
+    fn badge(&self) -> SiteRef<'_> {
         self.delegate_ref().badge()
     }
 
     #[inline]
-    fn icon(&self) -> &dyn ChildPosition {
+    fn icon(&self) -> SiteRef<'_> {
         self.delegate_ref().icon()
     }
 
     #[inline]
-    fn description(&self) -> &dyn ChildPosition {
+    fn description(&self) -> SiteRef<'_> {
         self.delegate_ref().description()
     }
 
@@ -95,17 +95,17 @@ where
 }
 
 impl ButtonControl for InertControl {
-    fn label(&self) -> &dyn ChildPosition {
-        InertLocation::as_ref()
+    fn label(&self) -> SiteRef<'_> {
+        SiteRef::new(InertLocation::as_ref(), 0)
     }
-    fn badge(&self) -> &dyn ChildPosition {
-        InertLocation::as_ref()
+    fn badge(&self) -> SiteRef<'_> {
+        SiteRef::new(InertLocation::as_ref(), 0)
     }
-    fn icon(&self) -> &dyn ChildPosition {
-        InertLocation::as_ref()
+    fn icon(&self) -> SiteRef<'_> {
+        SiteRef::new(InertLocation::as_ref(), 0)
     }
-    fn description(&self) -> &dyn ChildPosition {
-        InertLocation::as_ref()
+    fn description(&self) -> SiteRef<'_> {
+        SiteRef::new(InertLocation::as_ref(), 0)
     }
     fn is_clicked(&self) -> bool {
         false
@@ -123,17 +123,11 @@ pub trait ButtonComponent: Send + Sync {
     /// * `site`: where to put it.
     /// * `style`: the button style.
     /// * `id`: the button ID.
-    fn at(&self, site: &dyn ChildPosition, style: &'static str, id: &str)
-    -> Arc<dyn ButtonControl>;
+    fn at(&self, site: SiteRef, style: &'static str, id: &str) -> Arc<dyn ButtonControl>;
 }
 
 impl ButtonComponent for InertComponent {
-    fn at(
-        &self,
-        site: &dyn ChildPosition,
-        style: &'static str,
-        id: &str,
-    ) -> Arc<dyn ButtonControl> {
+    fn at(&self, site: SiteRef, style: &'static str, id: &str) -> Arc<dyn ButtonControl> {
         let _ = (site, style, id);
         InertControl::arc()
     }
@@ -172,19 +166,19 @@ impl ElementNodeImpl for ButtonNode {
 }
 
 impl ButtonControl for ButtonNode {
-    fn label(&self) -> &dyn ChildPosition {
+    fn label(&self) -> SiteRef<'_> {
         self.base.slot(SLOT_LABEL)
     }
 
-    fn badge(&self) -> &dyn ChildPosition {
+    fn badge(&self) -> SiteRef<'_> {
         self.base.slot(SLOT_BADGE)
     }
 
-    fn icon(&self) -> &dyn ChildPosition {
+    fn icon(&self) -> SiteRef<'_> {
         self.base.slot(SLOT_ICON)
     }
 
-    fn description(&self) -> &dyn ChildPosition {
+    fn description(&self) -> SiteRef<'_> {
         self.base.slot(SLOT_DESCRIPTION)
     }
 
@@ -210,12 +204,7 @@ impl ButtonControl for ButtonNode {
 pub struct ElementButtonComponent;
 
 impl ButtonComponent for ElementButtonComponent {
-    fn at(
-        &self,
-        site: &dyn ChildPosition,
-        style: &'static str,
-        id: &str,
-    ) -> Arc<dyn ButtonControl> {
+    fn at(&self, site: SiteRef, style: &'static str, id: &str) -> Arc<dyn ButtonControl> {
         let Some(node) = site.check(
             |old: &ButtonNode| {
                 if old.base.style() == style && old.id == id {

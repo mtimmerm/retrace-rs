@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use retrace::{ChildPosition, DisplayControlExt, EncapsulatedComponent, StandardDS};
+use retrace::{DisplayControlExt, EncapsulatedComponent, SiteRef, StandardDS};
 
 use crate::common::GalleryDS;
 
@@ -21,7 +21,7 @@ impl DisplayDemo {
 }
 
 impl EncapsulatedComponent for DisplayDemo {
-    fn at(&self, site: &dyn ChildPosition) {
+    fn at(&self, site: SiteRef) {
         let ds = &*self.ds;
         let column = site.fragment();
         ds.note(

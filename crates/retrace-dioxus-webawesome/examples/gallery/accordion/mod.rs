@@ -7,9 +7,7 @@
 
 use std::sync::Arc;
 
-use retrace::{
-    ChildPosition, DisplayControlExt, EncapsulatedComponent, SelectionControlExt, StandardDS,
-};
+use retrace::{DisplayControlExt, EncapsulatedComponent, SelectionControlExt, SiteRef, StandardDS};
 use retrace_dioxus_webawesome::{
     ACCORDION_PROP_APPEARANCE, ACCORDION_PROP_ICON_PLACEMENT, EXPANDER_GROUP_STYLE_ACCORDION,
 };
@@ -50,7 +48,7 @@ impl AccordionDemo {
 }
 
 impl EncapsulatedComponent for AccordionDemo {
-    fn at(&self, site: &dyn ChildPosition) {
+    fn at(&self, site: SiteRef) {
         let ds = &*self.ds;
         let column = ds.column(site, 16.0);
         ds.note(
@@ -60,9 +58,9 @@ impl EncapsulatedComponent for AccordionDemo {
              collapses the others.",
         );
         let showcase = ds.section(column.next(), "The accordion");
-        // Reserve the accordion's place, with a container: it is built after the buttons
-        // below it ("Build order isn't render order").
-        let place = ds.column(showcase.next(), 0.0);
+        // Reserve the accordion's place; it is built after the buttons below it ("Build
+        // order isn't render order").
+        let place = showcase.next();
         let row = ds.row(showcase.next(), 8.0);
         let expand = ds
             .sec_button(row.next(), "expand", "Expand all")
@@ -91,7 +89,7 @@ impl EncapsulatedComponent for AccordionDemo {
         // Whether the group allows more than one expanded is a choice it is made with,
         // so changing it replaces the group, and its sections start collapsed again.
         let multi = multi.value() == Some(true);
-        let group = ds.expander_group(place.next(), EXPANDER_GROUP_STYLE_ACCORDION, "faq", multi);
+        let group = ds.expander_group(place, EXPANDER_GROUP_STYLE_ACCORDION, "faq", multi);
         group.set_str(
             ACCORDION_PROP_APPEARANCE,
             appearance.first_chosen(&APPEARANCES).unwrap_or("outlined"),

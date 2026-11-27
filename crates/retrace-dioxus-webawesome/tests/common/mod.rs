@@ -6,9 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use dioxus::core::NoOpMutations;
 use dioxus::prelude::*;
-use retrace::{
-    BuildContext, ChildPosition, ErrorReporter, RetraceElementAppHandler, WindowControl,
-};
+use retrace::{BuildContext, ErrorReporter, RetraceElementAppHandler, SiteRef, WindowControl};
 use retrace_dioxus::{AppSession, DioxusAppUiHost, RetraceElement};
 use retrace_dioxus_webawesome::register_widgets;
 
@@ -35,7 +33,7 @@ fn TestRoot(session: AppSession) -> Element {
 
 /// The HTML of an app whose root holds what `build` builds, with the Web Awesome
 /// widgets registered, and the errors reported.
-pub fn render(build: impl Fn(&dyn ChildPosition) + Send + Sync + 'static) -> (String, Vec<String>) {
+pub fn render(build: impl Fn(SiteRef) + Send + Sync + 'static) -> (String, Vec<String>) {
     render_with(|_| {}, build)
 }
 
@@ -44,7 +42,7 @@ pub fn render(build: impl Fn(&dyn ChildPosition) + Send + Sync + 'static) -> (St
 #[allow(dead_code)]
 pub fn render_with(
     configure: impl FnOnce(&mut DioxusAppUiHost),
-    build: impl Fn(&dyn ChildPosition) + Send + Sync + 'static,
+    build: impl Fn(SiteRef) + Send + Sync + 'static,
 ) -> (String, Vec<String>) {
     let errors = Arc::new(Errors::default());
     let mut host = DioxusAppUiHost::new(errors.clone());

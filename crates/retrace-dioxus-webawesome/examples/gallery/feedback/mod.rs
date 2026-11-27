@@ -6,9 +6,7 @@
 
 use std::sync::Arc;
 
-use retrace::{
-    ChildPosition, DisplayControlExt, EncapsulatedComponent, SelectionControlExt, StandardDS,
-};
+use retrace::{DisplayControlExt, EncapsulatedComponent, SelectionControlExt, SiteRef, StandardDS};
 use retrace_dioxus::{PROP_CLASS, PROP_STYLE};
 use retrace_dioxus_webawesome::{
     DISPLAY_STYLE_SKELETON, DISPLAY_STYLE_SPINNER, SKELETON_PROP_EFFECT,
@@ -30,7 +28,7 @@ impl FeedbackDemo {
 }
 
 impl EncapsulatedComponent for FeedbackDemo {
-    fn at(&self, site: &dyn ChildPosition) {
+    fn at(&self, site: SiteRef) {
         let ds = &*self.ds;
         let column = ds.column(site, 16.0);
         ds.note(
@@ -50,7 +48,7 @@ impl EncapsulatedComponent for FeedbackDemo {
         // state is in a site of its own, selected by name: switching back and forth
         // keeps both ("Hidden isn't unmounted").
         if loaded.value() == Some(true) {
-            let content = ds.column(&*showcase.next().select("loaded"), 8.0);
+            let content = ds.column(showcase.next().select("loaded"), 8.0);
             ds.container(content.next(), "h3")
                 .content()
                 .text("Ada Lovelace");
@@ -59,7 +57,7 @@ impl EncapsulatedComponent for FeedbackDemo {
                 "Mathematician, and the first to publish an algorithm for a computer.",
             );
         } else {
-            let content = ds.row(&*showcase.next().select("loading"), 16.0);
+            let content = ds.row(showcase.next().select("loading"), 16.0);
             // A spinner and a skeleton have no size of their own: their classes give
             // them one, in `gallery.css`.
             let spinner = ds.display(content.next(), DISPLAY_STYLE_SPINNER);

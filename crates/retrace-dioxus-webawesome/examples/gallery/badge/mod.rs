@@ -6,9 +6,7 @@
 
 use std::sync::Arc;
 
-use retrace::{
-    ChildPosition, DisplayControlExt, EncapsulatedComponent, SelectionControlExt, StandardDS,
-};
+use retrace::{DisplayControlExt, EncapsulatedComponent, SelectionControlExt, SiteRef, StandardDS};
 use retrace_dioxus_webawesome::{
     BADGE_PROP_APPEARANCE, BADGE_PROP_ATTENTION, BADGE_PROP_PILL, BADGE_SIZES, BADGE_STYLES,
     BADGE_VARIANTS, BUTTON_STYLE_NEUTRAL_M, CONTAINER_STYLE_BADGE_DANGER_S,
@@ -31,7 +29,7 @@ impl BadgeDemo {
 }
 
 impl EncapsulatedComponent for BadgeDemo {
-    fn at(&self, site: &dyn ChildPosition) {
+    fn at(&self, site: SiteRef) {
         let ds = &*self.ds;
         let column = ds.column(site, 16.0);
         ds.note(

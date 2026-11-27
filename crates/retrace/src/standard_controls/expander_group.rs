@@ -13,7 +13,7 @@ use parking_lot::Mutex;
 
 use super::expander::ExpanderNode;
 use super::{DisplayControl, ExpanderControl, SLOT_DESCRIPTION, SLOT_ICON, SLOT_LABEL};
-use crate::core::{ChildPosition, CompletionContext, MappedFragment};
+use crate::core::{CompletionContext, MappedFragment, SiteRef};
 use crate::element::{ElementNodeBase, ElementNodeImpl, ElementNodeImplDelegate};
 use crate::inerts::{InertComponent, InertControl, InertLocation};
 use crate::protocol::SLOT_MAIN;
@@ -27,13 +27,13 @@ use crate::protocol::SLOT_MAIN;
 /// expanders, whose state is whether they are expanded, rather than options.
 pub trait ExpanderGroupControl: DisplayControl {
     /// Get the site of the expander group label.
-    fn label(&self) -> &dyn ChildPosition;
+    fn label(&self) -> SiteRef<'_>;
 
     /// Get the site of the expander group's icon, if any.
-    fn icon(&self) -> &dyn ChildPosition;
+    fn icon(&self) -> SiteRef<'_>;
 
     /// Get a site for the group description to be used by assistive technologies.
-    fn description(&self) -> &dyn ChildPosition;
+    fn description(&self) -> SiteRef<'_>;
 
     /// Add an expander to the group, identified by `key`, and return its control
     /// interface, to fill it and to get or set whether it is expanded.  The expanders
@@ -51,17 +51,17 @@ where
     T::Target: ExpanderGroupControl,
 {
     #[inline]
-    fn label(&self) -> &dyn ChildPosition {
+    fn label(&self) -> SiteRef<'_> {
         self.delegate_ref().label()
     }
 
     #[inline]
-    fn icon(&self) -> &dyn ChildPosition {
+    fn icon(&self) -> SiteRef<'_> {
         self.delegate_ref().icon()
     }
 
     #[inline]
-    fn description(&self) -> &dyn ChildPosition {
+    fn description(&self) -> SiteRef<'_> {
         self.delegate_ref().description()
     }
 
@@ -72,14 +72,14 @@ where
 }
 
 impl ExpanderGroupControl for InertControl {
-    fn label(&self) -> &dyn ChildPosition {
-        InertLocation::as_ref()
+    fn label(&self) -> SiteRef<'_> {
+        SiteRef::new(InertLocation::as_ref(), 0)
     }
-    fn icon(&self) -> &dyn ChildPosition {
-        InertLocation::as_ref()
+    fn icon(&self) -> SiteRef<'_> {
+        SiteRef::new(InertLocation::as_ref(), 0)
     }
-    fn description(&self) -> &dyn ChildPosition {
-        InertLocation::as_ref()
+    fn description(&self) -> SiteRef<'_> {
+        SiteRef::new(InertLocation::as_ref(), 0)
     }
     fn add(&self, key: &str) -> Arc<dyn ExpanderControl> {
         let _ = key;
@@ -98,7 +98,7 @@ pub trait ExpanderGroupComponent: Send + Sync {
     ///   expanding one collapses the one that was expanded before.
     fn at(
         &self,
-        site: &dyn ChildPosition,
+        site: SiteRef,
         style: &'static str,
         id: &str,
         multi: bool,
@@ -108,7 +108,7 @@ pub trait ExpanderGroupComponent: Send + Sync {
 impl ExpanderGroupComponent for InertComponent {
     fn at(
         &self,
-        site: &dyn ChildPosition,
+        site: SiteRef,
         style: &'static str,
         id: &str,
         multi: bool,
@@ -193,13 +193,13 @@ impl ExpanderGroupNode {
 }
 
 impl ExpanderGroupControl for ExpanderGroupNode {
-    fn label(&self) -> &dyn ChildPosition {
+    fn label(&self) -> SiteRef<'_> {
         self.base.slot(SLOT_LABEL)
     }
-    fn icon(&self) -> &dyn ChildPosition {
+    fn icon(&self) -> SiteRef<'_> {
         self.base.slot(SLOT_ICON)
     }
-    fn description(&self) -> &dyn ChildPosition {
+    fn description(&self) -> SiteRef<'_> {
         self.base.slot(SLOT_DESCRIPTION)
     }
 
@@ -247,7 +247,7 @@ pub struct ElementExpanderGroupComponent;
 impl ExpanderGroupComponent for ElementExpanderGroupComponent {
     fn at(
         &self,
-        site: &dyn ChildPosition,
+        site: SiteRef,
         style: &'static str,
         id: &str,
         multi: bool,

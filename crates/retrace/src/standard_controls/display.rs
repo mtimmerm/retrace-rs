@@ -13,7 +13,7 @@ use parking_lot::Mutex;
 
 use super::PROP_VALUE;
 use super::common::display_only;
-use crate::core::ChildPosition;
+use crate::core::SiteRef;
 use crate::element::{ElementNodeBase, ElementNodeImpl, ElementNodeImplDelegate};
 use crate::inerts::{InertComponent, InertControl};
 use crate::prop_value::PropValue;
@@ -193,11 +193,11 @@ pub trait IconComponent: Send + Sync {
     ///
     /// * `site`: where to put it.
     /// * `name`: the name that identifies the icon image.
-    fn at(&self, site: &dyn ChildPosition, name: &'static str) -> Arc<dyn DisplayControl>;
+    fn at(&self, site: SiteRef, name: &'static str) -> Arc<dyn DisplayControl>;
 }
 
 impl IconComponent for InertComponent {
-    fn at(&self, site: &dyn ChildPosition, name: &'static str) -> Arc<dyn DisplayControl> {
+    fn at(&self, site: SiteRef, name: &'static str) -> Arc<dyn DisplayControl> {
         let _ = (site, name);
         InertControl::arc()
     }
@@ -209,11 +209,11 @@ pub trait DisplayComponent: Send + Sync {
     ///
     /// * `site`: where to put it.
     /// * `style`: the type of display component to use.
-    fn at(&self, site: &dyn ChildPosition, style: &'static str) -> Arc<dyn DisplayControl>;
+    fn at(&self, site: SiteRef, style: &'static str) -> Arc<dyn DisplayControl>;
 }
 
 impl DisplayComponent for InertComponent {
-    fn at(&self, site: &dyn ChildPosition, style: &'static str) -> Arc<dyn DisplayControl> {
+    fn at(&self, site: SiteRef, style: &'static str) -> Arc<dyn DisplayControl> {
         let _ = (site, style);
         InertControl::arc()
     }
@@ -228,21 +228,11 @@ pub trait FormatterComponent<D: ?Sized>: Send + Sync {
     /// * `site`: where to put it.
     /// * `style`: what style of formatter to use.
     /// * `data`: the data to format.
-    fn at(
-        &self,
-        site: &dyn ChildPosition,
-        style: &'static str,
-        data: &D,
-    ) -> Arc<dyn DisplayControl>;
+    fn at(&self, site: SiteRef, style: &'static str, data: &D) -> Arc<dyn DisplayControl>;
 }
 
 impl<D: ?Sized> FormatterComponent<D> for InertComponent {
-    fn at(
-        &self,
-        site: &dyn ChildPosition,
-        style: &'static str,
-        data: &D,
-    ) -> Arc<dyn DisplayControl> {
+    fn at(&self, site: SiteRef, style: &'static str, data: &D) -> Arc<dyn DisplayControl> {
         let _ = (site, style, data);
         InertControl::arc()
     }
@@ -266,7 +256,7 @@ pub const IFACE_NUMBER_FORMATTER: &str = "numberFormatter";
 pub struct ElementIconComponent;
 
 impl IconComponent for ElementIconComponent {
-    fn at(&self, site: &dyn ChildPosition, name: &'static str) -> Arc<dyn DisplayControl> {
+    fn at(&self, site: SiteRef, name: &'static str) -> Arc<dyn DisplayControl> {
         let Some(node) = display_only(site, IFACE_ICON, name) else {
             return InertControl::arc();
         };
@@ -279,7 +269,7 @@ impl IconComponent for ElementIconComponent {
 pub struct ElementDisplayComponent;
 
 impl DisplayComponent for ElementDisplayComponent {
-    fn at(&self, site: &dyn ChildPosition, style: &'static str) -> Arc<dyn DisplayControl> {
+    fn at(&self, site: SiteRef, style: &'static str) -> Arc<dyn DisplayControl> {
         let Some(node) = display_only(site, IFACE_DISPLAY, style) else {
             return InertControl::arc();
         };
@@ -304,7 +294,7 @@ impl FormatterNode {
     /// Place a formatter with the given interface, style, and value at `site`; `None` if
     /// `site` is ignored.
     fn at(
-        site: &dyn ChildPosition,
+        site: SiteRef,
         iface: &'static str,
         style: &'static str,
         value: PropValue<'_>,
@@ -352,12 +342,7 @@ impl FormatterNode {
 pub struct ElementStringFormatterComponent;
 
 impl FormatterComponent<str> for ElementStringFormatterComponent {
-    fn at(
-        &self,
-        site: &dyn ChildPosition,
-        style: &'static str,
-        data: &str,
-    ) -> Arc<dyn DisplayControl> {
+    fn at(&self, site: SiteRef, style: &'static str, data: &str) -> Arc<dyn DisplayControl> {
         let Some(node) = FormatterNode::at(site, IFACE_STRING_FORMATTER, style, data.into()) else {
             return InertControl::arc();
         };
@@ -371,12 +356,7 @@ impl FormatterComponent<str> for ElementStringFormatterComponent {
 pub struct ElementNumberFormatterComponent;
 
 impl FormatterComponent<f64> for ElementNumberFormatterComponent {
-    fn at(
-        &self,
-        site: &dyn ChildPosition,
-        style: &'static str,
-        data: &f64,
-    ) -> Arc<dyn DisplayControl> {
+    fn at(&self, site: SiteRef, style: &'static str, data: &f64) -> Arc<dyn DisplayControl> {
         let Some(node) = FormatterNode::at(site, IFACE_NUMBER_FORMATTER, style, (*data).into())
         else {
             return InertControl::arc();

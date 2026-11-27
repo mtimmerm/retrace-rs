@@ -11,7 +11,7 @@ use delegate_trait::{DelegateProvider, delegate_trait};
 use parking_lot::Mutex;
 
 use super::{DisplayControl, PROP_ENABLED, PROP_EXPANDED, PROP_ID, SLOT_DESCRIPTION, SLOT_LABEL};
-use crate::core::ChildPosition;
+use crate::core::SiteRef;
 use crate::element::{ElementNodeBase, ElementNodeImpl, ElementNodeImplDelegate};
 use crate::inerts::{InertComponent, InertControl, InertLocation};
 use crate::protocol::{INPUT_COLLAPSE, INPUT_EXPAND, SLOT_MAIN};
@@ -20,17 +20,17 @@ use crate::protocol::{INPUT_COLLAPSE, INPUT_EXPAND, SLOT_MAIN};
 pub trait ExpanderControl: DisplayControl {
     /// Get the site of the component's label area, which is displayed whether or not the
     /// content is visible.
-    fn label(&self) -> &dyn ChildPosition;
+    fn label(&self) -> SiteRef<'_>;
 
     /// Get a site for the description to be used by assistive technologies.
-    fn description(&self) -> &dyn ChildPosition;
+    fn description(&self) -> SiteRef<'_>;
 
     /// Get the site of the contents, whether or not they're shown.
     ///
     /// Note that you don't need to call this method if
     /// [`is_expanded`](Self::is_expanded) is false.  If `is_expanded` is false, and you
     /// don't call this method, then the current contents will be remembered.
-    fn content(&self) -> &dyn ChildPosition;
+    fn content(&self) -> SiteRef<'_>;
 
     /// Set whether or not the content is displayed.
     fn set_expanded(&self, expanded: bool);
@@ -53,17 +53,17 @@ where
     T::Target: ExpanderControl,
 {
     #[inline]
-    fn label(&self) -> &dyn ChildPosition {
+    fn label(&self) -> SiteRef<'_> {
         self.delegate_ref().label()
     }
 
     #[inline]
-    fn description(&self) -> &dyn ChildPosition {
+    fn description(&self) -> SiteRef<'_> {
         self.delegate_ref().description()
     }
 
     #[inline]
-    fn content(&self) -> &dyn ChildPosition {
+    fn content(&self) -> SiteRef<'_> {
         self.delegate_ref().content()
     }
 
@@ -89,14 +89,14 @@ where
 }
 
 impl ExpanderControl for InertControl {
-    fn label(&self) -> &dyn ChildPosition {
-        InertLocation::as_ref()
+    fn label(&self) -> SiteRef<'_> {
+        SiteRef::new(InertLocation::as_ref(), 0)
     }
-    fn description(&self) -> &dyn ChildPosition {
-        InertLocation::as_ref()
+    fn description(&self) -> SiteRef<'_> {
+        SiteRef::new(InertLocation::as_ref(), 0)
     }
-    fn content(&self) -> &dyn ChildPosition {
-        InertLocation::as_ref()
+    fn content(&self) -> SiteRef<'_> {
+        SiteRef::new(InertLocation::as_ref(), 0)
     }
     fn set_expanded(&self, expanded: bool) {
         let _ = expanded;
@@ -119,21 +119,11 @@ pub trait ExpanderComponent: Send + Sync {
     /// * `site`: where to put it.
     /// * `style`: the style of expander component to use.
     /// * `id`: the ID of the expander component.
-    fn at(
-        &self,
-        site: &dyn ChildPosition,
-        style: &'static str,
-        id: &str,
-    ) -> Arc<dyn ExpanderControl>;
+    fn at(&self, site: SiteRef, style: &'static str, id: &str) -> Arc<dyn ExpanderControl>;
 }
 
 impl ExpanderComponent for InertComponent {
-    fn at(
-        &self,
-        site: &dyn ChildPosition,
-        style: &'static str,
-        id: &str,
-    ) -> Arc<dyn ExpanderControl> {
+    fn at(&self, site: SiteRef, style: &'static str, id: &str) -> Arc<dyn ExpanderControl> {
         let _ = (site, style, id);
         InertControl::arc()
     }
@@ -175,7 +165,7 @@ impl ExpanderNode {
     /// and `id`, resetting it and then calling `reused` with it, or make a new one.
     /// Returns `None`, calling nothing, if the site's content is ignored.
     pub(super) fn place(
-        site: &dyn ChildPosition,
+        site: SiteRef,
         style: &'static str,
         id: &str,
         reused: impl FnOnce(&ExpanderNode),
@@ -233,15 +223,15 @@ impl ElementNodeImpl for ExpanderNode {
 }
 
 impl ExpanderControl for ExpanderNode {
-    fn label(&self) -> &dyn ChildPosition {
+    fn label(&self) -> SiteRef<'_> {
         self.base.slot(SLOT_LABEL)
     }
 
-    fn description(&self) -> &dyn ChildPosition {
+    fn description(&self) -> SiteRef<'_> {
         self.base.slot(SLOT_DESCRIPTION)
     }
 
-    fn content(&self) -> &dyn ChildPosition {
+    fn content(&self) -> SiteRef<'_> {
         self.base.slot(SLOT_MAIN)
     }
 
@@ -280,12 +270,7 @@ impl ExpanderControl for ExpanderNode {
 pub struct ElementExpanderComponent;
 
 impl ExpanderComponent for ElementExpanderComponent {
-    fn at(
-        &self,
-        site: &dyn ChildPosition,
-        style: &'static str,
-        id: &str,
-    ) -> Arc<dyn ExpanderControl> {
+    fn at(&self, site: SiteRef, style: &'static str, id: &str) -> Arc<dyn ExpanderControl> {
         let Some(node) = ExpanderNode::place(site, style, id, |_| {}) else {
             return InertControl::arc();
         };

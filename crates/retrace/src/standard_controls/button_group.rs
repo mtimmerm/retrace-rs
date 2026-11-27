@@ -15,7 +15,7 @@ use super::{
     ButtonComponent, ButtonControl, DisplayControl, ElementButtonComponent, SLOT_DESCRIPTION,
     SLOT_ICON, SLOT_LABEL,
 };
-use crate::core::{ChildPosition, MappedFragment};
+use crate::core::{MappedFragment, SiteRef};
 use crate::element::{ElementNodeBase, ElementNodeImpl, ElementNodeImplDelegate};
 use crate::inerts::{InertComponent, InertControl, InertLocation};
 use crate::protocol::SLOT_MAIN;
@@ -27,13 +27,13 @@ use crate::protocol::SLOT_MAIN;
 /// buttons, which are clicked, rather than options, which hold values.
 pub trait ButtonGroupControl: DisplayControl {
     /// Get the site of the button group label.
-    fn label(&self) -> &dyn ChildPosition;
+    fn label(&self) -> SiteRef<'_>;
 
     /// Get the site of the button group's icon, if any.
-    fn icon(&self) -> &dyn ChildPosition;
+    fn icon(&self) -> SiteRef<'_>;
 
     /// Get a site for the group description to be used by assistive technologies.
-    fn description(&self) -> &dyn ChildPosition;
+    fn description(&self) -> SiteRef<'_>;
 
     /// Add a button to the group, identified by `key`, and return its control
     /// interface, to fill it and to find out whether it was clicked.  The buttons are
@@ -50,17 +50,17 @@ where
     T::Target: ButtonGroupControl,
 {
     #[inline]
-    fn label(&self) -> &dyn ChildPosition {
+    fn label(&self) -> SiteRef<'_> {
         self.delegate_ref().label()
     }
 
     #[inline]
-    fn icon(&self) -> &dyn ChildPosition {
+    fn icon(&self) -> SiteRef<'_> {
         self.delegate_ref().icon()
     }
 
     #[inline]
-    fn description(&self) -> &dyn ChildPosition {
+    fn description(&self) -> SiteRef<'_> {
         self.delegate_ref().description()
     }
 
@@ -71,14 +71,14 @@ where
 }
 
 impl ButtonGroupControl for InertControl {
-    fn label(&self) -> &dyn ChildPosition {
-        InertLocation::as_ref()
+    fn label(&self) -> SiteRef<'_> {
+        SiteRef::new(InertLocation::as_ref(), 0)
     }
-    fn icon(&self) -> &dyn ChildPosition {
-        InertLocation::as_ref()
+    fn icon(&self) -> SiteRef<'_> {
+        SiteRef::new(InertLocation::as_ref(), 0)
     }
-    fn description(&self) -> &dyn ChildPosition {
-        InertLocation::as_ref()
+    fn description(&self) -> SiteRef<'_> {
+        SiteRef::new(InertLocation::as_ref(), 0)
     }
     fn add(&self, key: &str) -> Arc<dyn ButtonControl> {
         let _ = key;
@@ -93,21 +93,11 @@ pub trait ButtonGroupComponent: Send + Sync {
     /// * `site`: where to put it.
     /// * `style`: the button group style, which its buttons have too.
     /// * `id`: the button group ID.
-    fn at(
-        &self,
-        site: &dyn ChildPosition,
-        style: &'static str,
-        id: &str,
-    ) -> Arc<dyn ButtonGroupControl>;
+    fn at(&self, site: SiteRef, style: &'static str, id: &str) -> Arc<dyn ButtonGroupControl>;
 }
 
 impl ButtonGroupComponent for InertComponent {
-    fn at(
-        &self,
-        site: &dyn ChildPosition,
-        style: &'static str,
-        id: &str,
-    ) -> Arc<dyn ButtonGroupControl> {
+    fn at(&self, site: SiteRef, style: &'static str, id: &str) -> Arc<dyn ButtonGroupControl> {
         let _ = (site, style, id);
         InertControl::arc()
     }
@@ -147,13 +137,13 @@ impl ButtonGroupNode {
 }
 
 impl ButtonGroupControl for ButtonGroupNode {
-    fn label(&self) -> &dyn ChildPosition {
+    fn label(&self) -> SiteRef<'_> {
         self.base.slot(SLOT_LABEL)
     }
-    fn icon(&self) -> &dyn ChildPosition {
+    fn icon(&self) -> SiteRef<'_> {
         self.base.slot(SLOT_ICON)
     }
-    fn description(&self) -> &dyn ChildPosition {
+    fn description(&self) -> SiteRef<'_> {
         self.base.slot(SLOT_DESCRIPTION)
     }
 
@@ -183,12 +173,7 @@ impl ButtonGroupControl for ButtonGroupNode {
 pub struct ElementButtonGroupComponent;
 
 impl ButtonGroupComponent for ElementButtonGroupComponent {
-    fn at(
-        &self,
-        site: &dyn ChildPosition,
-        style: &'static str,
-        id: &str,
-    ) -> Arc<dyn ButtonGroupControl> {
+    fn at(&self, site: SiteRef, style: &'static str, id: &str) -> Arc<dyn ButtonGroupControl> {
         let Some(node) = site.check(
             |old: &ButtonGroupNode| {
                 if old.base.style() == style && old.id == id {

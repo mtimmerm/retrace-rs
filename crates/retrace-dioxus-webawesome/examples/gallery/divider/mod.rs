@@ -6,9 +6,7 @@
 
 use std::sync::Arc;
 
-use retrace::{
-    ChildPosition, DisplayControlExt, EncapsulatedComponent, SelectionControlExt, StandardDS,
-};
+use retrace::{DisplayControlExt, EncapsulatedComponent, SelectionControlExt, SiteRef, StandardDS};
 use retrace_dioxus::PROP_STYLE;
 use retrace_dioxus_webawesome::{
     DISPLAY_STYLE_DIVIDER_H, DISPLAY_STYLE_DIVIDER_V, DIVIDER_PROP_LABEL_PLACEMENT,
@@ -31,7 +29,7 @@ impl DividerDemo {
 }
 
 impl EncapsulatedComponent for DividerDemo {
-    fn at(&self, site: &dyn ChildPosition) {
+    fn at(&self, site: SiteRef) {
         let ds = &*self.ds;
         let column = ds.column(site, 16.0);
         ds.note(

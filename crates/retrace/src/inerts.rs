@@ -50,9 +50,9 @@ impl InertComponent {
 }
 
 /// The standard struct to use for do-nothing implementations of location traits:
-/// [`ChildPosition`](crate::ChildPosition), [`Fragment`](crate::Fragment), and
+/// [`SiteRef`](crate::SiteRef), [`Fragment`](crate::Fragment), and
 /// [`MappedFragment`](crate::MappedFragment).  As a position, its content is
-/// [ignored](crate::ChildPositionContents::Ignored); as a fragment, its every position
+/// [ignored](crate::SiteRefContents::Ignored); as a fragment, its every position
 /// is inert.  Use [`InertLocation::arc`] to get a shared `Arc` of one.
 #[derive(Default)]
 pub struct InertLocation {}

@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use retrace::{ChildPosition, EncapsulatedComponent, StandardDS};
+use retrace::{EncapsulatedComponent, SiteRef, StandardDS};
 
 use crate::common::GalleryDS;
 
@@ -22,7 +22,7 @@ impl StringFormatterDemo {
 }
 
 impl EncapsulatedComponent for StringFormatterDemo {
-    fn at(&self, site: &dyn ChildPosition) {
+    fn at(&self, site: SiteRef) {
         let ds = &*self.ds;
         let column = site.fragment();
         ds.note(

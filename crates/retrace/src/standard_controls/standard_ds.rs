@@ -23,7 +23,7 @@ use super::{
     NumberComponent, PageComponent, PageControl, SelectionComponent, SelectionControl,
     StringComponent, StringControl, WindowComponent, WindowControl,
 };
-use crate::core::{ChildPosition, Fragment};
+use crate::core::{Fragment, SiteRef};
 use crate::inerts::InertComponent;
 
 /// The standard design system interface: every standard control, offered by one object.
@@ -38,19 +38,19 @@ use crate::inerts::InertComponent;
 /// `Send + Sync`.
 pub trait StandardDS: Send + Sync {
     /// Add an icon to the UI.  See [`IconComponent::at`].
-    fn icon(&self, site: &dyn ChildPosition, name: &'static str) -> Arc<dyn DisplayControl> {
+    fn icon(&self, site: SiteRef, name: &'static str) -> Arc<dyn DisplayControl> {
         IconComponent::at(InertComponent::as_ref(), site, name)
     }
 
     /// Add a display-only component.  See [`DisplayComponent::at`].
-    fn display(&self, site: &dyn ChildPosition, style: &'static str) -> Arc<dyn DisplayControl> {
+    fn display(&self, site: SiteRef, style: &'static str) -> Arc<dyn DisplayControl> {
         DisplayComponent::at(InertComponent::as_ref(), site, style)
     }
 
     /// Add a formatted string.  See [`FormatterComponent::at`].
     fn string_formatter(
         &self,
-        site: &dyn ChildPosition,
+        site: SiteRef,
         style: &'static str,
         data: &str,
     ) -> Arc<dyn DisplayControl> {
@@ -60,7 +60,7 @@ pub trait StandardDS: Send + Sync {
     /// Add a formatted number.  See [`FormatterComponent::at`].
     fn number_formatter(
         &self,
-        site: &dyn ChildPosition,
+        site: SiteRef,
         style: &'static str,
         data: f64,
     ) -> Arc<dyn DisplayControl> {
@@ -68,28 +68,19 @@ pub trait StandardDS: Send + Sync {
     }
 
     /// Add a window. See [`WindowComponent::at`]
-    fn window(
-        &self,
-        site: &dyn ChildPosition,
-        style: &'static str,
-        title: &str,
-    ) -> Arc<dyn WindowControl> {
+    fn window(&self, site: SiteRef, style: &'static str, title: &str) -> Arc<dyn WindowControl> {
         WindowComponent::at(InertComponent::as_ref(), site, style, title)
     }
 
     /// Add a container.  See [`ContainerComponent::at`].
-    fn container(
-        &self,
-        site: &dyn ChildPosition,
-        style: &'static str,
-    ) -> Arc<dyn ContainerControl> {
+    fn container(&self, site: SiteRef, style: &'static str) -> Arc<dyn ContainerControl> {
         ContainerComponent::at(InertComponent::as_ref(), site, style)
     }
 
     /// Add an image.  See [`ImageComponent::at`].
     fn image(
         &self,
-        site: &dyn ChildPosition,
+        site: SiteRef,
         style: &'static str,
         src: Option<&str>,
     ) -> Arc<dyn ImageControl> {
@@ -97,14 +88,14 @@ pub trait StandardDS: Send + Sync {
     }
 
     /// Add a sequential list.  See [`ListComponent::at`].
-    fn list(&self, site: &dyn ChildPosition, style: &'static str) -> Arc<dyn Fragment> {
+    fn list(&self, site: SiteRef, style: &'static str) -> Arc<dyn Fragment> {
         ListComponent::at(InertComponent::as_ref(), site, style)
     }
 
     /// Add a page component.  See [`PageComponent::at`].
     fn pages(
         &self,
-        site: &dyn ChildPosition,
+        site: SiteRef,
         style: &'static str,
         id: &str,
         page_count: usize,
@@ -121,29 +112,19 @@ pub trait StandardDS: Send + Sync {
     }
 
     /// Add an expander.  See [`ExpanderComponent::at`].
-    fn expander(
-        &self,
-        site: &dyn ChildPosition,
-        style: &'static str,
-        id: &str,
-    ) -> Arc<dyn ExpanderControl> {
+    fn expander(&self, site: SiteRef, style: &'static str, id: &str) -> Arc<dyn ExpanderControl> {
         ExpanderComponent::at(InertComponent::as_ref(), site, style, id)
     }
 
     /// Add a button.  See [`ButtonComponent::at`].
-    fn button(
-        &self,
-        site: &dyn ChildPosition,
-        style: &'static str,
-        id: &str,
-    ) -> Arc<dyn ButtonControl> {
+    fn button(&self, site: SiteRef, style: &'static str, id: &str) -> Arc<dyn ButtonControl> {
         ButtonComponent::at(InertComponent::as_ref(), site, style, id)
     }
 
     /// Add a Boolean input.  See [`BooleanComponent::at`].
     fn boolean_input(
         &self,
-        site: &dyn ChildPosition,
+        site: SiteRef,
         style: &'static str,
         id: &str,
         required: bool,
@@ -163,7 +144,7 @@ pub trait StandardDS: Send + Sync {
     #[allow(clippy::too_many_arguments)]
     fn number_input(
         &self,
-        site: &dyn ChildPosition,
+        site: SiteRef,
         style: &'static str,
         id: &str,
         required: bool,
@@ -186,7 +167,7 @@ pub trait StandardDS: Send + Sync {
     /// Add a string input.  See [`StringComponent::at`].
     fn string_input(
         &self,
-        site: &dyn ChildPosition,
+        site: SiteRef,
         style: &'static str,
         id: &str,
         required: bool,
@@ -205,7 +186,7 @@ pub trait StandardDS: Send + Sync {
     /// Add a selection group.  See [`SelectionComponent::at`].
     fn selection(
         &self,
-        site: &dyn ChildPosition,
+        site: SiteRef,
         style: &'static str,
         id: &str,
         multi: bool,
@@ -216,7 +197,7 @@ pub trait StandardDS: Send + Sync {
     /// Add a container group.  See [`ContainerGroupComponent::at`].
     fn container_group(
         &self,
-        site: &dyn ChildPosition,
+        site: SiteRef,
         style: &'static str,
     ) -> Arc<dyn ContainerGroupControl> {
         ContainerGroupComponent::at(InertComponent::as_ref(), site, style)
@@ -225,7 +206,7 @@ pub trait StandardDS: Send + Sync {
     /// Add an expander group.  See [`ExpanderGroupComponent::at`].
     fn expander_group(
         &self,
-        site: &dyn ChildPosition,
+        site: SiteRef,
         style: &'static str,
         id: &str,
         multi: bool,
@@ -236,7 +217,7 @@ pub trait StandardDS: Send + Sync {
     /// Add a button group.  See [`ButtonGroupComponent::at`].
     fn button_group(
         &self,
-        site: &dyn ChildPosition,
+        site: SiteRef,
         style: &'static str,
         id: &str,
     ) -> Arc<dyn ButtonGroupControl> {
@@ -251,14 +232,14 @@ where
     T: DelegateProvider + Send + Sync,
     T::Target: StandardDSProvider,
 {
-    fn icon(&self, site: &dyn ChildPosition, name: &'static str) -> Arc<dyn DisplayControl> {
+    fn icon(&self, site: SiteRef, name: &'static str) -> Arc<dyn DisplayControl> {
         self.delegate_ref()
             .standard_components()
             .icon_impl
             .at(site, name)
     }
 
-    fn display(&self, site: &dyn ChildPosition, style: &'static str) -> Arc<dyn DisplayControl> {
+    fn display(&self, site: SiteRef, style: &'static str) -> Arc<dyn DisplayControl> {
         self.delegate_ref()
             .standard_components()
             .display_impl
@@ -267,7 +248,7 @@ where
 
     fn string_formatter(
         &self,
-        site: &dyn ChildPosition,
+        site: SiteRef,
         style: &'static str,
         data: &str,
     ) -> Arc<dyn DisplayControl> {
@@ -279,7 +260,7 @@ where
 
     fn number_formatter(
         &self,
-        site: &dyn ChildPosition,
+        site: SiteRef,
         style: &'static str,
         data: f64,
     ) -> Arc<dyn DisplayControl> {
@@ -289,23 +270,14 @@ where
             .at(site, style, &data)
     }
 
-    fn window(
-        &self,
-        site: &dyn ChildPosition,
-        style: &'static str,
-        title: &str,
-    ) -> Arc<dyn WindowControl> {
+    fn window(&self, site: SiteRef, style: &'static str, title: &str) -> Arc<dyn WindowControl> {
         self.delegate_ref()
             .standard_components()
             .window_impl
             .at(site, style, title)
     }
 
-    fn container(
-        &self,
-        site: &dyn ChildPosition,
-        style: &'static str,
-    ) -> Arc<dyn ContainerControl> {
+    fn container(&self, site: SiteRef, style: &'static str) -> Arc<dyn ContainerControl> {
         self.delegate_ref()
             .standard_components()
             .container_impl
@@ -314,7 +286,7 @@ where
 
     fn image(
         &self,
-        site: &dyn ChildPosition,
+        site: SiteRef,
         style: &'static str,
         src: Option<&str>,
     ) -> Arc<dyn ImageControl> {
@@ -324,7 +296,7 @@ where
             .at(site, style, src)
     }
 
-    fn list(&self, site: &dyn ChildPosition, style: &'static str) -> Arc<dyn Fragment> {
+    fn list(&self, site: SiteRef, style: &'static str) -> Arc<dyn Fragment> {
         self.delegate_ref()
             .standard_components()
             .list_impl
@@ -333,7 +305,7 @@ where
 
     fn pages(
         &self,
-        site: &dyn ChildPosition,
+        site: SiteRef,
         style: &'static str,
         id: &str,
         page_count: usize,
@@ -348,24 +320,14 @@ where
         )
     }
 
-    fn expander(
-        &self,
-        site: &dyn ChildPosition,
-        style: &'static str,
-        id: &str,
-    ) -> Arc<dyn ExpanderControl> {
+    fn expander(&self, site: SiteRef, style: &'static str, id: &str) -> Arc<dyn ExpanderControl> {
         self.delegate_ref()
             .standard_components()
             .expander_impl
             .at(site, style, id)
     }
 
-    fn button(
-        &self,
-        site: &dyn ChildPosition,
-        style: &'static str,
-        id: &str,
-    ) -> Arc<dyn ButtonControl> {
+    fn button(&self, site: SiteRef, style: &'static str, id: &str) -> Arc<dyn ButtonControl> {
         self.delegate_ref()
             .standard_components()
             .button_impl
@@ -374,7 +336,7 @@ where
 
     fn boolean_input(
         &self,
-        site: &dyn ChildPosition,
+        site: SiteRef,
         style: &'static str,
         id: &str,
         required: bool,
@@ -391,7 +353,7 @@ where
 
     fn number_input(
         &self,
-        site: &dyn ChildPosition,
+        site: SiteRef,
         style: &'static str,
         id: &str,
         required: bool,
@@ -412,7 +374,7 @@ where
 
     fn string_input(
         &self,
-        site: &dyn ChildPosition,
+        site: SiteRef,
         style: &'static str,
         id: &str,
         required: bool,
@@ -429,7 +391,7 @@ where
 
     fn selection(
         &self,
-        site: &dyn ChildPosition,
+        site: SiteRef,
         style: &'static str,
         id: &str,
         multi: bool,
@@ -442,7 +404,7 @@ where
 
     fn container_group(
         &self,
-        site: &dyn ChildPosition,
+        site: SiteRef,
         style: &'static str,
     ) -> Arc<dyn ContainerGroupControl> {
         self.delegate_ref()
@@ -453,7 +415,7 @@ where
 
     fn expander_group(
         &self,
-        site: &dyn ChildPosition,
+        site: SiteRef,
         style: &'static str,
         id: &str,
         multi: bool,
@@ -466,7 +428,7 @@ where
 
     fn button_group(
         &self,
-        site: &dyn ChildPosition,
+        site: SiteRef,
         style: &'static str,
         id: &str,
     ) -> Arc<dyn ButtonGroupControl> {

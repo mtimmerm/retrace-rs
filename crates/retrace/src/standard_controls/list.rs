@@ -8,7 +8,7 @@
 use std::sync::Arc;
 
 use super::common::display_only;
-use crate::core::{ChildPosition, Fragment};
+use crate::core::{Fragment, SiteRef};
 use crate::element::ElementControl;
 use crate::inerts::{InertComponent, InertLocation};
 use crate::protocol::SLOT_MAIN;
@@ -21,11 +21,11 @@ pub trait ListComponent: Send + Sync {
     ///
     /// * `site`: where to put it.
     /// * `style`: the style of list to use.
-    fn at(&self, site: &dyn ChildPosition, style: &'static str) -> Arc<dyn Fragment>;
+    fn at(&self, site: SiteRef, style: &'static str) -> Arc<dyn Fragment>;
 }
 
 impl ListComponent for InertComponent {
-    fn at(&self, site: &dyn ChildPosition, style: &'static str) -> Arc<dyn Fragment> {
+    fn at(&self, site: SiteRef, style: &'static str) -> Arc<dyn Fragment> {
         let _ = (site, style);
         InertLocation::arc()
     }
@@ -45,7 +45,7 @@ pub const IFACE_LIST: &str = "list";
 pub struct ElementListComponent;
 
 impl ListComponent for ElementListComponent {
-    fn at(&self, site: &dyn ChildPosition, style: &'static str) -> Arc<dyn Fragment> {
+    fn at(&self, site: SiteRef, style: &'static str) -> Arc<dyn Fragment> {
         let Some(node) = display_only(site, IFACE_LIST, style) else {
             return InertLocation::arc();
         };

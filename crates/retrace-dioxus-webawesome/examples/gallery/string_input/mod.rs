@@ -6,9 +6,7 @@
 
 use std::sync::Arc;
 
-use retrace::{
-    ChildPosition, DisplayControlExt, EncapsulatedComponent, SelectionControlExt, StandardDS,
-};
+use retrace::{DisplayControlExt, EncapsulatedComponent, SelectionControlExt, SiteRef, StandardDS};
 use retrace_dioxus_webawesome::{
     INPUT_PROP_APPEARANCE, INPUT_PROP_PILL, INPUT_PROP_SIZE, INPUT_STYLES,
     STRING_INPUT_STYLE_MULTILINE, TEXTAREA_PROP_APPEARANCE, TEXTAREA_PROP_SIZE,
@@ -31,7 +29,7 @@ impl StringInputDemo {
 }
 
 impl EncapsulatedComponent for StringInputDemo {
-    fn at(&self, site: &dyn ChildPosition) {
+    fn at(&self, site: SiteRef) {
         let ds = &*self.ds;
         let column = ds.column(site, 16.0);
         ds.note(

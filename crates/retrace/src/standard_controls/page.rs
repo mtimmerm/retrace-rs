@@ -15,7 +15,7 @@ use super::{
     DisplayControl, PROP_ENABLED, PROP_ID, PROP_PAGE_COUNT, PROP_PAGE_NUMBER, SLOT_CURRENT_PAGE,
     SLOT_NEXT_PAGE, SLOT_PREV_PAGE,
 };
-use crate::core::ChildPosition;
+use crate::core::SiteRef;
 use crate::element::{ElementNodeBase, ElementNodeImpl, ElementNodeImplDelegate};
 use crate::inerts::{InertComponent, InertControl, InertLocation};
 use crate::prop_value::PropValue;
@@ -49,15 +49,15 @@ pub trait PageControl: DisplayControl {
     fn change_page(&self, page_number: isize);
 
     /// Get the site of the current page contents.
-    fn current_page(&self) -> &dyn ChildPosition;
+    fn current_page(&self) -> SiteRef<'_>;
 
     /// Get the site of the previous page's contents.  Many implementations won't display
     /// this, but some will use it to show a smooth transition when changing pages.
-    fn prev_page(&self) -> &dyn ChildPosition;
+    fn prev_page(&self) -> SiteRef<'_>;
 
     /// Get the site of the next page's contents.  Many implementations won't display
     /// this, but some will use it to show a smooth transition when changing pages.
-    fn next_page(&self) -> &dyn ChildPosition;
+    fn next_page(&self) -> SiteRef<'_>;
 
     /// Determine whether or not the current page number has been changed by the user.
     fn is_changed(&self) -> bool;
@@ -94,17 +94,17 @@ where
     }
 
     #[inline]
-    fn current_page(&self) -> &dyn ChildPosition {
+    fn current_page(&self) -> SiteRef<'_> {
         self.delegate_ref().current_page()
     }
 
     #[inline]
-    fn prev_page(&self) -> &dyn ChildPosition {
+    fn prev_page(&self) -> SiteRef<'_> {
         self.delegate_ref().prev_page()
     }
 
     #[inline]
-    fn next_page(&self) -> &dyn ChildPosition {
+    fn next_page(&self) -> SiteRef<'_> {
         self.delegate_ref().next_page()
     }
 
@@ -132,14 +132,14 @@ impl PageControl for InertControl {
     fn change_page(&self, page_number: isize) {
         let _ = page_number;
     }
-    fn current_page(&self) -> &dyn ChildPosition {
-        InertLocation::as_ref()
+    fn current_page(&self) -> SiteRef<'_> {
+        SiteRef::new(InertLocation::as_ref(), 0)
     }
-    fn prev_page(&self) -> &dyn ChildPosition {
-        InertLocation::as_ref()
+    fn prev_page(&self) -> SiteRef<'_> {
+        SiteRef::new(InertLocation::as_ref(), 0)
     }
-    fn next_page(&self) -> &dyn ChildPosition {
-        InertLocation::as_ref()
+    fn next_page(&self) -> SiteRef<'_> {
+        SiteRef::new(InertLocation::as_ref(), 0)
     }
     fn is_changed(&self) -> bool {
         false
@@ -161,7 +161,7 @@ pub trait PageComponent: Send + Sync {
     /// * `initial_page`: initial page number.  Must be < `page_count`.
     fn at(
         &self,
-        site: &dyn ChildPosition,
+        site: SiteRef,
         style: &'static str,
         id: &str,
         page_count: usize,
@@ -172,7 +172,7 @@ pub trait PageComponent: Send + Sync {
 impl PageComponent for InertComponent {
     fn at(
         &self,
-        site: &dyn ChildPosition,
+        site: SiteRef,
         style: &'static str,
         id: &str,
         page_count: usize,
@@ -279,15 +279,15 @@ impl PageControl for PageNode {
         self.update_pages(&mut state, page_count, page_number);
     }
 
-    fn current_page(&self) -> &dyn ChildPosition {
+    fn current_page(&self) -> SiteRef<'_> {
         self.base.slot(SLOT_CURRENT_PAGE)
     }
 
-    fn prev_page(&self) -> &dyn ChildPosition {
+    fn prev_page(&self) -> SiteRef<'_> {
         self.base.slot(SLOT_PREV_PAGE)
     }
 
-    fn next_page(&self) -> &dyn ChildPosition {
+    fn next_page(&self) -> SiteRef<'_> {
         self.base.slot(SLOT_NEXT_PAGE)
     }
 
@@ -312,7 +312,7 @@ pub struct ElementPageComponent;
 impl PageComponent for ElementPageComponent {
     fn at(
         &self,
-        site: &dyn ChildPosition,
+        site: SiteRef,
         style: &'static str,
         id: &str,
         page_count: usize,

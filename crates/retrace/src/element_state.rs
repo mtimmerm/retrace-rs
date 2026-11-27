@@ -4,7 +4,7 @@
 
 use std::sync::{Arc, OnceLock};
 
-use crate::core::{BuildContext, ChildPosition, CompletionContext, RootSite};
+use crate::core::{BuildContext, CompletionContext, RootSite, SiteRef};
 use crate::element::{ElementAppContext, SiteContent};
 use crate::flex::{ErrorReporter, FlexObject, InterfaceKey, InterfaceRequest};
 use crate::inerts::InertCallback;
@@ -310,7 +310,7 @@ pub(crate) struct ElementSlots {
 }
 
 /// One slot of an element node: a named [`RootSite`], which is the slot's
-/// [`ChildPosition`] and carries its lifecycle.
+/// [`SiteRef`] and carries its lifecycle.
 struct ElementSlot {
     name: &'static str,
     site: RootSite,
@@ -330,7 +330,7 @@ impl ElementSlots {
         &self,
         name: &'static str,
         ctx: &Arc<dyn BuildContext>,
-    ) -> &dyn ChildPosition {
+    ) -> SiteRef<'_> {
         let mut link = &self.head;
         loop {
             // Append here if the list ends; if another thread appended first, keep
@@ -343,7 +343,7 @@ impl ElementSlots {
                 })
             });
             if slot.name == name {
-                return &slot.site;
+                return slot.site.site();
             }
             link = &slot.next;
         }

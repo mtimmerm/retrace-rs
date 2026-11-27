@@ -15,7 +15,7 @@ use super::{
     PROP_REQUIRED, PROP_VALUE, SLOT_DESCRIPTION, SLOT_ERROR, SLOT_HELP, SLOT_ICON, SLOT_LABEL,
     SLOT_PLACEHOLDER,
 };
-use crate::core::{BuildContext, ChildPosition};
+use crate::core::{BuildContext, SiteRef};
 use crate::element::{ElementNodeBase, ElementNodeImpl, ElementNodeImplDelegate};
 use crate::inerts::{InertComponent, InertControl, InertLocation};
 use crate::prop_value::PropValue;
@@ -30,20 +30,20 @@ use crate::protocol::INPUT_VALUE;
 /// `V` is the type of value collected.
 pub trait InputControl<V>: DisplayControl {
     /// Get the site of the component's label.
-    fn label(&self) -> &dyn ChildPosition;
+    fn label(&self) -> SiteRef<'_>;
 
     /// Get the site of the component's icon, if any.
-    fn icon(&self) -> &dyn ChildPosition;
+    fn icon(&self) -> SiteRef<'_>;
 
     /// Get a site for the description to be used by assistive technologies.
-    fn description(&self) -> &dyn ChildPosition;
+    fn description(&self) -> SiteRef<'_>;
 
     /// Get the site of the help text that is displayed for the component.
-    fn help(&self) -> &dyn ChildPosition;
+    fn help(&self) -> SiteRef<'_>;
 
     /// Get the site of the error message.  Populating this changes the control to an
     /// error state.
-    fn error(&self) -> &dyn ChildPosition;
+    fn error(&self) -> SiteRef<'_>;
 
     /// Get the current input value.
     fn value(&self) -> V;
@@ -83,27 +83,27 @@ where
     T::Target: InputControl<V>,
 {
     #[inline]
-    fn label(&self) -> &dyn ChildPosition {
+    fn label(&self) -> SiteRef<'_> {
         self.delegate_ref().label()
     }
 
     #[inline]
-    fn icon(&self) -> &dyn ChildPosition {
+    fn icon(&self) -> SiteRef<'_> {
         self.delegate_ref().icon()
     }
 
     #[inline]
-    fn description(&self) -> &dyn ChildPosition {
+    fn description(&self) -> SiteRef<'_> {
         self.delegate_ref().description()
     }
 
     #[inline]
-    fn help(&self) -> &dyn ChildPosition {
+    fn help(&self) -> SiteRef<'_> {
         self.delegate_ref().help()
     }
 
     #[inline]
-    fn error(&self) -> &dyn ChildPosition {
+    fn error(&self) -> SiteRef<'_> {
         self.delegate_ref().error()
     }
 
@@ -148,20 +148,20 @@ where
 macro_rules! inert_input_control {
     ($value_type:ty, $value:expr) => {
         impl InputControl<$value_type> for InertControl {
-            fn label(&self) -> &dyn ChildPosition {
-                InertLocation::as_ref()
+            fn label(&self) -> SiteRef<'_> {
+                SiteRef::new(InertLocation::as_ref(), 0)
             }
-            fn icon(&self) -> &dyn ChildPosition {
-                InertLocation::as_ref()
+            fn icon(&self) -> SiteRef<'_> {
+                SiteRef::new(InertLocation::as_ref(), 0)
             }
-            fn description(&self) -> &dyn ChildPosition {
-                InertLocation::as_ref()
+            fn description(&self) -> SiteRef<'_> {
+                SiteRef::new(InertLocation::as_ref(), 0)
             }
-            fn help(&self) -> &dyn ChildPosition {
-                InertLocation::as_ref()
+            fn help(&self) -> SiteRef<'_> {
+                SiteRef::new(InertLocation::as_ref(), 0)
             }
-            fn error(&self) -> &dyn ChildPosition {
-                InertLocation::as_ref()
+            fn error(&self) -> SiteRef<'_> {
+                SiteRef::new(InertLocation::as_ref(), 0)
             }
             fn value(&self) -> $value_type {
                 $value
@@ -210,7 +210,7 @@ pub trait BooleanComponent: Send + Sync {
     /// * `default_value`: the initial value to use when the component is first created.
     fn at(
         &self,
-        site: &dyn ChildPosition,
+        site: SiteRef,
         style: &'static str,
         id: &str,
         required: bool,
@@ -221,7 +221,7 @@ pub trait BooleanComponent: Send + Sync {
 impl BooleanComponent for InertComponent {
     fn at(
         &self,
-        site: &dyn ChildPosition,
+        site: SiteRef,
         style: &'static str,
         id: &str,
         required: bool,
@@ -252,7 +252,7 @@ pub trait NumberComponent: Send + Sync {
     #[allow(clippy::too_many_arguments)]
     fn at(
         &self,
-        site: &dyn ChildPosition,
+        site: SiteRef,
         style: &'static str,
         id: &str,
         required: bool,
@@ -265,7 +265,7 @@ pub trait NumberComponent: Send + Sync {
 impl NumberComponent for InertComponent {
     fn at(
         &self,
-        site: &dyn ChildPosition,
+        site: SiteRef,
         style: &'static str,
         id: &str,
         required: bool,
@@ -293,7 +293,7 @@ pub trait StringControl: InputControl<String> {
     ///
     /// The content in here will be displayed in place of the input value if the input is
     /// empty.  Some kinds of controls will ignore all content except text in here.
-    fn placeholder(&self) -> &dyn ChildPosition;
+    fn placeholder(&self) -> SiteRef<'_>;
 }
 
 /// Every [`DelegateProvider`] whose delegate target is a `StringControl` is a `StringControl`
@@ -304,14 +304,14 @@ where
     T::Target: StringControl,
 {
     #[inline]
-    fn placeholder(&self) -> &dyn ChildPosition {
+    fn placeholder(&self) -> SiteRef<'_> {
         self.delegate_ref().placeholder()
     }
 }
 
 impl StringControl for InertControl {
-    fn placeholder(&self) -> &dyn ChildPosition {
-        InertLocation::as_ref()
+    fn placeholder(&self) -> SiteRef<'_> {
+        SiteRef::new(InertLocation::as_ref(), 0)
     }
 }
 
@@ -327,7 +327,7 @@ pub trait StringComponent: Send + Sync {
     /// * `default_value`: the initial value to use when the component is first created.
     fn at(
         &self,
-        site: &dyn ChildPosition,
+        site: SiteRef,
         style: &'static str,
         id: &str,
         required: bool,
@@ -338,7 +338,7 @@ pub trait StringComponent: Send + Sync {
 impl StringComponent for InertComponent {
     fn at(
         &self,
-        site: &dyn ChildPosition,
+        site: SiteRef,
         style: &'static str,
         id: &str,
         required: bool,
@@ -500,19 +500,19 @@ impl<V: PartialEq + Clone + Into<PropValue<'static>>> InputBase<V> {
 /// its `InputBase` in the field `input`.
 macro_rules! shared_input_control {
     () => {
-        fn label(&self) -> &dyn ChildPosition {
+        fn label(&self) -> SiteRef<'_> {
             self.input.base.slot(SLOT_LABEL)
         }
-        fn icon(&self) -> &dyn ChildPosition {
+        fn icon(&self) -> SiteRef<'_> {
             self.input.base.slot(SLOT_ICON)
         }
-        fn description(&self) -> &dyn ChildPosition {
+        fn description(&self) -> SiteRef<'_> {
             self.input.base.slot(SLOT_DESCRIPTION)
         }
-        fn help(&self) -> &dyn ChildPosition {
+        fn help(&self) -> SiteRef<'_> {
             self.input.base.slot(SLOT_HELP)
         }
-        fn error(&self) -> &dyn ChildPosition {
+        fn error(&self) -> SiteRef<'_> {
             self.input.base.slot(SLOT_ERROR)
         }
         fn is_changed(&self) -> bool {
@@ -578,7 +578,7 @@ pub struct ElementBooleanComponent;
 impl BooleanComponent for ElementBooleanComponent {
     fn at(
         &self,
-        site: &dyn ChildPosition,
+        site: SiteRef,
         style: &'static str,
         id: &str,
         required: bool,
@@ -687,7 +687,7 @@ impl NumberComponent for ElementNumberComponent {
     #[allow(clippy::too_many_arguments)]
     fn at(
         &self,
-        site: &dyn ChildPosition,
+        site: SiteRef,
         style: &'static str,
         id: &str,
         required: bool,
@@ -776,7 +776,7 @@ impl InputControl<String> for StringNode {
 }
 
 impl StringControl for StringNode {
-    fn placeholder(&self) -> &dyn ChildPosition {
+    fn placeholder(&self) -> SiteRef<'_> {
         self.input.base.slot(SLOT_PLACEHOLDER)
     }
 }
@@ -789,7 +789,7 @@ pub struct ElementStringComponent;
 impl StringComponent for ElementStringComponent {
     fn at(
         &self,
-        site: &dyn ChildPosition,
+        site: SiteRef,
         style: &'static str,
         id: &str,
         required: bool,

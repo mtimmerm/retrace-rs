@@ -11,7 +11,7 @@ use delegate_trait::{DelegateProvider, delegate_trait};
 use parking_lot::Mutex;
 
 use super::{DisplayControl, PROP_SRC, SLOT_ALT, SLOT_DESCRIPTION};
-use crate::core::ChildPosition;
+use crate::core::SiteRef;
 use crate::element::{ElementNodeBase, ElementNodeImpl, ElementNodeImplDelegate};
 use crate::inerts::{InertComponent, InertControl, InertLocation};
 
@@ -19,11 +19,11 @@ use crate::inerts::{InertComponent, InertControl, InertLocation};
 pub trait ImageControl: DisplayControl {
     /// Get the site for the image description, which will be read by assistive devices,
     /// shown in tool tips, and used for other similar purposes.
-    fn description(&self) -> &dyn ChildPosition;
+    fn description(&self) -> SiteRef<'_>;
 
     /// Get the site for alternative content that will be shown if the image can't be
     /// shown for some reason.
-    fn alt(&self) -> &dyn ChildPosition;
+    fn alt(&self) -> SiteRef<'_>;
 }
 
 /// Every [`DelegateProvider`] whose delegate target is a `ImageControl` is a `ImageControl`
@@ -34,22 +34,22 @@ where
     T::Target: ImageControl,
 {
     #[inline]
-    fn description(&self) -> &dyn ChildPosition {
+    fn description(&self) -> SiteRef<'_> {
         self.delegate_ref().description()
     }
 
     #[inline]
-    fn alt(&self) -> &dyn ChildPosition {
+    fn alt(&self) -> SiteRef<'_> {
         self.delegate_ref().alt()
     }
 }
 
 impl ImageControl for InertControl {
-    fn description(&self) -> &dyn ChildPosition {
-        InertLocation::as_ref()
+    fn description(&self) -> SiteRef<'_> {
+        SiteRef::new(InertLocation::as_ref(), 0)
     }
-    fn alt(&self) -> &dyn ChildPosition {
-        InertLocation::as_ref()
+    fn alt(&self) -> SiteRef<'_> {
+        SiteRef::new(InertLocation::as_ref(), 0)
     }
 }
 
@@ -64,21 +64,11 @@ pub trait ImageComponent: Send + Sync {
     ///   interpret this based on the style; an HTML presenter would use a URL here.  If
     ///   this is `None`, or if an image can't be determined, the `alt` content will be
     ///   displayed instead.
-    fn at(
-        &self,
-        site: &dyn ChildPosition,
-        style: &'static str,
-        src: Option<&str>,
-    ) -> Arc<dyn ImageControl>;
+    fn at(&self, site: SiteRef, style: &'static str, src: Option<&str>) -> Arc<dyn ImageControl>;
 }
 
 impl ImageComponent for InertComponent {
-    fn at(
-        &self,
-        site: &dyn ChildPosition,
-        style: &'static str,
-        src: Option<&str>,
-    ) -> Arc<dyn ImageControl> {
+    fn at(&self, site: SiteRef, style: &'static str, src: Option<&str>) -> Arc<dyn ImageControl> {
         let _ = (site, style, src);
         InertControl::arc()
     }
@@ -115,10 +105,10 @@ impl ElementNodeImpl for ImageNode {
 }
 
 impl ImageControl for ImageNode {
-    fn description(&self) -> &dyn ChildPosition {
+    fn description(&self) -> SiteRef<'_> {
         self.base.slot(SLOT_DESCRIPTION)
     }
-    fn alt(&self) -> &dyn ChildPosition {
+    fn alt(&self) -> SiteRef<'_> {
         self.base.slot(SLOT_ALT)
     }
 }
@@ -129,12 +119,7 @@ impl ImageControl for ImageNode {
 pub struct ElementImageComponent;
 
 impl ImageComponent for ElementImageComponent {
-    fn at(
-        &self,
-        site: &dyn ChildPosition,
-        style: &'static str,
-        src: Option<&str>,
-    ) -> Arc<dyn ImageControl> {
+    fn at(&self, site: SiteRef, style: &'static str, src: Option<&str>) -> Arc<dyn ImageControl> {
         let Some(node) = site.check(
             |old: &ImageNode| {
                 if old.base.style() == style {

@@ -11,7 +11,7 @@ use delegate_trait::{DelegateProvider, delegate_trait};
 use parking_lot::Mutex;
 
 use super::{DisplayControl, MSG_FOCUS, PROP_TITLE};
-use crate::core::{ChildPosition, CompletionContext};
+use crate::core::{CompletionContext, SiteRef};
 use crate::element::{ElementNodeBase, ElementNodeImpl, ElementNodeImplDelegate};
 use crate::inerts::{InertComponent, InertControl, InertLocation};
 use crate::prop_value::PropValue;
@@ -21,7 +21,7 @@ use crate::protocol::{INPUT_CLICK, INPUT_REMOVE, SLOT_MAIN};
 /// for input events that aren't consumed by its contents.
 pub trait WindowControl: DisplayControl {
     /// Get the site of the container contents.
-    fn content(&self) -> &dyn ChildPosition;
+    fn content(&self) -> SiteRef<'_>;
 
     /// Was the window clicked, and the click event not consumed by contents
     fn is_clicked(&self) -> bool;
@@ -59,7 +59,7 @@ where
     T::Target: WindowControl,
 {
     #[inline]
-    fn content(&self) -> &dyn ChildPosition {
+    fn content(&self) -> SiteRef<'_> {
         self.delegate_ref().content()
     }
 
@@ -86,8 +86,8 @@ where
 
 impl WindowControl for InertControl {
     #[inline]
-    fn content(&self) -> &dyn ChildPosition {
-        InertLocation::as_ref()
+    fn content(&self) -> SiteRef<'_> {
+        SiteRef::new(InertLocation::as_ref(), 0)
     }
 
     #[inline]
@@ -127,21 +127,11 @@ pub trait WindowComponent: Send + Sync {
     /// * `style`: what style of window to use.
     /// * `title`: the initial window title.  Some styles won't display this, but
     ///   may still use it as alt/help text.
-    fn at(
-        &self,
-        site: &dyn ChildPosition,
-        style: &'static str,
-        title: &str,
-    ) -> Arc<dyn WindowControl>;
+    fn at(&self, site: SiteRef, style: &'static str, title: &str) -> Arc<dyn WindowControl>;
 }
 
 impl WindowComponent for InertComponent {
-    fn at(
-        &self,
-        site: &dyn ChildPosition,
-        style: &'static str,
-        title: &str,
-    ) -> Arc<dyn WindowControl> {
+    fn at(&self, site: SiteRef, style: &'static str, title: &str) -> Arc<dyn WindowControl> {
         let _ = (site, style, title);
         InertControl::arc()
     }
@@ -179,7 +169,7 @@ impl ElementNodeImpl for WindowNode {
 }
 
 impl WindowControl for WindowNode {
-    fn content(&self) -> &dyn ChildPosition {
+    fn content(&self) -> SiteRef<'_> {
         self.base.slot(SLOT_MAIN)
     }
     fn is_clicked(&self) -> bool {
@@ -213,12 +203,7 @@ impl WindowControl for WindowNode {
 pub struct ElementWindowComponent;
 
 impl WindowComponent for ElementWindowComponent {
-    fn at(
-        &self,
-        site: &dyn ChildPosition,
-        style: &'static str,
-        title: &str,
-    ) -> Arc<dyn WindowControl> {
+    fn at(&self, site: SiteRef, style: &'static str, title: &str) -> Arc<dyn WindowControl> {
         let Some(ret) = site.check(
             |old: &WindowNode| {
                 if old.base.style() == style {

@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use retrace::{ChildPosition, DisplayControlExt, EncapsulatedComponent, StandardDS};
+use retrace::{DisplayControlExt, EncapsulatedComponent, SiteRef, StandardDS};
 use retrace_dioxus_webawesome::{
     NUMBER_INPUT_STYLE_SLIDER, NUMBER_INPUT_STYLE_SPINNER, SLIDER_PROP_STEP,
 };
@@ -25,7 +25,7 @@ impl NumberInputDemo {
 }
 
 impl EncapsulatedComponent for NumberInputDemo {
-    fn at(&self, site: &dyn ChildPosition) {
+    fn at(&self, site: SiteRef) {
         let ds = &*self.ds;
         let column = ds.column(site, 16.0);
         ds.note(

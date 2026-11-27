@@ -15,9 +15,9 @@ use std::sync::{Arc, Weak};
 use delegate_trait::delegate_trait;
 use parking_lot::Mutex;
 use retrace::{
-    BuildContext, BuildResult, ChildPosition, ComponentBase, ComponentImpl, ComponentImplDelegate,
+    BuildContext, BuildResult, ComponentBase, ComponentImpl, ComponentImplDelegate,
     ContainerControl, DisplayControlExt, ElementUiHost, ErrorReporter, Fragment, MSG_KEY,
-    Observable, PROP_TITLE, RetraceElementAppHandler, RwObservable, StandardDS,
+    Observable, PROP_TITLE, RetraceElementAppHandler, RwObservable, SiteRef, StandardDS,
     StandardDSComponents, StandardDSProvider, StandardDSProviderDelegate, StandardElementDS,
     WindowControl, refresh_lock,
 };
@@ -90,7 +90,7 @@ impl CounterDS {
 
     /// The component function that renders our app in its main window. This crates
     /// our app's component instance
-    pub(crate) fn app(&self, site: &dyn ChildPosition) {
+    pub(crate) fn app(&self, site: SiteRef) {
         // `check` is how we carry components across render iterations
         site.check(
             |old: &CounterAppInstance| old.base().reset(),
@@ -104,7 +104,7 @@ impl CounterDS {
 
     /// The main layout around the app controls, as an example of a DS method that
     /// doesn't need a custom component
-    pub(crate) fn main_layout(&self, site: &dyn ChildPosition) -> Arc<dyn ContainerControl> {
+    pub(crate) fn main_layout(&self, site: SiteRef) -> Arc<dyn ContainerControl> {
         let main_col = self.container(site, "col");
         main_col.init_str("width", ",80,1");
         main_col.init_str("height", ",,1");
@@ -115,7 +115,7 @@ impl CounterDS {
         dialog
     }
 
-    pub(crate) fn button_row(&self, site: &dyn ChildPosition) -> Arc<dyn Fragment> {
+    pub(crate) fn button_row(&self, site: SiteRef) -> Arc<dyn Fragment> {
         let buttons = self.container(site, "row");
         buttons.init_number("gap", 1.0);
         buttons.init_str("margins", "1,0");
@@ -144,7 +144,7 @@ impl ComponentImpl for CounterAppInstance {
         &self.base
     }
 
-    fn build(&self, target: &dyn ChildPosition) -> BuildResult {
+    fn build(&self, target: SiteRef) -> BuildResult {
         let ds = &self.ds;
 
         // For our local state, we can access it via `refresh_lock`.  If we change it

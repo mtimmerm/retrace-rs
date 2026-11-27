@@ -14,7 +14,7 @@ use super::input::{InputBase, SelectionOptionNode};
 use super::{
     DisplayControl, IFACE_SELECTION, InputControl, SLOT_DESCRIPTION, SLOT_ICON, SLOT_LABEL,
 };
-use crate::core::{ChildPosition, CompletionContext, MappedFragment};
+use crate::core::{CompletionContext, MappedFragment, SiteRef};
 use crate::element::{ElementNodeBase, ElementNodeImpl, ElementNodeImplDelegate};
 use crate::inerts::{InertComponent, InertControl, InertLocation};
 use crate::protocol::{INPUT_VALUE, SLOT_MAIN};
@@ -24,13 +24,13 @@ use crate::protocol::{INPUT_VALUE, SLOT_MAIN};
 /// button group or tab bar allows one, a check box group several).
 pub trait SelectionControl: DisplayControl {
     /// Get the site of the selection group label.
-    fn label(&self) -> &dyn ChildPosition;
+    fn label(&self) -> SiteRef<'_>;
 
     /// Get the site of the selection group's icon, if any.
-    fn icon(&self) -> &dyn ChildPosition;
+    fn icon(&self) -> SiteRef<'_>;
 
     /// Get a site for the group description to be used by assistive technologies.
-    fn description(&self) -> &dyn ChildPosition;
+    fn description(&self) -> SiteRef<'_>;
 
     /// Add a new option to the selection group, and return a control interface for that
     /// option's selection control.  The control interface can be used to set or clear
@@ -60,17 +60,17 @@ where
     T::Target: SelectionControl,
 {
     #[inline]
-    fn label(&self) -> &dyn ChildPosition {
+    fn label(&self) -> SiteRef<'_> {
         self.delegate_ref().label()
     }
 
     #[inline]
-    fn icon(&self) -> &dyn ChildPosition {
+    fn icon(&self) -> SiteRef<'_> {
         self.delegate_ref().icon()
     }
 
     #[inline]
-    fn description(&self) -> &dyn ChildPosition {
+    fn description(&self) -> SiteRef<'_> {
         self.delegate_ref().description()
     }
 
@@ -86,14 +86,14 @@ where
 }
 
 impl SelectionControl for InertControl {
-    fn label(&self) -> &dyn ChildPosition {
-        InertLocation::as_ref()
+    fn label(&self) -> SiteRef<'_> {
+        SiteRef::new(InertLocation::as_ref(), 0)
     }
-    fn icon(&self) -> &dyn ChildPosition {
-        InertLocation::as_ref()
+    fn icon(&self) -> SiteRef<'_> {
+        SiteRef::new(InertLocation::as_ref(), 0)
     }
-    fn description(&self) -> &dyn ChildPosition {
-        InertLocation::as_ref()
+    fn description(&self) -> SiteRef<'_> {
+        SiteRef::new(InertLocation::as_ref(), 0)
     }
     fn add_option(&self, value: &str, is_default: bool) -> Arc<dyn InputControl<bool>> {
         let _ = (value, is_default);
@@ -115,7 +115,7 @@ pub trait SelectionComponent: Send + Sync {
     ///   selecting an option turns off the one that was selected before.
     fn at(
         &self,
-        site: &dyn ChildPosition,
+        site: SiteRef,
         style: &'static str,
         id: &str,
         multi: bool,
@@ -125,7 +125,7 @@ pub trait SelectionComponent: Send + Sync {
 impl SelectionComponent for InertComponent {
     fn at(
         &self,
-        site: &dyn ChildPosition,
+        site: SiteRef,
         style: &'static str,
         id: &str,
         multi: bool,
@@ -260,13 +260,13 @@ impl SelectionGroupNode {
 }
 
 impl SelectionControl for SelectionGroupNode {
-    fn label(&self) -> &dyn ChildPosition {
+    fn label(&self) -> SiteRef<'_> {
         self.base.slot(SLOT_LABEL)
     }
-    fn icon(&self) -> &dyn ChildPosition {
+    fn icon(&self) -> SiteRef<'_> {
         self.base.slot(SLOT_ICON)
     }
-    fn description(&self) -> &dyn ChildPosition {
+    fn description(&self) -> SiteRef<'_> {
         self.base.slot(SLOT_DESCRIPTION)
     }
 
@@ -347,7 +347,7 @@ pub struct ElementSelectionComponent;
 impl SelectionComponent for ElementSelectionComponent {
     fn at(
         &self,
-        site: &dyn ChildPosition,
+        site: SiteRef,
         style: &'static str,
         id: &str,
         multi: bool,

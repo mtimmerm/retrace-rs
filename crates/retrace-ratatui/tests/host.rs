@@ -16,10 +16,10 @@ use ratatui::crossterm::event::{
 use ratatui::layout::Rect;
 use ratatui::widgets::{Paragraph, Widget};
 use retrace::{
-    BuildContext, BuildResult, ChildPosition, ComponentBase, ComponentImpl, ComponentImplDelegate,
+    BuildContext, BuildResult, ComponentBase, ComponentImpl, ComponentImplDelegate,
     DisplayControlExt, DisplayOnlyElementNode, ElementControl, ElementId, ElementNodeImpl,
     EncapsulatedComponent, ErrorReporter, INPUT_BLUR, INPUT_CLICK, INPUT_FOCUS, InterfaceKey,
-    Listener, PropValue, RetraceElementAppHandler, SLOT_LABEL, SLOT_MAIN, SLOT_TITLE,
+    Listener, PropValue, RetraceElementAppHandler, SLOT_LABEL, SLOT_MAIN, SLOT_TITLE, SiteRef,
     SizedLayoutContext, StandardDS, StandardElementDS, WindowControl, WindowRenderer,
 };
 use retrace_ratatui::default_widgets::register_default_widgets;
@@ -34,7 +34,7 @@ use retrace_ratatui::{
 // ---------------------------------------------------------------------------
 
 /// A shareable build procedure.
-type BuildProc = Arc<dyn Fn(&dyn ChildPosition) + Send + Sync>;
+type BuildProc = Arc<dyn Fn(SiteRef) + Send + Sync>;
 
 /// A component that runs a closure as its build procedure, so that refreshes re-run it.
 #[delegate_trait(ComponentImplDelegate)]
@@ -52,7 +52,7 @@ impl ComponentImpl for Procedure {
     }
     /// Build the procedure in a single window (a column that fills the terminal), or at
     /// the root.
-    fn build(&self, target: &dyn ChildPosition) -> BuildResult {
+    fn build(&self, target: SiteRef) -> BuildResult {
         if !self.in_window {
             (self.build)(target);
             return Ok(());
@@ -74,7 +74,7 @@ impl ComponentImpl for Procedure {
 /// A root component that places a [`Procedure`] at the root, building in the app's
 /// only window.
 fn procedure_root(
-    build: impl Fn(&dyn ChildPosition) + Send + Sync + 'static,
+    build: impl Fn(SiteRef) + Send + Sync + 'static,
 ) -> impl EncapsulatedComponent + 'static {
     procedure_at_root(build, true)
 }
@@ -82,11 +82,11 @@ fn procedure_root(
 /// A root component that places a [`Procedure`] at the root, building in a single
 /// window if `in_window`, or at the root itself, where each item is a window.
 fn procedure_at_root(
-    build: impl Fn(&dyn ChildPosition) + Send + Sync + 'static,
+    build: impl Fn(SiteRef) + Send + Sync + 'static,
     in_window: bool,
 ) -> impl EncapsulatedComponent + 'static {
     let build: BuildProc = Arc::new(build);
-    move |site: &dyn ChildPosition| {
+    move |site: SiteRef| {
         site.reuse_or_set(
             |old: &Procedure| {
                 old.base().reset();
@@ -230,7 +230,7 @@ fn host(errors: &Arc<Errors>) -> RatatuiUiHost {
 /// A session on a 20x5 test terminal, presenting `build` inside a procedure, with the
 /// receiver of the messages the application queues.
 fn session(
-    build: impl Fn(&dyn ChildPosition) + Send + Sync + 'static,
+    build: impl Fn(SiteRef) + Send + Sync + 'static,
 ) -> (AppSession<TestBackend>, Receiver<Message>, Arc<Errors>) {
     let errors = Arc::new(Errors::default());
     let handler = RetraceElementAppHandler::new(renderer(procedure_root(build)), errors.clone());
@@ -267,12 +267,10 @@ fn click(column: u16, row: u16) -> Message {
 }
 
 /// A build procedure with a title and a button that counts its clicks.
-fn title_and_button(
-    clicks: &Arc<AtomicUsize>,
-) -> impl Fn(&dyn ChildPosition) + Send + Sync + 'static {
+fn title_and_button(clicks: &Arc<AtomicUsize>) -> impl Fn(SiteRef) + Send + Sync + 'static {
     let ds = StandardElementDS::new();
     let clicks = clicks.clone();
-    move |site: &dyn ChildPosition| {
+    move |site: SiteRef| {
         let list = site.fragment();
         list.next().text("Title");
         let button = ds.button(list.next(), "bracket", "ok");
@@ -685,7 +683,7 @@ fn margins_are_added_to_the_constraints_and_kept_clear() {
 fn gap_spaces_the_children_of_rows_and_columns() {
     let (mut session, _, errors) = session(|site| {
         let list = site.fragment();
-        let container = |site: &dyn ChildPosition, style: &'static str| {
+        let container = |site: SiteRef, style: &'static str| {
             site.reuse_or_set(
                 |old: &DisplayOnlyElementNode| {
                     old.base().reset();
@@ -747,7 +745,7 @@ fn blank_spacing_properties_are_no_value() {
 fn justify_places_children_along_the_axis() {
     let (mut session, _, errors) = session(|site| {
         let list = site.fragment();
-        let container = |site: &dyn ChildPosition, style: &'static str| {
+        let container = |site: SiteRef, style: &'static str| {
             site.reuse_or_set(
                 |old: &DisplayOnlyElementNode| {
                     old.base().reset();
@@ -794,7 +792,7 @@ fn justify_places_children_along_the_axis() {
 fn align_places_children_across_the_axis() {
     let (mut session, _, errors) = session(|site| {
         let list = site.fragment();
-        let container = |site: &dyn ChildPosition, style: &'static str| {
+        let container = |site: SiteRef, style: &'static str| {
             site.reuse_or_set(
                 |old: &DisplayOnlyElementNode| {
                     old.base().reset();
@@ -833,7 +831,7 @@ fn align_places_children_across_the_axis() {
 fn stack_places_children_in_both_directions() {
     let (mut session, _, errors) = session(|site| {
         let list = site.fragment();
-        let container = |site: &dyn ChildPosition, style: &'static str| {
+        let container = |site: SiteRef, style: &'static str| {
             site.reuse_or_set(
                 |old: &DisplayOnlyElementNode| {
                     old.base().reset();
@@ -920,7 +918,7 @@ fn windows_stack_and_only_the_top_one_takes_input() {
     let dialog_open = Arc::new(AtomicBool::new(true));
     let (c, open) = (clicks.clone(), dialog_open.clone());
     let errors = Arc::new(Errors::default());
-    let build = move |site: &dyn ChildPosition| {
+    let build = move |site: SiteRef| {
         // Each item at the root is a window: a full-size one, and a dialog over it.
         let windows = site.fragment();
         let main = ds.container(windows.next(), "col");

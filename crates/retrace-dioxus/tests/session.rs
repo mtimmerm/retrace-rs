@@ -10,9 +10,9 @@ use delegate_trait::delegate_trait;
 use dioxus::core::NoOpMutations;
 use dioxus::prelude::*;
 use retrace::{
-    BuildContext, BuildResult, ChildPosition, ComponentBase, ComponentImpl, ComponentImplDelegate,
+    BuildContext, BuildResult, ComponentBase, ComponentImpl, ComponentImplDelegate,
     EncapsulatedComponent, ErrorReporter, INPUT_CLICK, LayoutArea, Listener,
-    RetraceElementAppHandler, SLOT_LABEL, StandardDS, StandardElementDS, TARGET_ID_ROOT,
+    RetraceElementAppHandler, SLOT_LABEL, SiteRef, StandardDS, StandardElementDS, TARGET_ID_ROOT,
     WindowControl,
 };
 use retrace_dioxus::{
@@ -25,7 +25,7 @@ use retrace_dioxus::{
 // ---------------------------------------------------------------------------
 
 /// A shareable build procedure.
-type BuildProc = Arc<dyn Fn(&dyn ChildPosition) + Send + Sync>;
+type BuildProc = Arc<dyn Fn(SiteRef) + Send + Sync>;
 
 /// A component that runs a closure as its build procedure in the app's only window, a
 /// column, so that refreshes re-run it.
@@ -42,7 +42,7 @@ impl ComponentImpl for Procedure {
     fn base(&self) -> &ComponentBase {
         &self.base
     }
-    fn build(&self, target: &dyn ChildPosition) -> BuildResult {
+    fn build(&self, target: SiteRef) -> BuildResult {
         if self.in_window {
             let window = StandardElementDS::new().container(target, "col");
             (self.build)(window.content());
@@ -56,7 +56,7 @@ impl ComponentImpl for Procedure {
 /// A root component that places a [`Procedure`] at the root, building in a single
 /// window if `in_window`.
 fn procedure_root(build: BuildProc, in_window: bool) -> impl EncapsulatedComponent + 'static {
-    move |site: &dyn ChildPosition| {
+    move |site: SiteRef| {
         site.reuse_or_set(
             |old: &Procedure| {
                 old.base().reset();
@@ -145,7 +145,7 @@ fn TestRoot(session: AppSession) -> Element {
 
 impl Fixture {
     /// A fixture that builds in the app's only window.
-    fn new(build: impl Fn(&dyn ChildPosition) + Send + Sync + 'static) -> Self {
+    fn new(build: impl Fn(SiteRef) + Send + Sync + 'static) -> Self {
         Self::with_host(Arc::new(build), true, |_| {})
     }
 
@@ -384,7 +384,7 @@ fn closing_drops_the_handler_and_clears_the_ui() {
     let closed = Arc::new(AtomicUsize::new(0));
     let c = closed.clone();
     let mut f = Fixture::with_host(
-        Arc::new(|site: &dyn ChildPosition| site.text("still here")),
+        Arc::new(|site: SiteRef| site.text("still here")),
         true,
         move |host| {
             host.on_close(move || {
@@ -520,7 +520,7 @@ fn windows_keep_their_components_when_a_window_below_is_removed() {
     let mounts = Arc::new(AtomicUsize::new(0));
     let (w, l, m) = (windows.clone(), listener.clone(), mounts.clone());
     let mut f = Fixture::with_host(
-        Arc::new(move |site: &dyn ChildPosition| {
+        Arc::new(move |site: SiteRef| {
             *l.lock().unwrap() = Some(site.context().refresh_listener());
             let by_name = site.mapped();
             for name in w.lock().unwrap().iter() {
@@ -568,7 +568,7 @@ fn a_reused_id_gets_a_new_component_even_without_a_render_in_between() {
     let mounts = Arc::new(AtomicUsize::new(0));
     let (s, l, m) = (style.clone(), listener.clone(), mounts.clone());
     let mut f = Fixture::with_host(
-        Arc::new(move |site: &dyn ChildPosition| {
+        Arc::new(move |site: SiteRef| {
             *l.lock().unwrap() = Some(site.context().refresh_listener());
             ds.icon(site, *s.lock().unwrap());
         }),
@@ -670,7 +670,7 @@ fn unkeyed_items_render_each_in_a_node_of_its_own() {
     let listener = Arc::new(Mutex::new(None::<Arc<dyn Listener>>));
     let (b, l) = (label.clone(), listener.clone());
     let mut f = Fixture::with_host(
-        Arc::new(move |site: &dyn ChildPosition| {
+        Arc::new(move |site: SiteRef| {
             *l.lock().unwrap() = Some(site.context().refresh_listener());
             let items = ds.list(site, "plain");
             items.next().text(*b.lock().unwrap());
@@ -848,7 +848,7 @@ fn the_root_is_a_window_that_the_apps_renderer_controls() {
 fn only_the_windows_under_the_top_one_are_inert() {
     let ds = StandardElementDS::new();
     let mut f = Fixture::with_host(
-        Arc::new(move |site: &dyn ChildPosition| {
+        Arc::new(move |site: SiteRef| {
             let windows = site.fragment();
             ds.container(windows.next(), "col").content().text("under");
             ds.container(windows.next(), "col").content().text("top");

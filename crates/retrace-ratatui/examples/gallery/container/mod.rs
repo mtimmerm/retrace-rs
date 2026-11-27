@@ -10,8 +10,7 @@
 use std::sync::Arc;
 
 use retrace::{
-    ChildPosition, DisplayControlExt, EncapsulatedComponent, SLOT_TITLE, SelectionControlExt,
-    StandardDS,
+    DisplayControlExt, EncapsulatedComponent, SLOT_TITLE, SelectionControlExt, SiteRef, StandardDS,
 };
 
 use crate::common::GalleryDS;
@@ -39,7 +38,7 @@ impl ContainerDemo {
 }
 
 impl EncapsulatedComponent for ContainerDemo {
-    fn at(&self, site: &dyn ChildPosition) {
+    fn at(&self, site: SiteRef) {
         let ds = &*self.ds;
         let column = site.fragment();
         ds.note(

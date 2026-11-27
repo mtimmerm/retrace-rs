@@ -5,9 +5,7 @@
 
 use std::sync::Arc;
 
-use retrace::{
-    ChildPosition, DisplayControlExt, EncapsulatedComponent, SelectionControlExt, StandardDS,
-};
+use retrace::{DisplayControlExt, EncapsulatedComponent, SelectionControlExt, SiteRef, StandardDS};
 use retrace_dioxus::PROP_STYLE;
 use retrace_dioxus_webawesome::{
     ANIMATION_PROP_DURATION, ANIMATION_PROP_ITERATIONS, ANIMATION_PROP_NAME, ANIMATION_PROP_PLAY,
@@ -40,7 +38,7 @@ impl AnimationDemo {
 }
 
 impl EncapsulatedComponent for AnimationDemo {
-    fn at(&self, site: &dyn ChildPosition) {
+    fn at(&self, site: SiteRef) {
         let ds = &*self.ds;
         let column = ds.column(site, 16.0);
         ds.note(

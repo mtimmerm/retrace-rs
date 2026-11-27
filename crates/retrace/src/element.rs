@@ -9,7 +9,7 @@ use delegate_trait::{DelegateProvider, delegate_trait};
 use parking_lot::Mutex;
 
 use crate::core::{
-    BuildContext, ChildPosition, CompletionContext, Node, NodeSite, RootSite, TextContentSink,
+    BuildContext, CompletionContext, Node, NodeSite, RootSite, SiteRef, TextContentSink,
 };
 use crate::element_state::{ElementCompletionContext, ElementSlots, ElementState};
 use crate::flex::{ErrorReporter, FlexObject, InterfaceKey, InterfaceRequest};
@@ -269,7 +269,7 @@ pub trait ElementNodeImpl: Send + Sync {
 
     /// [`ElementControl::slot`] for the element: get the position corresponding to a
     /// slot of the element.
-    fn slot_impl<'x>(&'x self, name: &'static str) -> &'x dyn ChildPosition {
+    fn slot_impl(&self, name: &'static str) -> SiteRef<'_> {
         self.base().slot(name)
     }
 
@@ -317,7 +317,7 @@ impl DisplayControl for dyn ElementNodeImplDelegate {
 
 impl ElementControl for dyn ElementNodeImplDelegate {
     #[inline]
-    fn slot<'x>(&'x self, name: &'static str) -> &'x dyn ChildPosition {
+    fn slot(&self, name: &'static str) -> SiteRef<'_> {
         ElementNodeImpl::slot_impl(self, name)
     }
 
@@ -337,7 +337,7 @@ impl ElementControl for dyn ElementNodeImplDelegate {
 /// This interface allows all the properties of the element to be set (through
 /// [`DisplayControl`]), all the slots to be filled, and its events to be read.
 pub trait ElementControl: DisplayControl {
-    /// Get the [`ChildPosition`] corresponding to a slot of the element.  Use [`SLOT_MAIN`]
+    /// Get the [`SiteRef`] corresponding to a slot of the element.  Use [`SLOT_MAIN`]
     /// (the empty string) for the default/main slot.
     ///
     /// If you add nodes to a slot that the element doesn't use, they simply won't be
@@ -345,7 +345,7 @@ pub trait ElementControl: DisplayControl {
     ///
     /// The returned position belongs to the element node and stays valid for as long as
     /// the node does; it may be used alongside the positions of other slots.
-    fn slot(&self, name: &'static str) -> &dyn ChildPosition;
+    fn slot(&self, name: &'static str) -> SiteRef<'_>;
 
     /// Check to see if this element has received the named event (includes input
     /// events and input values) in the previous UI iteration.
@@ -365,7 +365,7 @@ where
     T: DelegateProvider + DisplayControl,
     T::Target: ElementControl,
 {
-    fn slot<'x>(&'x self, name: &'static str) -> &'x dyn ChildPosition {
+    fn slot(&self, name: &'static str) -> SiteRef<'_> {
         self.delegate_ref().slot(name)
     }
 
@@ -524,7 +524,7 @@ impl ElementNodeBase {
 
     /// Get the position of a slot of the element, creating the slot if it doesn't exist
     /// yet: the default behaviour of [`ElementNodeImpl::slot_impl`].
-    pub fn slot(&self, name: &'static str) -> &dyn ChildPosition {
+    pub fn slot(&self, name: &'static str) -> SiteRef<'_> {
         self.slots.get_or_add(name, &self.ctx)
     }
 
@@ -1322,8 +1322,8 @@ impl DisplayControl for AppWindow {
     }
 }
 impl WindowControl for AppWindow {
-    fn content(&self) -> &dyn ChildPosition {
-        &self.content_site
+    fn content(&self) -> SiteRef<'_> {
+        self.content_site.site()
     }
 
     fn is_clicked(&self) -> bool {

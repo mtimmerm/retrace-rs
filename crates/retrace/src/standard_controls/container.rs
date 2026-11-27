@@ -10,7 +10,7 @@ use std::sync::{Arc, Weak};
 use delegate_trait::{DelegateProvider, delegate_trait};
 
 use super::DisplayControl;
-use crate::core::ChildPosition;
+use crate::core::SiteRef;
 use crate::element::{ElementNodeBase, ElementNodeImpl, ElementNodeImplDelegate};
 use crate::inerts::{InertComponent, InertControl, InertLocation};
 use crate::protocol::SLOT_MAIN;
@@ -24,11 +24,11 @@ pub trait ContainerControl: DisplayControl {
     /// the [element protocol](crate#the-element-protocol).
     ///
     /// The returned reference should be used immediately.  When another method is called that
-    /// returns `&dyn ChildPosition`, it may return the same reference and just change the slot
+    /// returns `SiteRef`, it may return the same reference and just change the slot
     /// it refers to.
-    fn content(&self) -> &dyn ChildPosition;
+    fn content(&self) -> SiteRef<'_>;
 
-    /// Get a named [`ChildPosition`].
+    /// Get a named [`SiteRef`].
     ///
     /// Containers may have more than one place to put content, and this method provides access
     /// to all of the places that aren't [`ContainerControl::content`], like the title
@@ -40,9 +40,9 @@ pub trait ContainerControl: DisplayControl {
     /// Presenters should generally export `&'static str` constants for slots that they support.
     ///
     /// The returned reference should be used immediately.  When another method is called that
-    /// returns `&dyn ChildPosition`, it may return the same reference and just change the slot
+    /// returns `SiteRef`, it may return the same reference and just change the slot
     /// it refers to.
-    fn slot(&self, name: &'static str) -> &dyn ChildPosition;
+    fn slot(&self, name: &'static str) -> SiteRef<'_>;
 }
 
 /// Every [`DelegateProvider`] whose delegate target is a `ContainerControl` is a `ContainerControl`
@@ -53,22 +53,22 @@ where
     T::Target: ContainerControl,
 {
     #[inline]
-    fn slot(&self, name: &'static str) -> &dyn ChildPosition {
+    fn slot(&self, name: &'static str) -> SiteRef<'_> {
         self.delegate_ref().slot(name)
     }
 
     #[inline]
-    fn content(&self) -> &dyn ChildPosition {
+    fn content(&self) -> SiteRef<'_> {
         self.delegate_ref().content()
     }
 }
 
 impl ContainerControl for InertControl {
-    fn slot(&self, _name: &'static str) -> &dyn ChildPosition {
-        InertLocation::as_ref()
+    fn slot(&self, _name: &'static str) -> SiteRef<'_> {
+        SiteRef::new(InertLocation::as_ref(), 0)
     }
-    fn content(&self) -> &dyn ChildPosition {
-        InertLocation::as_ref()
+    fn content(&self) -> SiteRef<'_> {
+        SiteRef::new(InertLocation::as_ref(), 0)
     }
 }
 
@@ -78,11 +78,11 @@ pub trait ContainerComponent: Send + Sync {
     ///
     /// * `site`: where to put it.
     /// * `style`: what style of container to use.
-    fn at(&self, site: &dyn ChildPosition, style: &'static str) -> Arc<dyn ContainerControl>;
+    fn at(&self, site: SiteRef, style: &'static str) -> Arc<dyn ContainerControl>;
 }
 
 impl ContainerComponent for InertComponent {
-    fn at(&self, site: &dyn ChildPosition, style: &'static str) -> Arc<dyn ContainerControl> {
+    fn at(&self, site: SiteRef, style: &'static str) -> Arc<dyn ContainerControl> {
         let _ = (site, style);
         InertControl::arc()
     }
@@ -108,10 +108,10 @@ impl ElementNodeImpl for ContainerNode {
 }
 
 impl ContainerControl for ContainerNode {
-    fn slot(&self, name: &'static str) -> &dyn ChildPosition {
+    fn slot(&self, name: &'static str) -> SiteRef<'_> {
         self.base.slot(name)
     }
-    fn content(&self) -> &dyn ChildPosition {
+    fn content(&self) -> SiteRef<'_> {
         self.base.slot(SLOT_MAIN)
     }
 }
@@ -122,7 +122,7 @@ impl ContainerControl for ContainerNode {
 pub struct ElementContainerComponent;
 
 impl ContainerComponent for ElementContainerComponent {
-    fn at(&self, site: &dyn ChildPosition, style: &'static str) -> Arc<dyn ContainerControl> {
+    fn at(&self, site: SiteRef, style: &'static str) -> Arc<dyn ContainerControl> {
         let Some(node) = site.check(
             |old: &ContainerNode| {
                 if old.base.style() == style {

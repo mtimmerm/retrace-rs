@@ -45,9 +45,9 @@ use delegate_trait::delegate_trait;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use retrace::{
-    BuildContext, BuildResult, ChildPosition, ComponentBase, ComponentImpl, ComponentImplDelegate,
+    BuildContext, BuildResult, ComponentBase, ComponentImpl, ComponentImplDelegate,
     DisplayControlExt, ElementUiHost, EncapsulatedComponent, ErrorReporter, MSG_KEY, Observable,
-    PROP_TITLE, RetraceElementAppHandler, SLOT_TITLE, StandardDS, WindowControl,
+    PROP_TITLE, RetraceElementAppHandler, SLOT_TITLE, SiteRef, StandardDS, WindowControl,
 };
 use retrace_ratatui::RatatuiUiHost;
 use retrace_ratatui::default_widgets::register_default_widgets;
@@ -136,7 +136,7 @@ impl ComponentImpl for GalleryAppInstance {
         &self.base
     }
 
-    fn build(&self, target: &dyn ChildPosition) -> BuildResult {
+    fn build(&self, target: SiteRef) -> BuildResult {
         let ds = &*self.ds;
 
         // The gallery is the root's content, so what it puts at its site is the app's
@@ -187,7 +187,7 @@ impl ComponentImpl for GalleryAppInstance {
                 // `select` shows the site for this demo, and keeps the sites of the
                 // others, with their state, for when they are shown again ("Hidden
                 // isn't unmounted").
-                demo.at(&*panel.content().select(name));
+                demo.at(panel.content().select(name));
                 did_select = true;
             }
         }

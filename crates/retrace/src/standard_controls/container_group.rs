@@ -15,7 +15,7 @@ use super::{
     ContainerComponent, ContainerControl, DisplayControl, ElementContainerComponent,
     SLOT_DESCRIPTION, SLOT_ICON, SLOT_LABEL,
 };
-use crate::core::{ChildPosition, MappedFragment};
+use crate::core::{MappedFragment, SiteRef};
 use crate::element::{ElementNodeBase, ElementNodeImpl, ElementNodeImplDelegate};
 use crate::inerts::{InertComponent, InertControl, InertLocation};
 use crate::protocol::SLOT_MAIN;
@@ -28,13 +28,13 @@ use crate::protocol::SLOT_MAIN;
 /// containers, which hold content, rather than options, which hold values.
 pub trait ContainerGroupControl: DisplayControl {
     /// Get the site of the container group label.
-    fn label(&self) -> &dyn ChildPosition;
+    fn label(&self) -> SiteRef<'_>;
 
     /// Get the site of the container group's icon, if any.
-    fn icon(&self) -> &dyn ChildPosition;
+    fn icon(&self) -> SiteRef<'_>;
 
     /// Get a site for the group description to be used by assistive technologies.
-    fn description(&self) -> &dyn ChildPosition;
+    fn description(&self) -> SiteRef<'_>;
 
     /// Add a container to the group, identified by `key`, and return its control
     /// interface, to fill it.  The containers are presented in the order they are added
@@ -51,17 +51,17 @@ where
     T::Target: ContainerGroupControl,
 {
     #[inline]
-    fn label(&self) -> &dyn ChildPosition {
+    fn label(&self) -> SiteRef<'_> {
         self.delegate_ref().label()
     }
 
     #[inline]
-    fn icon(&self) -> &dyn ChildPosition {
+    fn icon(&self) -> SiteRef<'_> {
         self.delegate_ref().icon()
     }
 
     #[inline]
-    fn description(&self) -> &dyn ChildPosition {
+    fn description(&self) -> SiteRef<'_> {
         self.delegate_ref().description()
     }
 
@@ -72,14 +72,14 @@ where
 }
 
 impl ContainerGroupControl for InertControl {
-    fn label(&self) -> &dyn ChildPosition {
-        InertLocation::as_ref()
+    fn label(&self) -> SiteRef<'_> {
+        SiteRef::new(InertLocation::as_ref(), 0)
     }
-    fn icon(&self) -> &dyn ChildPosition {
-        InertLocation::as_ref()
+    fn icon(&self) -> SiteRef<'_> {
+        SiteRef::new(InertLocation::as_ref(), 0)
     }
-    fn description(&self) -> &dyn ChildPosition {
-        InertLocation::as_ref()
+    fn description(&self) -> SiteRef<'_> {
+        SiteRef::new(InertLocation::as_ref(), 0)
     }
     fn add(&self, key: &str) -> Arc<dyn ContainerControl> {
         let _ = key;
@@ -93,11 +93,11 @@ pub trait ContainerGroupComponent: Send + Sync {
     ///
     /// * `site`: where to put it.
     /// * `style`: the container group style, which its containers have too.
-    fn at(&self, site: &dyn ChildPosition, style: &'static str) -> Arc<dyn ContainerGroupControl>;
+    fn at(&self, site: SiteRef, style: &'static str) -> Arc<dyn ContainerGroupControl>;
 }
 
 impl ContainerGroupComponent for InertComponent {
-    fn at(&self, site: &dyn ChildPosition, style: &'static str) -> Arc<dyn ContainerGroupControl> {
+    fn at(&self, site: SiteRef, style: &'static str) -> Arc<dyn ContainerGroupControl> {
         let _ = (site, style);
         InertControl::arc()
     }
@@ -135,13 +135,13 @@ impl ContainerGroupNode {
 }
 
 impl ContainerGroupControl for ContainerGroupNode {
-    fn label(&self) -> &dyn ChildPosition {
+    fn label(&self) -> SiteRef<'_> {
         self.base.slot(SLOT_LABEL)
     }
-    fn icon(&self) -> &dyn ChildPosition {
+    fn icon(&self) -> SiteRef<'_> {
         self.base.slot(SLOT_ICON)
     }
-    fn description(&self) -> &dyn ChildPosition {
+    fn description(&self) -> SiteRef<'_> {
         self.base.slot(SLOT_DESCRIPTION)
     }
 
@@ -167,7 +167,7 @@ impl ContainerGroupControl for ContainerGroupNode {
 pub struct ElementContainerGroupComponent;
 
 impl ContainerGroupComponent for ElementContainerGroupComponent {
-    fn at(&self, site: &dyn ChildPosition, style: &'static str) -> Arc<dyn ContainerGroupControl> {
+    fn at(&self, site: SiteRef, style: &'static str) -> Arc<dyn ContainerGroupControl> {
         let Some(node) = site.check(
             |old: &ContainerGroupNode| {
                 if old.base.style() == style {
