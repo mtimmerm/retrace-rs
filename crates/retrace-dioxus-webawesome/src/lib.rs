@@ -75,6 +75,8 @@
 //! | `booleanInput` | `checkbox` ([`BOOLEAN_INPUT_STYLE_CHECKBOX`]): a native check box | [`render_checkbox`] |
 //! | `booleanInput` | `switch` ([`BOOLEAN_INPUT_STYLE_SWITCH`]): a switch | [`render_switch`] |
 //! | `button` | [`BUTTON_STYLES`]: each of the [`BUTTON_VARIANTS`] in each of the [`BUTTON_SIZES`], as in `neutral-xs` ([`BUTTON_STYLE_NEUTRAL_XS`]), as a native button | [`render_button`] |
+//! | `button+` | `breadcrumb` ([`BUTTON_GROUP_STYLE_BREADCRUMB`]): a trail of the levels down to where the user is | [`render_breadcrumb`] |
+//! | `button` | `breadcrumb` ([`BUTTON_STYLE_BREADCRUMB`]): a level of a breadcrumb's trail | [`render_breadcrumb_item`] |
 //! | `display` | `divider-h` and `divider-v` ([`DISPLAY_STYLE_DIVIDER_H`], [`DISPLAY_STYLE_DIVIDER_V`]): a horizontal or vertical line, with a [`DIVIDER_PROP_TEXT`] label | [`render_divider`] |
 //! | `display` | `qr-code` ([`DISPLAY_STYLE_QR_CODE`]): its [`QR_CODE_PROP_VALUE`] as a QR code | [`render_qr_code`] |
 //! | `display` | `skeleton` ([`DISPLAY_STYLE_SKELETON`]): a placeholder for content that is loading | [`render_skeleton`] |
@@ -82,6 +84,7 @@
 //! | `icon` | the icon's name: the [`VENDORED_ICONS`], as in `house` ([`ICON_HOUSE`]), and those the app [registers](register_icon) | [`render_icon`] |
 //! | `container` | `animation` ([`CONTAINER_STYLE_ANIMATION`]): content animated with one of Web Awesome's animations | [`render_animation`] |
 //! | `container` | [`BADGE_STYLES`]: `badge`, and each of the [`BADGE_VARIANTS`] in each of the [`BADGE_SIZES`], as in `badge-brand-m` ([`CONTAINER_STYLE_BADGE_BRAND_M`]) | [`render_badge`] |
+//! | `container` | [`CALLOUT_STYLES`]: `callout`, then each of the [`CALLOUT_VARIANTS`] in each of the [`CALLOUT_SIZES`], as in `callout-warning-m` ([`CONTAINER_STYLE_CALLOUT_WARNING_M`]): an important message, with an icon in its [`CALLOUT_SLOT_ICON`] slot | [`render_callout`] |
 //! | `container` | `card` ([`CONTAINER_STYLE_CARD`]): related content in a bordered container, with the slots [`CARD_SLOTS`] around its main content | [`render_card`] |
 //! | `container` | `page` ([`CONTAINER_STYLE_PAGE`]): a whole application page, with the slots [`PAGE_SLOTS`] around its main content | [`render_page_layout`] |
 //! | `container` | `scroller` ([`CONTAINER_STYLE_SCROLLER`]): content that scrolls, with shadows where there is more | [`render_scroller`] |
@@ -95,6 +98,9 @@
 //! | `stringInput` | `multiline` ([`STRING_INPUT_STYLE_MULTILINE`]): text of more than one line, as a native text area | [`render_textarea`] |
 //! | `expander+` | `accordion` ([`EXPANDER_GROUP_STYLE_ACCORDION`]): a stack of sections that expand and collapse | [`render_accordion`] |
 //! | `expander` | `accordion` ([`EXPANDER_STYLE_ACCORDION`]): a section of an accordion | [`render_accordion_item`] |
+//! | `expander` | `details` ([`EXPANDER_STYLE_DETAILS`]): a summary that the user expands to show the content under it | [`render_details`] |
+//! | `expander` | `dialog` ([`EXPANDER_STYLE_DIALOG`]): a modal window, shown while it is expanded, which only the application opens and closes | [`render_dialog`] |
+//! | `expander` | `drawer` ([`EXPANDER_STYLE_DRAWER`]): a panel that slides in from a side of the window, shown while it is expanded, which only the application opens and closes | [`render_drawer`] |
 //!
 //! # Icons
 //!

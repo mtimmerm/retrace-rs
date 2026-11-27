@@ -1,0 +1,59 @@
+iface: container
+module_doc: "Callouts: [`<wa-callout>`](https://webawesome.com/docs/components/callout)s."
+doc: |-
+  Renders a callout as a `<wa-callout>`: an important message, like a tip, a warning,
+  or an error, shown inline with the content around it.
+
+  The style is `callout`, then the callout's variant and size, separated by hyphens, as
+  in `callout-warning-m` ([`CONTAINER_STYLE_CALLOUT_WARNING_M`]): see
+  [`CALLOUT_STYLES`].  The element's main slot is the callout's message, and its
+  [`CALLOUT_SLOT_ICON`] slot is the icon before it, which is only shown when it has
+  content.  Its [`CALLOUT_PROP_APPEARANCE`] property is passed on when it is set, and
+  its [`class`](retrace_dioxus::PROP_CLASS) is the `wa-callout`'s.
+install:
+  - callout
+style_prefix: callout
+style_dimensions:
+  VARIANTS:
+    - neutral
+    - brand
+    - success
+    - warning
+    - danger
+  SIZES:
+    - xs
+    - s
+    - m
+    - l
+    - xl
+prefix: CALLOUT
+props:
+  PROP_CLASS:
+    name: class
+  PROP_APPEARANCE:
+    name: appearance
+    doc: |-
+      The property for a callout's appearance: one of Web Awesome's, `accent`,
+      `filled`, `outlined`, `filled-outlined` (the default), or `plain`.
+slots:
+  SLOT_MAIN:
+    name: ""
+    doc: "the callout's message, `<wa-callout>`'s default slot."
+  SLOT_ICON:
+    name: icon
+    doc: "an icon, shown before the message, like a `<wa-icon>`."
+root:
+  tag: wa-callout
+  attributes:
+    class: [prop, PROP_CLASS]
+    variant: [dimension, VARIANTS]
+    size: [dimension, SIZES]
+    appearance: [prop, PROP_APPEARANCE]
+  content:
+    - tag: span
+      when: [has, SLOT_ICON]
+      attributes:
+        slot: icon
+      content:
+        - slot: SLOT_ICON
+    - slot: SLOT_MAIN

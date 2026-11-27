@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use retrace_core::{DisplayControlExt, EncapsulatedComponent, SiteRef, StandardDS};
-use retrace_dioxus::PROP_GAP;
+use retrace_dioxus::{PROP_CLASS, PROP_GAP};
 use retrace_dioxus_webawesome::{
     CARD_SLOT_HEADER, CONTAINER_STYLE_CARD, CONTAINER_STYLE_SCROLLER,
     SCROLLER_PROP_WITHOUT_SCROLLBAR, SCROLLER_PROP_WITHOUT_SHADOW,
@@ -48,9 +48,13 @@ impl EncapsulatedComponent for ScrollerDemo {
             scrollbar.value() != Some(true),
         );
         scroller.set_bool(SCROLLER_PROP_WITHOUT_SHADOW, shadow.value() != Some(true));
-        // A row that doesn't wrap, so that it is as wide as its cards.
+        // A row that doesn't wrap.  Its class, in `gallery.css`, keeps the cards from
+        // shrinking to fit the scroller, so that the row is as wide as they are, and
+        // leaves room below them for the scrollbar, which some platforms draw over the
+        // content.
         let row = ds.container(scroller.content(), "row");
         row.init_number(PROP_GAP, 12.0);
+        row.init_str(PROP_CLASS, "gallery-track");
         // The number of cards changes, so they are mapped by key, rather than placed
         // in a fragment: the ones that stay keep their sites ("Identity is the site").
         let items = row.content().mapped();

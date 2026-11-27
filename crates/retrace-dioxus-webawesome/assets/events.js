@@ -115,3 +115,40 @@ new MutationObserver((mutations) => radioGroups(mutations).forEach(syncRadioGrou
     attributeFilter: ["data-retrace-checked"],
   },
 );
+
+/*
+ * A details reports being expanded or collapsed with `wa-show` and `wa-hide`, whether
+ * the user or the application did it.  Its widget marks it with whether its element is
+ * expanded, `data-retrace-expanded`, which is what the application last set: a change
+ * that differs from that is the user's, and the details reports `expanded`.
+ */
+for (const type of ["wa-show", "wa-hide"]) {
+  document.addEventListener(
+    type,
+    (event) => {
+      const details = event.target;
+      if (details instanceof Element && details.localName === "wa-details") {
+        const expanded = type === "wa-show";
+        if ((details.getAttribute("data-retrace-expanded") === "true") !== expanded) {
+          report(details, "expanded", expanded);
+        }
+      }
+    },
+    true,
+  );
+}
+
+/*
+ * A dialog or drawer is only opened and closed by the application, so its requests to
+ * close, when the user presses Escape, say, are cancelled: it shakes instead.
+ */
+document.addEventListener(
+  "wa-hide",
+  (event) => {
+    const target = event.target;
+    if (target instanceof Element && (target.localName === "wa-dialog" || target.localName === "wa-drawer")) {
+      event.preventDefault();
+    }
+  },
+  true,
+);

@@ -1,0 +1,42 @@
+iface: expander
+module_doc: "Drawers: [`<wa-drawer>`](https://webawesome.com/docs/components/drawer)."
+doc: |-
+  Renders an expander as a `<wa-drawer>`: a panel that slides in over the app from a side of the window, which shows the expander's content
+  while it is expanded: the `drawer` style ([`EXPANDER_STYLE_DRAWER`]).
+
+  The drawer is only rendered while its element's
+  [`expanded`](retrace_core::PROP_EXPANDED) property is `true`: nothing at all is
+  rendered while it is collapsed.  Its main slot is the content, and its label and
+  description slots aren't shown: the drawer has no header.
+  The [`DRAWER_PROP_PLACEMENT`] property is passed on when it is set, and the
+  [`class`](retrace_dioxus::PROP_CLASS) is the `wa-drawer`'s.
+
+  The drawer is only opened and closed by the application, by expanding and
+  collapsing it.  The user can't close it: the crate's script cancels the requests to
+  close it that `<wa-drawer>` makes when the user presses Escape, say, and the drawer
+  shakes instead.
+install:
+  - drawer
+styles:
+  - drawer
+prefix: DRAWER
+props:
+  PROP_CLASS:
+    name: class
+  PROP_EXPANDED:
+    name: expanded
+  PROP_PLACEMENT:
+    name: placement
+    doc: |-
+      The property for the side of the window that a drawer slides in from: `top`,
+      `end` (the default), `bottom`, or `start`.
+root:
+  tag: wa-drawer
+  when: [prop, PROP_EXPANDED]
+  attributes:
+    class: [prop, PROP_CLASS]
+    open: true
+    without-header: ""
+    placement: [prop, PROP_PLACEMENT]
+  content:
+    - slot: ""

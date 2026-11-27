@@ -28,9 +28,12 @@ mod accordion;
 mod animation;
 mod badge;
 mod boolean_input;
+mod breadcrumb;
 mod button;
+mod callout;
 mod card;
 mod common;
+mod details;
 mod divider;
 mod feedback;
 mod icon;
@@ -96,8 +99,17 @@ fn demos(ds: &Arc<GalleryDS>) -> Vec<(&'static str, Arc<dyn EncapsulatedComponen
         ),
         ("Radio group", Arc::new(selection::SelectionDemo::new(ds()))),
         ("Accordion", Arc::new(accordion::AccordionDemo::new(ds()))),
+        (
+            "Details, dialog, and drawer",
+            Arc::new(details::DetailsDemo::new(ds())),
+        ),
         ("Card", Arc::new(card::CardDemo::new(ds()))),
         ("Badge", Arc::new(badge::BadgeDemo::new(ds()))),
+        (
+            "Breadcrumb",
+            Arc::new(breadcrumb::BreadcrumbDemo::new(ds())),
+        ),
+        ("Callout", Arc::new(callout::CalloutDemo::new(ds()))),
         ("Animation", Arc::new(animation::AnimationDemo::new(ds()))),
         ("Scroller", Arc::new(scroller::ScrollerDemo::new(ds()))),
         ("Divider", Arc::new(divider::DividerDemo::new(ds()))),

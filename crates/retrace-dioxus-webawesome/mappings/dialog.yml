@@ -1,0 +1,35 @@
+iface: expander
+module_doc: "Dialogs: [`<wa-dialog>`](https://webawesome.com/docs/components/dialog)."
+doc: |-
+  Renders an expander as a `<wa-dialog>`: a modal window over the app, which shows the expander's content
+  while it is expanded: the `dialog` style ([`EXPANDER_STYLE_DIALOG`]).
+
+  The dialog is only rendered while its element's
+  [`expanded`](retrace_core::PROP_EXPANDED) property is `true`: nothing at all is
+  rendered while it is collapsed.  Its main slot is the content, and its label and
+  description slots aren't shown: the dialog has no header.
+  The [`class`](retrace_dioxus::PROP_CLASS) is the `wa-dialog`'s.
+
+  The dialog is only opened and closed by the application, by expanding and
+  collapsing it.  The user can't close it: the crate's script cancels the requests to
+  close it that `<wa-dialog>` makes when the user presses Escape, say, and the dialog
+  shakes instead.
+install:
+  - dialog
+styles:
+  - dialog
+prefix: DIALOG
+props:
+  PROP_CLASS:
+    name: class
+  PROP_EXPANDED:
+    name: expanded
+root:
+  tag: wa-dialog
+  when: [prop, PROP_EXPANDED]
+  attributes:
+    class: [prop, PROP_CLASS]
+    open: true
+    without-header: ""
+  content:
+    - slot: ""

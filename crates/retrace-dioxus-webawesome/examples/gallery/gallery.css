@@ -59,3 +59,38 @@
   width: 100%;
   height: 100%;
 }
+
+/*
+ * The QR code, which is square: centered in the space it's offered, rather than
+ * stretched across it, and no more than 350px high, and so no wider either.
+ */
+.gallery-qr {
+  align-self: center;
+  max-width: 350px;
+  max-height: 350px;
+}
+
+/*
+ * The scroller demo's row of cards: the cards keep their width, rather than shrinking
+ * to fit the scroller, and there is room below them for the scrollbar, which some
+ * platforms (like Linux, with overlay scrollbars) draw over the content.
+ */
+.gallery-track {
+  padding-block-end: var(--wa-space-l);
+
+  & > wa-card {
+    flex: none;
+    width: 10rem;
+  }
+}
+
+/*
+ * The divider demo's row, with a vertical divider between its items: tall enough for
+ * the divider's label, with the line above and below it.
+ */
+.gallery-divider-row {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  height: 6rem;
+}

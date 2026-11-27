@@ -9,7 +9,7 @@ use std::sync::Arc;
 use retrace_core::{
     DisplayControlExt, EncapsulatedComponent, SelectionControlExt, SiteRef, StandardDS,
 };
-use retrace_dioxus::PROP_STYLE;
+use retrace_dioxus::PROP_CLASS;
 use retrace_dioxus_webawesome::{
     DISPLAY_STYLE_DIVIDER_H, DISPLAY_STYLE_DIVIDER_V, DIVIDER_PROP_LABEL_PLACEMENT,
     DIVIDER_PROP_TEXT,
@@ -60,16 +60,14 @@ impl EncapsulatedComponent for DividerDemo {
         ds.text(showcase.next(), "Sign in with a passkey");
 
         // A vertical divider takes the height of the row it is in.  The standard row
-        // has no height of its own, so this row is a `div` with a style of its own.
+        // has no height of its own, so this row is a `div` with a class of its own, in
+        // `gallery.css`, which gives it one.
         let row = ds.container(showcase.next(), "div");
-        row.init_str(
-            PROP_STYLE,
-            "display: flex; gap: 1rem; align-items: center; height: 3rem",
-        );
+        row.init_str(PROP_CLASS, "gallery-divider-row");
         let cells = row.content().fragment();
-        ds.text(cells.next(), "Left");
+        cells.next().text("Left");
         let vertical = ds.display(cells.next(), DISPLAY_STYLE_DIVIDER_V);
         text.with_value(&mut |text| vertical.set_str(DIVIDER_PROP_TEXT, text));
-        ds.text(cells.next(), "Right");
+        cells.next().text("Right");
     }
 }

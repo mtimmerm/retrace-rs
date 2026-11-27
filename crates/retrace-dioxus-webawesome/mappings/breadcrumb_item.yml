@@ -1,0 +1,53 @@
+iface: button
+module_doc: |-
+  Breadcrumb items: [`<wa-breadcrumb-item>`](https://webawesome.com/docs/components/breadcrumb-item)s.
+doc: |-
+  Renders a button as a `<wa-breadcrumb-item>`, in a [breadcrumb](crate::render_breadcrumb):
+  a level of the trail, which the user clicks to go back to it: the `breadcrumb` style
+  ([`BUTTON_STYLE_BREADCRUMB`]).
+
+  The element's icon slot is before the label (the item's `start` slot), its label slot
+  is the item's label, and its badge slot is after it (the `end` slot).  Its description
+  slot isn't shown.  The [`class`](retrace_dioxus::PROP_CLASS) is the
+  `wa-breadcrumb-item`'s.
+
+  The item reports clicks when the application listens for them, and it is enabled.  A
+  disabled item, when its element isn't enabled, or the application doesn't listen for
+  its clicks, is `aria-disabled`, and ignores clicks.  The item doesn't take the focus
+  when the application asks it to: `<wa-breadcrumb-item>` doesn't pass the focus on to
+  the button inside it.
+install:
+  - breadcrumb-item
+styles:
+  - breadcrumb
+prefix: BREADCRUMB_ITEM
+props:
+  PROP_CLASS:
+    name: class
+enable_prop: enabled
+enable_listeners:
+  - c
+root:
+  tag: wa-breadcrumb-item
+  attributes:
+    class: [prop, PROP_CLASS]
+    aria-disabled: [if, [not, [enabled]], "true"]
+  events:
+    click:
+      when: [enabled]
+      stop: true
+      send_event: c
+  content:
+    - tag: span
+      when: [has, icon]
+      attributes:
+        slot: start
+      content:
+        - slot: icon
+    - slot: label
+    - tag: span
+      when: [has, badge]
+      attributes:
+        slot: end
+      content:
+        - slot: badge

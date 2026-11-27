@@ -1,0 +1,68 @@
+iface: expander
+module_doc: "Details: [`<wa-details>`](https://webawesome.com/docs/components/details)."
+doc: |-
+  Renders an expander as a `<wa-details>`: a summary that the user expands to show
+  the content under it, and collapses again: the `details` style
+  ([`EXPANDER_STYLE_DETAILS`]).
+
+  The element's label slot is the summary, and its main slot is the content.  Its
+  description slot isn't shown.  It is open when its element's
+  [`expanded`](retrace_core::PROP_EXPANDED) property is `true`, and disabled when its
+  element isn't enabled.  Its [`DETAILS_PROP_APPEARANCE`] and
+  [`DETAILS_PROP_ICON_PLACEMENT`] properties are passed on when they are set, and its
+  [`class`](retrace_dioxus::PROP_CLASS) is the `wa-details`'s.
+
+  The user's expanding and collapsing it is reported when the application listens for
+  it: `<wa-details>` reports that, and the application's own changes, with events that
+  Dioxus can't listen for, so the crate's script reports the user's through the
+  presenter's [DOM event channel](retrace_dioxus::dom_events).  The widget marks the
+  `<wa-details>` with whether its element is expanded, so that the script can tell
+  them apart.
+install:
+  - details
+styles:
+  - details
+prefix: DETAILS
+props:
+  PROP_CLASS:
+    name: class
+  PROP_EXPANDED:
+    name: expanded
+  PROP_APPEARANCE:
+    name: appearance
+    doc: |-
+      The property for a details' appearance: one of Web Awesome's, `outlined` (the
+      default), `filled`, `filled-outlined`, or `plain`.
+  PROP_ICON_PLACEMENT:
+    name: iconPlacement
+    doc: |-
+      The property for where the icon that shows whether a details is expanded is:
+      `start` or `end` (the default) of its summary.
+enable_prop: enabled
+reports:
+  expanded:
+    value: bool
+    send_event: "+"
+    send_unchecked: "-"
+    set_prop: PROP_EXPANDED
+root:
+  tag: wa-details
+  attributes:
+    data-retrace-id: [id]
+    class: [prop, PROP_CLASS]
+    # `open` is one of HTML's own boolean attributes, which Dioxus sets or removes for a
+    # Boolean, and removes for an empty value.
+    open: [bool, [prop, PROP_EXPANDED]]
+    # What the element says, which the script compares the details' changes with.
+    data-retrace-expanded: [bool, [prop, PROP_EXPANDED]]
+    disabled: [not, [enabled]]
+    appearance: [prop, PROP_APPEARANCE]
+    icon-placement: [prop, PROP_ICON_PLACEMENT]
+  content:
+    - tag: span
+      when: [has, label]
+      attributes:
+        slot: summary
+      content:
+        - slot: label
+    - slot: ""

@@ -1,0 +1,30 @@
+iface: button+
+module_doc: |-
+  Breadcrumbs: [`<wa-breadcrumb>`](https://webawesome.com/docs/components/breadcrumb)s.
+doc: |-
+  Renders a button group as a `<wa-breadcrumb>`: a trail of the levels of a hierarchy,
+  like the folders of a path, that shows where the user is, and lets them go back up:
+  the `breadcrumb` style ([`BUTTON_GROUP_STYLE_BREADCRUMB`]).  The group's buttons, in
+  its main slot, are the trail's [items](crate::render_breadcrumb_item), in the same
+  style; Web Awesome puts a separator between them, and marks the last as the current
+  one.
+
+  The text of the element's label slot is the breadcrumb's label, which assistive
+  technologies announce, but which isn't shown: elements in the slot are left out.  Its
+  icon and description slots aren't shown.  The [`class`](retrace_dioxus::PROP_CLASS) is
+  the `wa-breadcrumb`'s.
+install:
+  - breadcrumb
+styles:
+  - breadcrumb
+prefix: BREADCRUMB
+props:
+  PROP_CLASS:
+    name: class
+root:
+  tag: wa-breadcrumb
+  attributes:
+    class: [prop, PROP_CLASS]
+    label: [slot, label]
+  content:
+    - slot: ""
