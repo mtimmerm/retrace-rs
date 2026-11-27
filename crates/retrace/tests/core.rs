@@ -668,8 +668,8 @@ fn select_with_zero_weight_remembers_everything() {
 
 #[test]
 fn selection_position_stays_valid_while_the_list_is_used() {
-    // `select` returns the selection node as a position, so the selection can be kept
-    // while the list that holds the selection node is used further.
+    // The position `select` returns reaches the selected site through the list's
+    // position, which stays valid while the list is used further.
     let mut h = Harness::new();
     {
         let list = h.root.site().fragment();
@@ -678,6 +678,54 @@ fn selection_position_stays_valid_while_the_list_is_used() {
         tab.text("tab one");
     }
     assert_eq!(h.complete_and_render(), ["tab one", "after"]);
+}
+
+#[test]
+fn nested_selections_resolve_through_each_selection() {
+    // A selection inside a selection: the inner position drills through both selection
+    // nodes, and each keeps its alternatives.
+    let mut h = Harness::new();
+    let log = Arc::new(Mutex::new(Vec::new()));
+    h.root
+        .site()
+        .select("a")
+        .select("x")
+        .set(Probe::with_kind(&log, 1));
+    h.complete_and_render();
+    h.root.site().select("a").select("y").text("a y");
+    assert_eq!(h.complete_and_render(), ["a y"]);
+    h.root.site().select("b").select("x").text("b x");
+    assert_eq!(h.complete_and_render(), ["b x"]);
+    // Back to a, x: the node placed there in the first build is still there.
+    let inner = h.root.site().select("a").select("x");
+    assert_eq!(inner.node_as::<Probe>().unwrap().kind(), 1);
+}
+
+#[test]
+fn a_selection_position_follows_a_later_selection_at_its_position() {
+    // A position from `select` reaches whatever is selected at its position, so
+    // selecting another value there moves it to that value's site.
+    let mut h = Harness::new();
+    let site = h.root.site();
+    let a = site.select("a");
+    site.select("b");
+    a.text("in b");
+    assert_eq!(h.complete_and_render(), ["in b"]);
+    let b = h.root.site().select("b");
+    assert_eq!(b.node_as::<TextNode>().unwrap().text(), "in b");
+}
+
+#[test]
+fn a_selection_position_is_ignored_once_its_selection_node_is_replaced() {
+    // When something else replaces the selection node at its position, a position that
+    // drilled through it reaches nothing: what is put there is dropped.
+    let mut h = Harness::new();
+    let site = h.root.site();
+    let tab = site.select("a");
+    site.text("plain");
+    assert!(tab.get_child().is_ignored());
+    tab.text("dropped");
+    assert_eq!(h.complete_and_render(), ["plain"]);
 }
 
 // ---------------------------------------------------------------------------

@@ -352,10 +352,9 @@ impl<'a> SiteRef<'a> {
     /// a node in a position.
     pub fn get_child(&self) -> SiteRefContents {
         if self.drill_selects > 0 {
-            if let Ok(sel) = self.get_select_level(self.drill_selects - 1) {
-                sel.get_specific_child(0)
-            } else {
-                SiteRefContents::Ignored
+            match self.get_select_level(self.drill_selects - 1) {
+                Some(sel) => sel.get_specific_child(0),
+                None => SiteRefContents::Ignored,
             }
         } else {
             self.host.get_specific_child(self.locator)
@@ -385,7 +384,7 @@ impl<'a> SiteRef<'a> {
     /// `set_child(None)`.
     pub fn set_child(&self, child: Option<Arc<dyn Node>>) {
         if self.drill_selects > 0 {
-            if let Ok(sel) = self.get_select_level(self.drill_selects - 1) {
+            if let Some(sel) = self.get_select_level(self.drill_selects - 1) {
                 sel.set_specific_child(0, child);
             }
         } else {
@@ -393,24 +392,25 @@ impl<'a> SiteRef<'a> {
         }
     }
 
-    fn get_select_level(&self, mut drill_selects: u32) -> Result<Arc<SelectNode>, SiteRefContents> {
-        let SiteRefContents::Some(node) = self.host.get_specific_child(self.locator) else {
-            return Err(SiteRefContents::Ignored);
-        };
-        let Ok(mut sel) = node.downcast_arc::<SelectNode>() else {
-            return Err(SiteRefContents::Ignored);
-        };
+    /// The selection node that this position drills through last: the one at the host's
+    /// site, after drilling into `drill_selects` more of them through their current
+    /// selections.  `None` if one of them isn't there.
+    fn get_select_level(&self, mut drill_selects: u32) -> Option<Arc<SelectNode>> {
+        let mut sel = self
+            .host
+            .get_specific_child(self.locator)
+            .into_option()?
+            .downcast_arc::<SelectNode>()
+            .ok()?;
         while drill_selects > 0 {
-            let SiteRefContents::Some(node) = sel.get_specific_child(0) else {
-                return Err(SiteRefContents::Ignored);
-            };
-            let Ok(subsel) = node.downcast_arc::<SelectNode>() else {
-                return Err(SiteRefContents::Ignored);
-            };
+            sel = sel
+                .get_specific_child(0)
+                .into_option()?
+                .downcast_arc::<SelectNode>()
+                .ok()?;
             drill_selects -= 1;
-            sel = subsel;
         }
-        Ok(sel)
+        Some(sel)
     }
 
     /// Make this position blank.
@@ -594,8 +594,10 @@ impl<'a> SiteRef<'a> {
     ///
     /// The returned position reaches the currently selected child site through this
     /// position, so it refers to whatever is selected here: selecting another value at
-    /// this position, later in the build, moves it to that value's site.  On a position
-    /// whose content is [ignored](SiteRefContents::Ignored), it is an inert position.
+    /// this position, later in the build, moves it to that value's site, and if
+    /// something else replaces the selection node here, its content is
+    /// [ignored](SiteRefContents::Ignored).  On a position whose content is ignored, it
+    /// is an inert position.
     pub fn select(&self, value: &str) -> SiteRef<'a> {
         self.select_weighted(value, 0.0)
     }
