@@ -131,6 +131,7 @@ mod standard_containers;
 mod typography;
 mod windows;
 
+pub use assets::asset_url;
 pub use attributes::*;
 #[cfg(feature = "codegen")]
 pub use codegen::*;

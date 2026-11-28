@@ -218,6 +218,9 @@ impl ComponentImpl for GalleryAppInstance {
         let header = ds.container(page.slot(PAGE_SLOT_HEADER), "row");
         header.init_str(PROP_JUSTIFY, "space-between");
         header.init_str(PROP_ALIGN, "center");
+        // The page's header lays out what's in it in a row of its own, in which the
+        // row only fills the header if it is told to grow.
+        header.init_str(PROP_CLASS, "gallery-header");
         let ends = header.content().fragment();
         ds.container(ends.next(), "h1")
             .content()

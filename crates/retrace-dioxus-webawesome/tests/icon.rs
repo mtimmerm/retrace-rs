@@ -1,7 +1,7 @@
 //! Tests of the icons, rendered to HTML with `dioxus-ssr`.
 
 use retrace_core::{StandardDS, StandardElementDS};
-use retrace_dioxus::PROP_CLASS;
+use retrace_dioxus::{PROP_CLASS, asset_url};
 use retrace_dioxus_webawesome::{
     ICON_HOUSE, ICON_PAPER_PLANE, ICON_PROP_ANIMATION, ICON_PROP_AUTO_WIDTH, ICON_PROP_CANVAS,
     ICON_PROP_FLIP, ICON_PROP_LABEL, ICON_PROP_ROTATE, icons_base_url, register_icon,
@@ -19,7 +19,8 @@ fn a_vendored_icon_is_a_wa_icon_of_its_svg_file() {
         ds.icon(list.next(), ICON_HOUSE);
         ds.icon(list.next(), ICON_PAPER_PLANE);
     });
-    let base = icons_base_url();
+    // The folder's URL: on Windows, without the Dioxus CLI, its path is made one.
+    let base = asset_url(icons_base_url());
     assert!(
         html.contains(&format!(
             "<wa-icon src=\"{base}/house.svg\"></wa-icon><wa-icon src=\"{base}/paper-plane.svg\"></wa-icon>"

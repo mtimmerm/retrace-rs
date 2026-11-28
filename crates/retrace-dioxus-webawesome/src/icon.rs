@@ -223,9 +223,10 @@ pub fn render_icon(src: &str, element: ReadSignal<ElementRef>) -> Element {
     }
 }
 
-/// The renderer of an icon whose SVG file is at `src`.
+/// The renderer of an icon whose SVG file is at `src`, an asset's string, which is
+/// rendered as its [`asset_url`](retrace_dioxus::asset_url).
 pub(crate) fn icon_renderer(src: String) -> retrace_dioxus::DioxusRetraceRenderer {
-    let src: Arc<str> = src.into();
+    let src: Arc<str> = retrace_dioxus::asset_url(src).into();
     Arc::new(move |_iface, _style, element| render_icon(&src, element))
 }
 

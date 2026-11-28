@@ -112,6 +112,11 @@ pub trait DioxusAppRegistration {
     /// document, and of any other document the app opens, like a desktop popup's.  The
     /// app is hidden until the installed stylesheets and ES modules have loaded, so that
     /// nothing shows unstyled.  Installing a stylesheet twice installs it once.
+    ///
+    /// `href` may be a Dioxus asset's string: [`DioxusAppUiHost`] installs it by its
+    /// [`asset_url`](crate::asset_url), which is a URL even where the asset's string is
+    /// a path in the filesystem, as it is on Windows when the app is run with
+    /// `cargo run`.
     fn install_stylesheet(&mut self, href: &str);
 
     /// Install the script at `src` in every app, like

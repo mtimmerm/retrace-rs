@@ -8,6 +8,14 @@
   flex-wrap: wrap;
 }
 
+/*
+ * The header's row, which fills the page's header, a flex row of Web Awesome's, so
+ * that the gallery's name and the dark mode switch are at either end of it.
+ */
+.gallery-header {
+  flex: 1;
+}
+
 /* The demo's column, with space around it. */
 .gallery-demo {
   padding: var(--wa-space-l);

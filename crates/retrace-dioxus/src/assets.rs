@@ -18,6 +18,44 @@ pub(crate) const APP_CLASS: &str = "retrace-app";
 pub(crate) const APP_STYLE: &str =
     "position: absolute; inset: 0; overflow: hidden; visibility: hidden;";
 
+/// The URL that an app's document loads the asset `asset` from: a Dioxus [`Asset`]'s
+/// string, say, or any URL.
+///
+/// An app built with the Dioxus CLI gets its assets' URLs from it.  An app run with
+/// `cargo run` gets their paths in the filesystem instead, which the desktop platform
+/// serves as they are: on Windows, a path like `C:\app\assets\style.css`, which isn't a
+/// URL, so it is made one, `/C:/app/assets/style.css`, which the desktop platform serves
+/// from the same file.  Anything else is a URL already, and is returned as it is.
+///
+/// [`DioxusAppUiHost`](crate::DioxusAppUiHost) installs stylesheets and scripts by
+/// their URLs; a component library uses this for the URLs it renders itself, like an
+/// image's.
+pub fn asset_url(asset: impl std::fmt::Display) -> String {
+    let asset = asset.to_string();
+    let bytes = asset.as_bytes();
+    let windows_path = bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && matches!(bytes[2], b'\\' | b'/');
+    if !windows_path {
+        return asset;
+    }
+    // The characters of the path that mean something else in a URL are escaped, which
+    // the desktop platform decodes.
+    let mut url = String::with_capacity(asset.len() + 1);
+    url.push('/');
+    for c in asset.chars() {
+        match c {
+            '\\' => url.push('/'),
+            '%' => url.push_str("%25"),
+            '#' => url.push_str("%23"),
+            '?' => url.push_str("%3F"),
+            c => url.push(c),
+        }
+    }
+    url
+}
+
 /// The stylesheets and scripts installed in a host, in the order they were installed.
 #[derive(Clone, Default, PartialEq)]
 pub(crate) struct InstalledAssets {
@@ -27,17 +65,19 @@ pub(crate) struct InstalledAssets {
 }
 
 impl InstalledAssets {
-    /// Add a stylesheet, unless it is installed already.
+    /// Add a stylesheet, unless it is installed already, by its [`asset_url`].
     pub(crate) fn add_stylesheet(&mut self, href: &str) {
-        if !self.stylesheets.iter().any(|s| s == href) {
-            self.stylesheets.push(href.to_owned());
+        let href = asset_url(href);
+        if !self.stylesheets.contains(&href) {
+            self.stylesheets.push(href);
         }
     }
 
-    /// Add a script, unless it is installed already.
+    /// Add a script, unless it is installed already, by its [`asset_url`].
     pub(crate) fn add_script(&mut self, src: &str, module: bool) {
-        if !self.scripts.iter().any(|(s, _)| s == src) {
-            self.scripts.push((src.to_owned(), module));
+        let src = asset_url(src);
+        if !self.scripts.iter().any(|(s, _)| *s == src) {
+            self.scripts.push((src, module));
         }
     }
 
@@ -113,6 +153,23 @@ impl PartialEq for AssetsRef {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn windows_paths_are_made_urls() {
+        assert_eq!(
+            asset_url(r"D:\proj\app\vendor\a b#1.css"),
+            "/D:/proj/app/vendor/a b%231.css"
+        );
+        assert_eq!(asset_url("C:/app/x.js"), "/C:/app/x.js");
+        for url in [
+            "/assets/style-abc123.css",
+            "/home/me/app/style.css",
+            "https://example.com/a.css",
+            "style.css",
+        ] {
+            assert_eq!(asset_url(url), url);
+        }
+    }
 
     #[test]
     fn each_asset_is_installed_once_in_order() {
