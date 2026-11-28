@@ -208,8 +208,7 @@ If you pull this repository, you can run the Ratatui and Web Awesome component g
 cargo run -p retrace-ratatui --example gallery
 cargo run -p retrace-dioxus-webawesome --example gallery --features desktop
 ```
-
-
+![galleries](docs_assets/galleries.png)
 
 ## Contributing
 
