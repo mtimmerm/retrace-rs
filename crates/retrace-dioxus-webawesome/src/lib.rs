@@ -90,10 +90,13 @@
 //! | `container` | `scroller` ([`CONTAINER_STYLE_SCROLLER`]): content that scrolls, with shadows where there is more | [`render_scroller`] |
 //! | `numberInput` | `spinner` ([`NUMBER_INPUT_STYLE_SPINNER`]): a number, typed in or stepped, as a native input | [`render_number_input`] |
 //! | `numberInput` | `slider` ([`NUMBER_INPUT_STYLE_SLIDER`]): a number, dragged along a track, as a native range input | [`render_slider`] |
+//! | `pagenum` | `pagination` ([`PAGE_NUM_STYLE_PAGINATION`]): the current page, with buttons for going to the others below it | [`render_pagination`] |
 //! | `selection+` | `radio` ([`SELECTION_GROUP_STYLE_RADIO`]): native radio buttons, of which one is picked | [`render_radio_group`] |
 //! | `selection+` | `segmented` ([`SELECTION_GROUP_STYLE_SEGMENTED`]): buttons joined together, of which one is picked | [`render_segmented_group`] |
 //! | `selection` | `radio` ([`SELECTION_STYLE_RADIO`]): a native radio button | [`render_radio`] |
 //! | `selection` | `segmented` ([`SELECTION_STYLE_SEGMENTED`]): a button joined to the others | [`render_segmented`] |
+//! | `selection+` | `tabs` ([`SELECTION_GROUP_STYLE_TABS`]): a row of tabs, of which one is selected, without panels | [`render_tab_group`] |
+//! | `selection` | `tabs` ([`SELECTION_STYLE_TABS`]): a tab | [`render_tab`] |
 //! | `stringInput` | [`INPUT_STYLES`]: the input's type, as in `text` ([`STRING_INPUT_STYLE_TEXT`]) or `password`, as a native input in Web Awesome's style | [`render_input`] |
 //! | `stringInput` | `multiline` ([`STRING_INPUT_STYLE_MULTILINE`]): text of more than one line, as a native text area | [`render_textarea`] |
 //! | `expander+` | `accordion` ([`EXPANDER_GROUP_STYLE_ACCORDION`]): a stack of sections that expand and collapse | [`render_accordion`] |

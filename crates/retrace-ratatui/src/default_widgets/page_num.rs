@@ -9,7 +9,7 @@ use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, MouseEvent};
 use ratatui::layout::{Direction, Position, Rect};
 use retrace_core::{
-    ElementId, ErrorReporter, IFACE_PAGE, INPUT_VALUE, PROP_PAGE_COUNT, PROP_PAGE_NUMBER,
+    ElementId, ErrorReporter, IFACE_PAGE_NUM, INPUT_VALUE, PROP_PAGE_COUNT, PROP_PAGE_NUMBER,
     PropValue, SLOT_CURRENT_PAGE,
 };
 
@@ -28,16 +28,16 @@ use crate::widget::{
     FocusEventKind, SlotItem, TerminalMetrics, WidgetEvent, WidgetInput, rect_center,
 };
 
-/// The look of a [`Page`]'s pager.
+/// The look of a [`PageNum`]'s pager.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PageVariant {
+pub enum PageNumVariant {
     /// Arrows around the page number and count: `◀ 2 / 5 ▶`.
     Pager,
     /// A dot per page, the current one filled: `○ ● ○ ○ ○`.
     Dots,
 }
 
-impl PageVariant {
+impl PageNumVariant {
     /// The variant of the element's `style` parameter.
     pub fn from_style(style: &str) -> Option<Self> {
         Some(match style {
@@ -60,10 +60,10 @@ impl PageVariant {
 /// press on an arrow or a dot.  A new page number is reported as the element's value
 /// if the application listens for it.
 #[delegate_trait(ElementWidgetImplDelegate)]
-pub struct Page {
+pub struct PageNum {
     base: ElementWidgetBase,
     theme: Arc<Theme>,
-    variant: PageVariant,
+    variant: PageNumVariant,
     control: Control,
     children: Children,
     constraints: Mutex<ItemConstraints>,
@@ -71,7 +71,7 @@ pub struct Page {
     last_pager: Mutex<Rect>,
 }
 
-impl Page {
+impl PageNum {
     /// Create the page component for element `id`.
     pub fn new(
         id: ElementId,
@@ -79,7 +79,7 @@ impl Page {
         style: &str,
         error_reporter: Arc<dyn ErrorReporter>,
         theme: Arc<Theme>,
-        variant: PageVariant,
+        variant: PageNumVariant,
     ) -> Arc<Self> {
         Arc::new(Self {
             base: ElementWidgetBase::new(id, iface, style, error_reporter),
@@ -118,7 +118,7 @@ impl Page {
         let count = self.page_count();
         let number = self.page_number();
         match self.variant {
-            PageVariant::Pager => {
+            PageNumVariant::Pager => {
                 format!(
                     "{} {} / {} {}",
                     symbols.prev,
@@ -127,7 +127,7 @@ impl Page {
                     symbols.next
                 )
             }
-            PageVariant::Dots => (0..count)
+            PageNumVariant::Dots => (0..count)
                 .map(|i| {
                     if i == number {
                         symbols.dot_on
@@ -184,7 +184,7 @@ impl Page {
     }
 }
 
-impl ElementWidgetImpl for Page {
+impl ElementWidgetImpl for PageNum {
     fn base(&self) -> &ElementWidgetBase {
         &self.base
     }
@@ -325,14 +325,14 @@ impl ElementWidgetImpl for Page {
                 let number = self.page_number();
                 let column = usize::from(point.x - pager.x);
                 match self.variant {
-                    PageVariant::Pager if column == 0 && number > 0 => {
+                    PageNumVariant::Pager if column == 0 && number > 0 => {
                         self.go_to(number - 1, event);
                     }
-                    PageVariant::Pager if column + 1 == usize::from(pager.width) => {
+                    PageNumVariant::Pager if column + 1 == usize::from(pager.width) => {
                         self.go_to(number + 1, event);
                     }
                     // The dots are two columns apart.
-                    PageVariant::Dots if column % 2 == 0 => self.go_to(column / 2, event),
+                    PageNumVariant::Dots if column % 2 == 0 => self.go_to(column / 2, event),
                     _ => {}
                 }
             }
@@ -450,13 +450,16 @@ impl ElementWidgetImpl for Page {
 
 /// Register the page styles: `pager` and `dots`.
 pub(crate) fn register(host: &mut RatatuiUiHost, theme: &Arc<Theme>) {
-    for (style, variant) in [("pager", PageVariant::Pager), ("dots", PageVariant::Dots)] {
+    for (style, variant) in [
+        ("pager", PageNumVariant::Pager),
+        ("dots", PageNumVariant::Dots),
+    ] {
         let theme = theme.clone();
         host.register(
-            IFACE_PAGE,
+            IFACE_PAGE_NUM,
             style,
             move |id: ElementId, iface: &str, style: &str, errors: Arc<dyn ErrorReporter>| {
-                Page::new(id, iface, style, errors, theme.clone(), variant)
+                PageNum::new(id, iface, style, errors, theme.clone(), variant)
                     as Arc<dyn ElementWidget>
             },
         );

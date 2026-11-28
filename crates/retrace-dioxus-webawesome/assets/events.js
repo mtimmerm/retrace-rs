@@ -152,3 +152,47 @@ document.addEventListener(
   },
   true,
 );
+
+/*
+ * A tab group reports the tab the user selects, and the one that was selected before,
+ * with `wa-tab-show` and `wa-tab-hide`, by the tabs' panel names, whether the user or
+ * the application selected it.  The tabs' widgets mark them with whether their
+ * elements are selected, `data-retrace-checked`, which is what the application last
+ * set: a change that differs from that is the user's, and the tab reports `checked`.
+ */
+for (const type of ["wa-tab-hide", "wa-tab-show"]) {
+  document.addEventListener(
+    type,
+    (event) => {
+      const group = event.target;
+      if (!(group instanceof Element) || group.localName !== "wa-tab-group") {
+        return;
+      }
+      const tab = [...group.querySelectorAll(":scope > wa-tab")].find(
+        (tab) => tab.getAttribute("panel") === event.detail?.name,
+      );
+      const checked = type === "wa-tab-show";
+      if (tab && (tab.getAttribute("data-retrace-checked") === "true") !== checked) {
+        report(tab, "checked", checked);
+      }
+    },
+    true,
+  );
+}
+
+/*
+ * A pagination reports the page the user goes to with `wa-page-change`, which it only
+ * dispatches for the user's changes, with the page in `detail.page`, numbered from 1:
+ * the pagination reports `page`, numbered from 0, as its element's page numbers are.
+ */
+document.addEventListener(
+  "wa-page-change",
+  (event) => {
+    const pagination = event.target;
+    const page = event.detail?.page;
+    if (pagination instanceof Element && pagination.localName === "wa-pagination" && typeof page === "number") {
+      report(pagination, "page", page - 1);
+    }
+  },
+  true,
+);

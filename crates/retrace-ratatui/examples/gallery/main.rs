@@ -33,7 +33,7 @@ mod image;
 mod list;
 mod number_formatter;
 mod number_input;
-mod page;
+mod page_num;
 mod selection;
 mod string_formatter;
 mod string_input;
@@ -91,7 +91,7 @@ fn demos(ds: &Arc<GalleryDS>) -> Vec<(&'static str, Arc<dyn EncapsulatedComponen
             Arc::new(container::ContainerDemo::new(ds.clone())),
         ),
         ("list", Arc::new(list::ListDemo::new(ds.clone()))),
-        ("page", Arc::new(page::PageDemo::new(ds.clone()))),
+        ("pagenum", Arc::new(page_num::PageNumDemo::new(ds.clone()))),
         (
             "expander",
             Arc::new(expander::ExpanderDemo::new(ds.clone())),

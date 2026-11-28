@@ -133,6 +133,19 @@ pub fn css_length(value: &PropValue<'_>) -> PropValue<'static> {
     }
 }
 
+/// The sum of `values`, which are numbers, or strings of them; null if any isn't.
+pub fn sum(values: &[PropValue<'_>]) -> PropValue<'static> {
+    values
+        .iter()
+        .map(|value| {
+            value
+                .as_number()
+                .or_else(|| value.as_str().and_then(|text| text.trim().parse().ok()))
+        })
+        .sum::<Option<f64>>()
+        .map_or(PropValue::Null, PropValue::Number)
+}
+
 /// The first of `values` that is [truthy], or null if none is.
 pub fn first_truthy<'a, const N: usize>(values: [PropValue<'a>; N]) -> PropValue<'a> {
     values.into_iter().find(truthy).unwrap_or(PropValue::Null)

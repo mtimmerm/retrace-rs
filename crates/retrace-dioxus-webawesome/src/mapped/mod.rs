@@ -21,6 +21,7 @@ mod drawer;
 mod input;
 mod number_input;
 mod page_layout;
+mod pagination;
 mod qr_code;
 mod radio;
 mod radio_group;
@@ -31,6 +32,8 @@ mod skeleton;
 mod slider;
 mod spinner;
 mod switch;
+mod tab;
+mod tab_group;
 mod textarea;
 
 pub use accordion::*;
@@ -50,6 +53,7 @@ pub use drawer::*;
 pub use input::*;
 pub use number_input::*;
 pub use page_layout::*;
+pub use pagination::*;
 pub use qr_code::*;
 pub use radio::*;
 pub use radio_group::*;
@@ -60,6 +64,8 @@ pub use skeleton::*;
 pub use slider::*;
 pub use spinner::*;
 pub use switch::*;
+pub use tab::*;
+pub use tab_group::*;
 pub use textarea::*;
 
 /// Register every generated widget with `registration`, for all of its styles, and install
@@ -82,6 +88,7 @@ pub(crate) fn register(registration: &mut dyn retrace_dioxus::DioxusAppRegistrat
     input::register(registration);
     number_input::register(registration);
     page_layout::register(registration);
+    pagination::register(registration);
     qr_code::register(registration);
     radio::register(registration);
     radio_group::register(registration);
@@ -92,5 +99,7 @@ pub(crate) fn register(registration: &mut dyn retrace_dioxus::DioxusAppRegistrat
     slider::register(registration);
     spinner::register(registration);
     switch::register(registration);
+    tab::register(registration);
+    tab_group::register(registration);
     textarea::register(registration);
 }

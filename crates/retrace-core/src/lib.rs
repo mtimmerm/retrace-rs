@@ -385,7 +385,7 @@
 //! | [`container`](IFACE_CONTAINER) | | `title`, main | |
 //! | [`image`](IFACE_IMAGE) | `src` | `description`, `alt` | |
 //! | [`list`](IFACE_LIST) | | main | |
-//! | [`page`](IFACE_PAGE) | `id`, `pageCount`, `pageNumber`, `enabled` | `currentPage`, `prevPage`, `nextPage` | [`INPUT_VALUE`] (the new page number) |
+//! | [`pagenum`](IFACE_PAGE_NUM) | `id`, `pageCount`, `pageNumber`, `enabled` | `currentPage`, `prevPage`, `nextPage` | [`INPUT_VALUE`] (the new page number) |
 //! | [`expander`](IFACE_EXPANDER) | `id`, `expanded`, `enabled` | `label`, `description`, main | [`INPUT_EXPAND`], [`INPUT_COLLAPSE`] |
 //! | [`button`](IFACE_BUTTON) | `id`, `enabled` | `label`, `badge`, `icon`, `description` | [`INPUT_CLICK`] |
 //! | [`booleanInput`](IFACE_BOOLEAN_INPUT) | `id`, `required`, `value`, `enabled` | `label`, `description`, `help`, `error` | [`INPUT_VALUE`] |

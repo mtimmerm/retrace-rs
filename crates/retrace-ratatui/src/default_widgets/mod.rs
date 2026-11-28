@@ -19,7 +19,7 @@
 //! | `container` | `box`, `panel` (`row`, `col`, and `stack` come with the host) | [`BoxContainer`] |
 //! | `image` | `alt` | [`Image`] |
 //! | `list` | `plain`, `bullets`, `numbered` | [`List`] |
-//! | `page` | `pager`, `dots` | [`Page`] |
+//! | `pagenum` | `pager`, `dots` | [`PageNum`] |
 //! | `expander` | `section` | [`Expander`] |
 //! | `button` | `primary`, `secondary`, `bare`, `link` | [`Button`] |
 //! | `booleanInput` | `checkbox`, `switch`, `toggle` | [`BooleanInput`] |
@@ -76,7 +76,7 @@ pub(crate) mod image;
 pub(crate) mod list;
 pub(crate) mod number_formatter;
 pub(crate) mod number_input;
-pub(crate) mod page;
+pub(crate) mod page_num;
 pub(crate) mod selection;
 pub(crate) mod spacing;
 pub(crate) mod string_formatter;
@@ -101,7 +101,7 @@ pub use image::*;
 pub use list::*;
 pub use number_formatter::*;
 pub use number_input::*;
-pub use page::*;
+pub use page_num::*;
 pub use selection::*;
 pub use spacing::*;
 pub use string_formatter::*;
@@ -126,7 +126,7 @@ pub fn register_default_widgets_with_theme(host: &mut RatatuiUiHost, theme: Arc<
     window::register(host, &theme);
     image::register(host, &theme);
     list::register(host, &theme);
-    page::register(host, &theme);
+    page_num::register(host, &theme);
     expander::register(host, &theme);
     button::register(host, &theme);
     boolean_input::register(host, &theme);

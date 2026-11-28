@@ -16,11 +16,11 @@ use super::{
     ElementButtonGroupComponent, ElementContainerComponent, ElementContainerGroupComponent,
     ElementDisplayComponent, ElementExpanderComponent, ElementExpanderGroupComponent,
     ElementIconComponent, ElementImageComponent, ElementListComponent, ElementNumberComponent,
-    ElementNumberFormatterComponent, ElementPageComponent, ElementSelectionComponent,
+    ElementNumberFormatterComponent, ElementPageNumComponent, ElementSelectionComponent,
     ElementStringComponent, ElementStringFormatterComponent, ElementWindowComponent,
     ExpanderComponent, ExpanderControl, ExpanderGroupComponent, ExpanderGroupControl,
     FormatterComponent, IconComponent, ImageComponent, ImageControl, InputControl, ListComponent,
-    NumberComponent, PageComponent, PageControl, SelectionComponent, SelectionControl,
+    NumberComponent, PageNumComponent, PageNumControl, SelectionComponent, SelectionControl,
     StringComponent, StringControl, WindowComponent, WindowControl,
 };
 use crate::core::{Fragment, SiteRef};
@@ -92,16 +92,16 @@ pub trait StandardDS: Send + Sync {
         ListComponent::at(InertComponent::as_ref(), site, style)
     }
 
-    /// Add a page component.  See [`PageComponent::at`].
-    fn pages(
+    /// Add a page component.  See [`PageNumComponent::at`].
+    fn page_num(
         &self,
         site: SiteRef,
         style: &'static str,
         id: &str,
         page_count: usize,
         initial_page: usize,
-    ) -> Arc<dyn PageControl> {
-        PageComponent::at(
+    ) -> Arc<dyn PageNumControl> {
+        PageNumComponent::at(
             InertComponent::as_ref(),
             site,
             style,
@@ -303,15 +303,15 @@ where
             .at(site, style)
     }
 
-    fn pages(
+    fn page_num(
         &self,
         site: SiteRef,
         style: &'static str,
         id: &str,
         page_count: usize,
         initial_page: usize,
-    ) -> Arc<dyn PageControl> {
-        self.delegate_ref().standard_components().page_impl.at(
+    ) -> Arc<dyn PageNumControl> {
+        self.delegate_ref().standard_components().page_num_impl.at(
             site,
             style,
             id,
@@ -466,8 +466,8 @@ pub struct StandardDSComponents {
     pub image_impl: Arc<dyn ImageComponent>,
     /// The [`ListComponent`] implementation.
     pub list_impl: Arc<dyn ListComponent>,
-    /// The [`PageComponent`] implementation.
-    pub page_impl: Arc<dyn PageComponent>,
+    /// The [`PageNumComponent`] implementation.
+    pub page_num_impl: Arc<dyn PageNumComponent>,
     /// The [`ExpanderComponent`] implementation.
     pub expander_impl: Arc<dyn ExpanderComponent>,
     /// The [`ButtonComponent`] implementation.
@@ -500,7 +500,7 @@ impl Default for StandardDSComponents {
             container_impl: InertComponent::arc(),
             image_impl: InertComponent::arc(),
             list_impl: InertComponent::arc(),
-            page_impl: InertComponent::arc(),
+            page_num_impl: InertComponent::arc(),
             expander_impl: InertComponent::arc(),
             button_impl: InertComponent::arc(),
             boolean_impl: InertComponent::arc(),
@@ -562,7 +562,7 @@ impl StandardElementDS {
                 container_impl: Arc::new(ElementContainerComponent),
                 image_impl: Arc::new(ElementImageComponent),
                 list_impl: Arc::new(ElementListComponent),
-                page_impl: Arc::new(ElementPageComponent),
+                page_num_impl: Arc::new(ElementPageNumComponent),
                 expander_impl: Arc::new(ElementExpanderComponent),
                 button_impl: Arc::new(ElementButtonComponent),
                 boolean_impl: Arc::new(ElementBooleanComponent),

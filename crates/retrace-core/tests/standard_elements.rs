@@ -215,7 +215,7 @@ fn page_control_clamps_page_numbers() {
     let request = Arc::new(Mutex::new(None::<isize>));
     let r = request.clone();
     let mut h = Harness::with_procedure(move |site: SiteRef| {
-        let pages = ElementPageComponent.at(site, "tabs", "p", 3, 0);
+        let pages = ElementPageNumComponent.at(site, "tabs", "p", 3, 0);
         pages.is_changed();
         if let Some(n) = *r.lock().unwrap() {
             pages.change_page(n);
@@ -229,7 +229,7 @@ fn page_control_clamps_page_numbers() {
     assert_eq!(
         h.create(),
         [
-            "create #1 page/tabs",
+            "create #1 pagenum/tabs",
             "prop #1 id=String(\"p\")",
             "prop #1 pageCount=Number(3.0)",
             "prop #1 pageNumber=Number(0.0)",

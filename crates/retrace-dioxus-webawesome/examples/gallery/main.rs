@@ -39,10 +39,12 @@ mod feedback;
 mod icon;
 mod layout;
 mod number_input;
+mod pagination;
 mod qr_code;
 mod scroller;
 mod selection;
 mod string_input;
+mod tabs;
 mod typography;
 
 use std::error::Error;
@@ -98,6 +100,11 @@ fn demos(ds: &Arc<GalleryDS>) -> Vec<(&'static str, Arc<dyn EncapsulatedComponen
             Arc::new(number_input::NumberInputDemo::new(ds())),
         ),
         ("Radio group", Arc::new(selection::SelectionDemo::new(ds()))),
+        ("Tabs", Arc::new(tabs::TabsDemo::new(ds()))),
+        (
+            "Pagination",
+            Arc::new(pagination::PaginationDemo::new(ds())),
+        ),
         ("Accordion", Arc::new(accordion::AccordionDemo::new(ds()))),
         (
             "Details, dialog, and drawer",

@@ -1,0 +1,59 @@
+iface: selection
+module_doc: "Tabs: [`<wa-tab>`](https://webawesome.com/docs/components/tab)s."
+doc: |-
+  Renders an option of a selection group as a `<wa-tab>`, in a
+  [`<wa-tab-group>`](crate::render_tab_group): the `tabs` style
+  ([`SELECTION_STYLE_TABS`]).
+
+  The tab is the selected one when its element's value is `true`, and its group shows
+  it as selected.  The element's icon and label slots are the tab's label.  Its
+  description, help, and error slots aren't shown.  The tab's panel name, which the
+  group reports which tab was selected by, is its element's ID.  The
+  [`class`](retrace_dioxus::PROP_CLASS) is the `wa-tab`'s.
+
+  The tab reports the user's selecting it, and the group's deselecting it, when the
+  application listens for them: the group reports that, and the application's own
+  changes, with events that Dioxus can't listen for, so the crate's script reports
+  the user's through the presenter's [DOM event channel](retrace_dioxus::dom_events).
+  The widget marks the `<wa-tab>` with whether its element is selected, so that the
+  script can tell them apart.  It is disabled when its element isn't enabled.  It
+  reports the focus coming and going when the application listens for them, and takes
+  the focus when the application asks it to.
+focusable: true
+install:
+  - tab
+styles:
+  - tabs
+prefix: TAB
+props:
+  PROP_CLASS:
+    name: class
+  PROP_ID:
+    name: id
+  PROP_VALUE:
+    name: value
+enable_prop: enabled
+reports:
+  checked:
+    value: bool
+    send_value: "="
+    set_prop: PROP_VALUE
+root:
+  tag: wa-tab
+  attributes:
+    data-retrace-id: [id]
+    class: [prop, PROP_CLASS]
+    slot: nav
+    panel: [prop, PROP_ID]
+    active: [flag, [prop, PROP_VALUE]]
+    # What the element says, which the script compares the group's changes with.
+    data-retrace-checked: [bool, [prop, PROP_VALUE]]
+    disabled: [not, [enabled]]
+  events:
+    focus:
+      send_event: "f+"
+    blur:
+      send_event: "f-"
+  content:
+    - slot: icon
+    - slot: label

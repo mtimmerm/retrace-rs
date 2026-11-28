@@ -501,7 +501,7 @@ fn boxes_panels_lists_and_expanders_lay_out_their_content() {
 fn pager_changes_pages() {
     let ds = StandardElementDS::new();
     let (mut session, errors) = session(20, 3, move |site| {
-        let pages = ds.pages(site, "pager", "wizard", 3, 0);
+        let pages = ds.page_num(site, "pager", "wizard", 3, 0);
         pages
             .current_page()
             .text(&format!("Page {}", pages.page_number() + 1));

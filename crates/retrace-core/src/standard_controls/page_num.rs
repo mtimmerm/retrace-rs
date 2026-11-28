@@ -24,7 +24,7 @@ use crate::protocol::INPUT_VALUE;
 /// Control interface for a paginated UI.
 ///
 /// Page numbers are zero-based.
-pub trait PageControl: DisplayControl {
+pub trait PageNumControl: DisplayControl {
     /// Set the number of available pages and the current page number.
     ///
     /// The current page is *moved* to its new page number.  Calling this method doesn't
@@ -66,12 +66,12 @@ pub trait PageControl: DisplayControl {
     fn set_enabled(&self, enabled: bool);
 }
 
-/// Every [`DelegateProvider`] whose delegate target is a `PageControl` is a `PageControl`
+/// Every [`DelegateProvider`] whose delegate target is a `PageNumControl` is a `PageNumControl`
 /// itself: the calls are forwarded to the target.
-impl<T> PageControl for T
+impl<T> PageNumControl for T
 where
     T: DelegateProvider,
-    T::Target: PageControl,
+    T::Target: PageNumControl,
 {
     #[inline]
     fn set_pages(&self, page_count: usize, page_number: usize) {
@@ -119,7 +119,7 @@ where
     }
 }
 
-impl PageControl for InertControl {
+impl PageNumControl for InertControl {
     fn set_pages(&self, page_count: usize, page_number: usize) {
         let _ = (page_count, page_number);
     }
@@ -150,7 +150,7 @@ impl PageControl for InertControl {
 }
 
 /// A component that displays one page among more available pages.
-pub trait PageComponent: Send + Sync {
+pub trait PageNumComponent: Send + Sync {
     /// Use a page component.
     ///
     /// * `site`: where to put it.
@@ -166,10 +166,10 @@ pub trait PageComponent: Send + Sync {
         id: &str,
         page_count: usize,
         initial_page: usize,
-    ) -> Arc<dyn PageControl>;
+    ) -> Arc<dyn PageNumControl>;
 }
 
-impl PageComponent for InertComponent {
+impl PageNumComponent for InertComponent {
     fn at(
         &self,
         site: SiteRef,
@@ -177,7 +177,7 @@ impl PageComponent for InertComponent {
         id: &str,
         page_count: usize,
         initial_page: usize,
-    ) -> Arc<dyn PageControl> {
+    ) -> Arc<dyn PageNumControl> {
         let _ = (site, style, id, page_count, initial_page);
         InertControl::arc()
     }
@@ -187,11 +187,11 @@ impl PageComponent for InertComponent {
 // The element-based implementation
 //=============================================================================
 
-/// Element interface of [`ElementPageComponent`].
-pub const IFACE_PAGE: &str = "page";
+/// Element interface of [`ElementPageNumComponent`].
+pub const IFACE_PAGE_NUM: &str = "pagenum";
 
 /// The mutable state of a page node.
-struct PageState {
+struct PageNumState {
     page_count: usize,
     page_number: usize,
     enabled: bool,
@@ -199,13 +199,13 @@ struct PageState {
 
 /// The node of a page element.
 #[delegate_trait(ElementNodeImplDelegate)]
-struct PageNode {
+struct PageNumNode {
     base: ElementNodeBase,
     id: String,
-    state: Mutex<PageState>,
+    state: Mutex<PageNumState>,
 }
 
-impl ElementNodeImpl for PageNode {
+impl ElementNodeImpl for PageNumNode {
     fn base(&self) -> &ElementNodeBase {
         &self.base
     }
@@ -222,7 +222,7 @@ impl ElementNodeImpl for PageNode {
     }
 }
 
-impl PageNode {
+impl PageNumNode {
     /// Queue the element's props from the node's state, for when its element is
     /// created: when the node is new, or reused after it was archived.  See
     /// [`ElementNodeBase::init_prop`].
@@ -245,7 +245,7 @@ impl PageNode {
 
     /// Set the page count and number, sending the props that change.  This is a change
     /// made by the application, so it does not mark the control changed.
-    fn update_pages(&self, state: &mut PageState, page_count: usize, page_number: usize) {
+    fn update_pages(&self, state: &mut PageNumState, page_count: usize, page_number: usize) {
         if state.page_count != page_count {
             self.base.set_prop(PROP_PAGE_COUNT, number(page_count));
             state.page_count = page_count;
@@ -257,7 +257,7 @@ impl PageNode {
     }
 }
 
-impl PageControl for PageNode {
+impl PageNumControl for PageNumNode {
     fn set_pages(&self, page_count: usize, page_number: usize) {
         let mut state = self.state.lock();
         let page_number = Self::clamp_page(page_number as isize, page_count);
@@ -304,12 +304,13 @@ impl PageControl for PageNode {
     }
 }
 
-/// The standard [`PageComponent`]: a [`page`](IFACE_PAGE) element with `id`,
+/// The standard [`PageNumComponent`]: a [`pagenum`](IFACE_PAGE_NUM) element with `id`,
 /// `pageCount`, `pageNumber`, and `enabled` props; `currentPage`, `prevPage`, and
-/// `nextPage` slots; and a `pageChange` event.
-pub struct ElementPageComponent;
+/// `nextPage` slots.  It reports the page number that the user changes to, zero-based,
+/// as its value ([`INPUT_VALUE`]).
+pub struct ElementPageNumComponent;
 
-impl PageComponent for ElementPageComponent {
+impl PageNumComponent for ElementPageNumComponent {
     fn at(
         &self,
         site: SiteRef,
@@ -317,9 +318,9 @@ impl PageComponent for ElementPageComponent {
         id: &str,
         page_count: usize,
         initial_page: usize,
-    ) -> Arc<dyn PageControl> {
+    ) -> Arc<dyn PageNumControl> {
         let Some(node) = site.check(
-            |old: &PageNode| {
+            |old: &PageNumNode| {
                 if old.base.style() == style && old.id == id {
                     // The page count and initial page only apply on creation.  Like
                     // the page number, the count is input state: the only valid way to
@@ -332,10 +333,10 @@ impl PageComponent for ElementPageComponent {
                 }
             },
             |ctx| {
-                let node = Arc::new_cyclic(|weak: &Weak<PageNode>| PageNode {
-                    base: ElementNodeBase::new(ctx.clone(), IFACE_PAGE, style, weak.clone()),
+                let node = Arc::new_cyclic(|weak: &Weak<PageNumNode>| PageNumNode {
+                    base: ElementNodeBase::new(ctx.clone(), IFACE_PAGE_NUM, style, weak.clone()),
                     id: id.to_owned(),
-                    state: Mutex::new(PageState {
+                    state: Mutex::new(PageNumState {
                         page_count,
                         page_number: initial_page,
                         enabled: true,

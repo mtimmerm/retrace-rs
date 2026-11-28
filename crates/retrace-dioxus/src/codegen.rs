@@ -256,6 +256,7 @@ pub enum EventValue {
 /// | `[dimension, D]` | The value of the style dimension `D` (one of the [`style_dimensions`](WidgetMapping::style_dimensions)' keys) in the element's style, as its attribute value. |
 /// | `[..., X...]` | The text of the values that isn't empty, separated by spaces, as for a list of classes; null if there is none. |
 /// | `[px, X]` | `X` as a CSS length: a number is a number of pixels, as in `600px`, and a string is as it is; null for anything else, and for an empty string. |
+/// | `[add, X...]` | The sum of the values, which are numbers, or strings of them; null if any isn't, as with a property that isn't set. |
 /// | `[concat, X...]` | The text of the values, concatenated; null if any is null. |
 /// | `[if, C, T, E]` | `T` if `C` is [truthy](crate::truthy), and otherwise `E`, or null without one. |
 /// | `[bool, X]` | Whether `X` is truthy, as a Boolean: for an attribute that is never left out, like `checked`. |
@@ -402,7 +403,7 @@ const IFACES: &[(&str, &str)] = &[
     ("container", "IFACE_CONTAINER"),
     ("image", "IFACE_IMAGE"),
     ("list", "IFACE_LIST"),
-    ("page", "IFACE_PAGE"),
+    ("pagenum", "IFACE_PAGE_NUM"),
     ("expander", "IFACE_EXPANDER"),
     ("button", "IFACE_BUTTON"),
     ("booleanInput", "IFACE_BOOLEAN_INPUT"),
@@ -605,13 +606,18 @@ impl<'a> Generator<'a> {
         }
     }
 
-    /// The constant of the interface's style `style`.  A group interface's name, like
-    /// `expander+`, is put as `EXPANDER_GROUP`.
+    /// The constant of the interface's style `style`, named after the interface's
+    /// constant: `pagenum`'s (`IFACE_PAGE_NUM`) are `PAGE_NUM_STYLE_...`.  An interface
+    /// that isn't a standard one is put in constant case, with a group interface's name,
+    /// like `expander+`, put as `EXPANDER_GROUP`.
     fn style_constant(&self, style: &str) -> String {
         let iface = &self.mapping.iface;
-        let iface = match iface.strip_suffix('+') {
-            Some(member) => format!("{}_GROUP", constant_case(member)),
-            None => constant_case(iface),
+        let iface = match IFACES.iter().find(|(name, _)| name == iface) {
+            Some((_, constant)) => constant.trim_start_matches("IFACE_").to_owned(),
+            None => match iface.strip_suffix('+') {
+                Some(member) => format!("{}_GROUP", constant_case(member)),
+                None => constant_case(iface),
+            },
         };
         format!("{iface}_STYLE_{}", constant_case(style))
     }
@@ -887,6 +893,10 @@ impl<'a> Generator<'a> {
             }
             "..." => Compiled::Value(format!(
                 "retrace_dioxus::join_words(&[{}])",
+                values(self)?.join(", ")
+            )),
+            "add" if !args.is_empty() => Compiled::Value(format!(
+                "retrace_dioxus::sum(&[{}])",
                 values(self)?.join(", ")
             )),
             "concat" => Compiled::Value(format!(
@@ -1493,6 +1503,11 @@ mod tests {
                  retrace_core::PropValue::from(\"b\") }),",
             ),
             (
+                "[add, [prop, PROP_P], 1]",
+                "\"a\": retrace_dioxus::attribute(retrace_dioxus::sum(&[element.prop(X_PROP_P), \
+                 retrace_core::PropValue::from(1.0_f64)])),",
+            ),
+            (
                 "[if, [eq, [prop, PROP_P], 2], yes]",
                 "\"a\": retrace_dioxus::attribute(if retrace_dioxus::text_of(&element.prop(\
                  X_PROP_P)) == retrace_dioxus::text_of(&retrace_core::PropValue::from(2.0_f64)) { \
@@ -1509,6 +1524,7 @@ mod tests {
             "[prop, a, b]",
             "[1, 2]",
             "[match, x, [y], z]",
+            "[add]",
         ] {
             assert!(attribute_source(wrong).is_err(), "{wrong}");
         }

@@ -84,3 +84,10 @@
 .retrace-button {
   gap: 0.75em;
 }
+
+/* A page, with its pagination below it. */
+.retrace-pagination {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wa-space-m);
+}

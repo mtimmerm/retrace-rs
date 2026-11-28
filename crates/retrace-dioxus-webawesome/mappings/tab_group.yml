@@ -1,0 +1,47 @@
+iface: selection+
+module_doc: "Tab groups: [`<wa-tab-group>`](https://webawesome.com/docs/components/tab-group)s."
+doc: |-
+  Renders a selection group as a `<wa-tab-group>`: a row of tabs, of which the user
+  picks one: the `tabs` style ([`SELECTION_GROUP_STYLE_TABS`]).  The group's options,
+  in its main slot, are its [tabs](crate::render_tab), in the same style.  The group
+  has no tab panels: what the selected tab shows is up to the application, which can
+  show it with a `select` on the selection, say.
+
+  The element's label, icon, and description slots aren't shown.  The
+  [`TAB_GROUP_PROP_PLACEMENT`], [`TAB_GROUP_PROP_ACTIVATION`], and
+  [`TAB_GROUP_PROP_WITHOUT_SCROLL_CONTROLS`] properties are passed on when they are set,
+  and the [`class`](retrace_dioxus::PROP_CLASS) is the `wa-tab-group`'s.  The group
+  shows the tab that the application selects, and its tabs report the user's changes.
+install:
+  - tab-group
+styles:
+  - tabs
+prefix: TAB_GROUP
+props:
+  PROP_CLASS:
+    name: class
+  PROP_PLACEMENT:
+    name: placement
+    doc: |-
+      The property for which side of the group's content its tabs are on: `top` (the
+      default), `bottom`, `start`, or `end`.
+  PROP_ACTIVATION:
+    name: activation
+    doc: |-
+      The property for whether moving between a group's tabs with the arrow keys
+      selects them: `auto` (the default), or `manual`, when Enter or Space selects the
+      tab with the focus.
+  PROP_WITHOUT_SCROLL_CONTROLS:
+    name: withoutScrollControls
+    doc: |-
+      The property for whether the arrows that scroll a group's tabs, when they don't
+      fit, are hidden: a Boolean.
+root:
+  tag: wa-tab-group
+  attributes:
+    class: [prop, PROP_CLASS]
+    placement: [prop, PROP_PLACEMENT]
+    activation: [prop, PROP_ACTIVATION]
+    without-scroll-controls: [flag, [prop, PROP_WITHOUT_SCROLL_CONTROLS]]
+  content:
+    - slot: ""

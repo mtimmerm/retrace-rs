@@ -1,0 +1,105 @@
+iface: pagenum
+module_doc: "Pagination: [`<wa-pagination>`](https://webawesome.com/docs/components/pagination)s."
+doc: |-
+  Renders a page number element as its current page, with a
+  [`<wa-pagination>`](https://webawesome.com/docs/components/pagination) below it: the
+  `pagination` style ([`PAGE_NUM_STYLE_PAGINATION`]).  The pagination has a button for
+  each of the element's pages, or for some of them, with ellipses for the rest, and
+  buttons for the previous and next pages.  The element's page numbers are zero-based,
+  but the pagination shows them starting with 1.
+
+  The element's previous and next page slots aren't shown.  The
+  [`PAGINATION_PROP_FORMAT`], [`PAGINATION_PROP_APPEARANCE`],
+  [`PAGINATION_PROP_SIBLING_COUNT`], [`PAGINATION_PROP_BOUNDARY_COUNT`],
+  [`PAGINATION_PROP_WITH_EDGES`], [`PAGINATION_PROP_WITHOUT_NAV`],
+  [`PAGINATION_PROP_HIDE_SINGLE_PAGE`], and [`PAGINATION_PROP_LABEL`] properties are
+  passed on to the pagination when they are set, and the
+  [`class`](retrace_dioxus::PROP_CLASS) is the `<div>`'s that holds the page and the
+  pagination.
+
+  The pagination shows the element's page number, and reports the user's changes to
+  it, when the application listens for them: `<wa-pagination>` reports them with an
+  event that Dioxus can't listen for, so the crate's script reports them through the
+  presenter's [DOM event channel](retrace_dioxus::dom_events).  The pagination is
+  disabled when its element isn't enabled.
+install:
+  - pagination
+styles:
+  - pagination
+prefix: PAGINATION
+props:
+  PROP_CLASS:
+    name: class
+  PROP_PAGE_COUNT:
+    name: pageCount
+  PROP_PAGE_NUMBER:
+    name: pageNumber
+  PROP_FORMAT:
+    name: format
+    doc: |-
+      The property for a pagination's format: `standard` (the default), with a button
+      for each page that it shows, or `compact`, with only the previous and next
+      buttons, and the page number between them.
+  PROP_APPEARANCE:
+    name: appearance
+    doc: |-
+      The property for a pagination's appearance: one of Web Awesome's, `outlined`
+      (the default), `filled`, or `plain`.
+  PROP_SIBLING_COUNT:
+    name: siblingCount
+    doc: |-
+      The property for how many pages a pagination shows buttons for on each side of
+      the current page: 2 by default.
+  PROP_BOUNDARY_COUNT:
+    name: boundaryCount
+    doc: |-
+      The property for how many pages a pagination always shows buttons for at the
+      start and end: 1 by default.
+  PROP_WITH_EDGES:
+    name: withEdges
+    doc: |-
+      The property for whether a pagination has buttons for the first and last pages,
+      too: a Boolean.
+  PROP_WITHOUT_NAV:
+    name: withoutNav
+    doc: |-
+      The property for whether a pagination is without its buttons for the previous
+      and next pages: a Boolean.
+  PROP_HIDE_SINGLE_PAGE:
+    name: hideSinglePage
+    doc: |-
+      The property for whether a pagination is hidden when there is only one page: a
+      Boolean.
+  PROP_LABEL:
+    name: label
+    doc: |-
+      The property for a pagination's label, which assistive technologies read:
+      "Pagination", translated, by default.
+enable_prop: enabled
+reports:
+  page:
+    value: number
+    send_value: "="
+    set_prop: PROP_PAGE_NUMBER
+root:
+  tag: div
+  attributes:
+    class: ["...", retrace-pagination, [prop, PROP_CLASS]]
+  content:
+    - slot: currentPage
+    - tag: wa-pagination
+      attributes:
+        data-retrace-id: [id]
+        # One item per page: the pagination's pages are numbered from 1.
+        total: [prop, PROP_PAGE_COUNT]
+        page-size: 1
+        page: [add, [prop, PROP_PAGE_NUMBER], 1]
+        format: [prop, PROP_FORMAT]
+        appearance: [prop, PROP_APPEARANCE]
+        sibling-count: [prop, PROP_SIBLING_COUNT]
+        boundary-count: [prop, PROP_BOUNDARY_COUNT]
+        with-edges: [flag, [prop, PROP_WITH_EDGES]]
+        without-nav: [flag, [prop, PROP_WITHOUT_NAV]]
+        hide-single-page: [flag, [prop, PROP_HIDE_SINGLE_PAGE]]
+        label: [prop, PROP_LABEL]
+        disabled: [not, [enabled]]

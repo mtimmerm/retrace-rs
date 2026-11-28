@@ -1,4 +1,4 @@
-//! The `page` interface: `pager` and `dots`.
+//! The `pagenum` interface: `pager` and `dots`.
 //!
 //! Both styles show one of a few pages, with their own controls for moving between
 //! them; buttons move from the application's side too.
@@ -21,21 +21,21 @@ const PAGES: [&str; 4] = [
     "The last page.  Go back to the start?",
 ];
 
-/// The page demo: a factory that puts a [`PageDemoInstance`] at a site.
+/// The page demo: a factory that puts a [`PageNumDemoInstance`] at a site.
 /// The factory is shared, so the demo's own state belongs to the instance, which
 /// lives at the site.
-pub struct PageDemo {
+pub struct PageNumDemo {
     /// The design system the demo is built with.
     ds: Arc<GalleryDS>,
 }
 
-impl PageDemo {
+impl PageNumDemo {
     pub fn new(ds: Arc<GalleryDS>) -> Self {
         Self { ds }
     }
 }
 
-impl EncapsulatedComponent for PageDemo {
+impl EncapsulatedComponent for PageNumDemo {
     /// Reuse the instance already at the site, or make a new one.
     ///
     /// This factory is shared, so it can't hold the demo's state: the instance it puts
@@ -44,13 +44,13 @@ impl EncapsulatedComponent for PageDemo {
     /// there ("Sites, not a virtual DOM").
     fn at(&self, site: SiteRef) {
         site.check(
-            |old: &PageDemoInstance| {
+            |old: &PageNumDemoInstance| {
                 // The same kind of node is already here: keep it, with its state, and
                 // mark it to be built again.
                 old.base.reset();
                 true
             },
-            |ctx| PageDemoInstance {
+            |ctx| PageNumDemoInstance {
                 base: ComponentBase::new(ctx.clone()),
                 ds: self.ds.clone(),
                 page: Mutex::new(0),
@@ -62,7 +62,7 @@ impl EncapsulatedComponent for PageDemo {
 /// An instance of the page demo, at its site: a component node, with the state
 /// that no control holds.
 #[delegate_trait(ComponentImplDelegate)]
-pub struct PageDemoInstance {
+pub struct PageNumDemoInstance {
     base: ComponentBase,
     ds: Arc<GalleryDS>,
     /// The demo's own state: the page that both styles show.  Each page component holds
@@ -71,7 +71,7 @@ pub struct PageDemoInstance {
     page: Mutex<usize>,
 }
 
-impl ComponentImpl for PageDemoInstance {
+impl ComponentImpl for PageNumDemoInstance {
     fn base(&self) -> &ComponentBase {
         &self.base
     }
@@ -105,7 +105,7 @@ impl ComponentImpl for PageDemoInstance {
             // The page count and initial page are only used when the component is
             // created ("Defaults only apply once"); `set_pages` moves it to the
             // shared page.
-            let pages = ds.pages(components.next(), style, style, PAGES.len(), *page);
+            let pages = ds.page_num(components.next(), style, style, PAGES.len(), *page);
             if pages.is_changed() {
                 // The user turned this one: its page is the new shared page.
                 *page.as_changed() = pages.page_number();
