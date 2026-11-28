@@ -1,7 +1,7 @@
 # Retrace
 
-This repository provides the **rust** version of **Retrace UI**, a hopefully
-revolutionary new way to define user interfaces.  Typescript and python versions are coming soon.
+This repository provides the **Rust** version of **Retrace UI**, a hopefully
+revolutionary new way to define user interfaces.  TypeScript and Python versions are coming soon.
 
 Several crates are provided here.
 
@@ -20,15 +20,15 @@ The remainder of this document will make sense of those descriptions.
 
 ### an **OUT-OF-ORDER, IMMEDIATE INPUT** UI system;
 
-**"Immediate input"** means that you won't be writing any kind of "callback" or "event handler".  **"Out-of-order**
-means that you wan't be managing redundant copies of state that is already in the controls.
+**"Immediate input"** means that you won't be writing any kind of "callback" or "event handler".  **"Out-of-order"**
+means that you won't be managing redundant copies of state that is already in the controls.
 
 <details>
 <summary>more...</summary>
 
 In Retrace, when you define a control, you can get its input:
 ```rust
-//make a button in the next position in the main column
+// Make a button in the next position in the main column
 if ds.simple_button(main_col.next(), "Click me!").is_clicked() {
   perform_the_button_click_action();
 }
@@ -43,8 +43,8 @@ Retrace also notices that you're checking to see if the button was clicked, and 
 By default, buttons that you're not even checking are automatically disabled.
 
 You may be noticing a possible annoyance with this technique:  It's pretty common for controls
-to come *after* the things the control in the UI.  This is where retained mode and out-of-order consruction
-help"
+to come *after* the things they control in the UI.  This is where retained mode and out-of-order construction
+help:
 
 ```rust
 // The text goes in the next position in the main column
@@ -63,7 +63,7 @@ match is_checked {
 Since you can specify the components of your UI in *causal order*, regardless of what the display
 order or tab order is, you don't need a state variable of your own to track the checkbox.
 
-It's usually best to define your UI in *passes*.  First define everthing fixed in tab order,
+It's usually best to define your UI in *passes*.  First define everything fixed in tab order,
 remembering the sites for everything that depends on input.  Then fill the placeholders
 using the values of the controls in the first pass.  If there are still placeholders, do
 another pass.  If this gets complicated, break your UI into *components*.
@@ -73,7 +73,7 @@ another pass.  If this gets complicated, break your UI into *components*.
 
 UI frameworks today are typically *view* technologies.  They're focused on optimizing the way
 you determine what your UI looks like.  Retrace expects your app to have a **design system**
-that defines general look and feel of the app, encapsulating these view-type decisions.  The
+that defines the general look and feel of the app, encapsulating these view-type decisions.  The
 *rest* of your code is mostly concerned with *how your app works*, and Retrace tries to make
 that part easy.
 
@@ -92,10 +92,10 @@ component libraries.  It's even reasonably easy to bring your own.
   that report inputs.
 - As an app developer, you will typically use the element protocol, and you will
   choose a *presenter* that determines how the elements are actually implemented.
-  We provide presenters for [Ratatui](https://ratatui.rs/), and immediate-mode terminal
+  We provide presenters for [Ratatui](https://ratatui.rs/), an immediate-mode terminal
   UI framework, and [Dioxus](https://dioxuslabs.com/), a robust multi-platform UI
   framework based on natively-provided web views.  We chose to support Dioxus,
-  because it has a good built system and it doesn't bundle its own web browser.
+  because it has a good build system and it doesn't bundle its own web browser.
 - You will typically need a comprehensive *component library*.  Our Ratatui presenter
   comes with a default component library, because it's lightweight, but our Dioxus
   presenter does not.  It does provide a **code generator** that will produce component
@@ -103,12 +103,12 @@ component libraries.  It's even reasonably easy to bring your own.
   of the element protocol are mapped onto HTML elements.  The same mapping files can
   be used to implement a single component library for many HTML-based presenters in
   many languages.
-- We provide a mapped [component library](crates/retrace-dioxus-webawesome) the wraps the
+- We provide a mapped [component library](crates/retrace-dioxus-webawesome) that wraps the
   [Web Awesome](https://webawesome.com/)
   library. We solve all the problems involved with using Web Awesome in Dioxus, so
   you can just write an app without external dependencies on CDNs or anything like that.
 
-If your writing an app with `retrace-dioxus-webawesome`, for example, then the all of
+If you're writing an app with `retrace-dioxus-webawesome`, for example, then all of
 the capabilities of the component library are provided through the element protocol --
 you can create elements, set properties, get input, etc. -- but this is pretty verbose,
 and because the code in the core and the Dioxus presenter has nothing to do with Web
@@ -129,16 +129,16 @@ protocol underneath.
 <details>
 <summary>more...</summary>
 
-The element protocol that Retrace core defines in suitable for transmission: in-process,
-inter-process, or over a network.  In the future, we will provide for apps run remotely
-in `ssh` that display on a local presenter.  When the Typescript verion ships, we'll
-provide for rust/WASM apps that display on Javascript presenters in the host browser.
+The element protocol that Retrace core defines is suitable for transmission: in-process,
+inter-process, or over a network.  In the future, we will provide for apps that run remotely
+over `ssh` and display on a local presenter.  When the TypeScript version ships, we'll
+provide for Rust/WASM apps that display on JavaScript presenters in the host browser.
 </details>
 
-### **EXPLICT**, and **ARCHITECTURALLY SOUND**.
+### **EXPLICIT**, and **ARCHITECTURALLY SOUND**.
 
 In Retrace, a thing happens when a function is called to do that thing.  There is no
-hidden global state tying things together.  There no magic macros (except for [delegate-trait](https://crates.io/crates/delegate-trait), which is a little magic).  Outside of single-threaded presenters,
+hidden global state tying things together.  There are no magic macros (except for [delegate-trait](https://crates.io/crates/delegate-trait), which is a little magic).  Outside of single-threaded presenters,
 there are no special threads.
 
 Your apps will also not need any global state.  Retrace apps should have a *composition root*
@@ -157,7 +157,7 @@ The first thing to do if you want to start writing a Retrace app, or want to sta
 experimenting, is to replicate the [counter example](https://github.com/mtimmerm/retrace-rs/blob/main/crates/retrace-ratatui/examples/counter.rs) in `retrace-ratatui`.  This clearly shows the basic steps for composing a
 Retrace app.  If you're targeting Dioxus, then you can start with the [hello world example](https://github.com/mtimmerm/retrace-rs/blob/main/crates/retrace-dioxus-webawesome/examples/hello_world.rs) from `retrace-dioxus-webawesome`.  This
 app is as small as possible, though, so at least read the ratatui counter example so you know how an app
-should be built.  You should also be somewhat familar with Dioxus before you start layering
+should be built.  You should also be somewhat familiar with Dioxus before you start layering
 Retrace on top of it.
 
 <details>
@@ -166,7 +166,7 @@ Retrace on top of it.
 ### Create Components
 
 A component in Retrace is a factory object.  Components are expected to be stateless and typically shared
-in an `Arc` so they can be used by many consumers many times.  They are objects so that you inject dependencies
+in an `Arc` so they can be used by many consumers many times.  They are objects so that you can inject dependencies
 via their constructors when you create them.  Components that are specific to your app should typically
 store a `Weak` pointer to your design system so they can use your design system components and your app state.
 
@@ -176,20 +176,21 @@ should typically be constructor-injected into those dependents.
 Retrace defines the [`EncapsulatedComponent`](crates/retrace-core/src/components.rs)
 trait for components that require no parameters when inserted into a UI.   It has an `at` method that places an
 instance of the component at a particular position in the UI.  The position is passed as a
-[`SiteRef`](crates/retrace-core/src/core.rs), and you use its `check` method to decide whether to reuse
-the existing component instance at that position or create a new one.
+[`SiteRef`](crates/retrace-core/src/core.rs), and you use its `reuse_or_set` or `check` method to decide
+whether to reuse the existing component instance at that position or create a new one.
 
 There is no standard trait for components that do require parameters, but the method that places them into
 a UI is expected to be called `at`, and should take a `SiteRef` as its first parameter.
 
 Components are stateless factories, but they create component instances that implement the
-[`Node`](crates/retrace-core/src/core.rs) trait, and those instances can have state. There's a
-[`ComponentImpl`](crates/retrace-core/src/components.rs) base that will do all the hard work for you.
+[`Node`](crates/retrace-core/src/core.rs) trait, and those instances can have state.  Implement the
+[`ComponentImpl`](crates/retrace-core/src/components.rs) trait, with a `ComponentBase` that does all
+the hard work for you.
 
 ### Manage State
 
 State in a component instance should usually be wrapped in a `parking_lot::Mutex`, and then locked
-with the [`refresh_lock`](crates/retrace-core/src/mutex_refresh.rs) function.  It's `as_changed()`
+with the [`refresh_lock`](crates/retrace-core/src/mutex_refresh.rs) function.  Its `as_changed()`
 method will get you a mutable reference and trigger a component refresh when the lock is released.
 
 Shared state should be accessed via an [`Observable`](crates/retrace-core/src/observables.rs) in an `Arc`
@@ -212,13 +213,13 @@ cargo run -p retrace-dioxus-webawesome --example gallery --features desktop
 
 ## Contributing
 
-- I am happy to get issues against any packages in any Retrace projects
+- I am happy to get issues against any packages in any Retrace projects.
 
-- I would be very happy to link out to your new presenter or Retrace-related project
+- I would be very happy to link out to your new presenter or Retrace-related project.
 
-- I do not intend to ever accept any PRs against `retrace-core`;
+- I do not intend to ever accept any PRs against `retrace-core`.
 
-- I will consider PRs against `retrace-dioxus` from Dioxus contributors;
+- I will consider PRs against `retrace-dioxus` from Dioxus contributors.
 
 - I will consider PRs against `retrace-dioxus-webawesome` from Web Awesome or Dioxus
   contributors.

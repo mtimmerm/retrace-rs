@@ -97,10 +97,10 @@ impl DioxusAppUiHost {
     }
 }
 
-/// What a widget library registers in a host: the renderers of the elements it
+/// What a component library registers in a host: the renderers of the elements it
 /// supports, and the stylesheets and scripts they need.
 ///
-/// [`DioxusAppUiHost`] implements it.  A widget library's registration function takes
+/// [`DioxusAppUiHost`] implements it.  A component library's registration function takes
 /// a `&mut dyn DioxusAppRegistration`, so that other implementations can collect what
 /// it registers: the stylesheets and scripts it needs, to vendor them, say.
 pub trait DioxusAppRegistration {

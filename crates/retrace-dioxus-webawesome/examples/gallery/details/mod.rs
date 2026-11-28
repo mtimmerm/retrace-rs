@@ -61,7 +61,7 @@ impl EncapsulatedComponent for DetailsDemo {
         details.label().text("What is Retrace?");
         ds.text(
             details.content(),
-            "An immediate input UI framework: build procedures describe the UI, and the \
+            "An out-of-order, immediate input UI framework: build procedures describe the UI, and the \
              controls keep their own state.",
         );
         details.set_str(

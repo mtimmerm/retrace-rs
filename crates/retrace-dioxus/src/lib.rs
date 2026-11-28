@@ -91,7 +91,7 @@
 //! see [`TYPOGRAPHY_STYLES`].  [`render_link`] renders `link`, a link (`<a>`) to its
 //! [`href`](PROP_HREF).  Each has its [`class`](PROP_CLASS), and its
 //! [`style`](PROP_STYLE), CSS declarations like an HTML `style` attribute.  How they
-//! look is up to the app's CSS, or its widget library's.
+//! look is up to the app's CSS, or its component library's.
 //!
 //! The `button` style `link` ([`BUTTON_STYLE_LINK`]) is registered from the start too:
 //! [`render_link_button`] renders a button as an `<a>` that acts as one, for a button

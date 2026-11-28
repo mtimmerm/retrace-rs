@@ -1,6 +1,12 @@
 # retrace-core
 
-The core of [Retrace], an "immediate input" UI framework for Rust.
+The core of [Retrace], an "out-of-order, immediate input" UI framework for Rust.
+
+"Immediate input" means that an app doesn't write callbacks or event handlers: when it
+builds a control, it asks the control for its input, like whether a button was
+clicked.  "Out-of-order" means that it doesn't keep its own copies of the state that
+the controls already hold: it can build a control before what depends on it, even if
+that is shown first, and fill that in once it has read the control.
 
 Retrace combines the advantages of immediate-mode and retained-mode user interfaces in
 a way that works much like React, but without a virtual DOM or diffing of element

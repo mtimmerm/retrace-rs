@@ -27,12 +27,14 @@
 //!
 //! # How the demos are written
 //!
-//! Retrace is an *immediate input* UI system.  A build procedure describes the whole UI
-//! every time it runs, and reads the user's input from the controls as it goes: an
-//! input's `value()`, a button's `is_clicked()`, a selection group's `has_selection()`.
-//! The controls keep their own state from one build to the next, so most of a UI needs
-//! no application state at all.  The [`layout`] demo is the clearest example: its
-//! property controls hold everything it shows.
+//! Retrace is an *out-of-order, immediate input* UI system.  A build procedure describes
+//! the whole UI every time it runs, and reads the user's input from the controls as it
+//! goes: an input's `value()`, a button's `is_clicked()`, a selection group's
+//! `has_selection()`.  The controls keep their own state from one build to the next, so
+//! most of a UI needs no application state at all.  The [`layout`] demo is the clearest
+//! example: its property controls hold everything it shows.  And it is *out-of-order*: a
+//! control can be built before what depends on it, even if that is shown first (see
+//! "Build order isn't render order", below).
 //!
 //! # Retrace for React developers
 //!

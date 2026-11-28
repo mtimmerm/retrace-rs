@@ -2,8 +2,9 @@
 
 A [Retrace] presenter for [ratatui] terminal user interfaces: applications describe
 their UI with Retrace build procedures, against the standard design system, and this
-crate presents it in the terminal, with widgets for the standard elements (buttons,
-inputs, selection groups, boxes, and more).
+crate presents it in the terminal.  It comes with a default component library:
+widgets for the standard elements (buttons, inputs, selection groups, boxes, and
+more).
 
 ```rust
 use std::error::Error;

@@ -203,7 +203,7 @@ fn PopupContent(element: ElementRef, window: WindowRef, assets: AssetsRef) -> El
     });
     // The window is a document of its own, which needs the assets installed in the
     // host too: the widgets in it are styled by the installed stylesheets, and custom
-    // elements, like a widget library's, are only defined in a document that loads
+    // elements, like a component library's, are only defined in a document that loads
     // their modules.  It is hidden until they have loaded, like the app's, and the
     // script that reveals it defines the function that takes the focus as the
     // application asks.

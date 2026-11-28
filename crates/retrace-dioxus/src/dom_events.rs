@@ -15,7 +15,7 @@
 //! `element` is the HTML element of a Retrace element, which has its
 //! [`ATTR_ELEMENT_ID`](crate::ATTR_ELEMENT_ID) attribute; the name is one that the
 //! element's renderer handles, with [`on_dom_event`](crate::DioxusElement::on_dom_event);
-//! and the value is a string, a number, a Boolean, or `null`.  A widget library
+//! and the value is a string, a number, a Boolean, or `null`.  A component library
 //! installs the script that listens for the events and reports them, with
 //! [`install_script`](crate::DioxusAppRegistration::install_script).  The function is
 //! defined once the document's app is mounted; before that, nothing is reported.

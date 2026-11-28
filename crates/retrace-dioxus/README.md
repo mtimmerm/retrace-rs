@@ -5,7 +5,7 @@ with Retrace build procedures, against the standard design system, and this crat
 presents it with Dioxus, on any platform that Dioxus supports.
 
 The presenter has no opinion about how elements look: it comes with layout containers,
-windows, and HTML's typographic elements, and a widget library, like
+windows, and HTML's typographic elements, and a component library, like
 [`retrace-dioxus-webawesome`], registers the widgets for the rest.  With the `codegen`
 feature, it also generates widgets' code from YAML mappings, which describe how an
 element is rendered as HTML elements and web components.

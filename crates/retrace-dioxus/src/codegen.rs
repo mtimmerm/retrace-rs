@@ -85,7 +85,7 @@ pub struct WidgetMapping {
     pub slots: IndexMap<String, SlotMapping>,
     /// The DOM events that the widget reports through the presenter's
     /// [DOM event channel](crate::dom_events), by the name they are reported with, as
-    /// in `value`: a widget library's script reports them for the HTML element whose
+    /// in `value`: a component library's script reports them for the HTML element whose
     /// `data-retrace-id` attribute is the element's ID (`[id]`).  Each must have a
     /// [`value`](EventMapping::value), and neither a [`when`](EventMapping::when) nor
     /// [`stop`](EventMapping::stop).
@@ -315,11 +315,11 @@ impl Error for MappingError {}
 //=============================================================================
 
 /// Generate the code of a widget from its mapping, `yaml` (see [`WidgetMapping`]): the
-/// source of the module `module` of a widget library, which defines constants for the
+/// source of the module `module` of a component library, which defines constants for the
 /// widget's styles, properties, and slots, the widget's renderer, `render_<module>`, and
 /// `register`, which registers the renderer for each of the widget's styles.
 ///
-/// `install_fn` is the path of the widget library's function that installs what a
+/// `install_fn` is the path of the component library's function that installs what a
 /// widget is made of, as in `crate::assets::install_component`: `register` calls it
 /// with the registration and each of the mapping's [`install`](WidgetMapping::install)
 /// names.
@@ -343,7 +343,7 @@ pub fn generate_widget(yaml: &str, module: &str, install_fn: &str) -> Result<Str
 
 /// Generate the module that contains the modules of generated widgets, `modules` (see
 /// [`generate_widget`]): it declares them, re-exports everything in them, and defines
-/// `register`, which registers all of them, in order.  A widget library declares it as
+/// `register`, which registers all of them, in order.  A component library declares it as
 /// a private module, and re-exports everything in it, so that the widgets' constants and
 /// renderers are its own, and calls its `register` from its own registration function.
 pub fn generate_widgets_module(modules: &[&str]) -> Result<String, MappingError> {

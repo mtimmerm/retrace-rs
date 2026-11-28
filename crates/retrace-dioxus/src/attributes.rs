@@ -1,7 +1,7 @@
 //! Passing an element's properties on to the attributes of an HTML element or a web
 //! component.
 //!
-//! A widget library's renderer reflects a component's configuration attributes as
+//! A component library's renderer reflects a component's configuration attributes as
 //! properties of its element, named in camel case (`mobileBreakpoint` for
 //! `mobile-breakpoint`), and passes each one that is set on to the attribute with these.
 //! An attribute whose property isn't set is left out, so the component's default

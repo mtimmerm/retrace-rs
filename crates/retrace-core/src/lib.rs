@@ -1,8 +1,12 @@
 //! # Retrace
 //!
-//! Retrace is an "immediate input" UI framework.  It combines the advantages of
-//! immediate-mode and retained-mode user interfaces in a way that works much like
-//! React, but without a virtual DOM or diffing of element trees.
+//! Retrace is an "out-of-order, immediate input" UI framework.  It combines the
+//! advantages of immediate-mode and retained-mode user interfaces in a way that works
+//! much like React, but without a virtual DOM or diffing of element trees.  An app
+//! doesn't write callbacks or event handlers: when it builds a control, it asks the
+//! control for its input.  And it doesn't keep its own copies of the state that the
+//! controls already hold: a site stays valid for the whole build, so it can build a
+//! control before what depends on it, and fill that in once it has read the control.
 //!
 //! - **Immediate mode** UIs are written as plain procedures that describe the whole
 //!   interface every frame.  They are simple to write, but the UI has no persistent

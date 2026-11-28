@@ -1,8 +1,10 @@
 # retrace-dioxus-webawesome
 
-[Web Awesome] widgets for [`retrace-dioxus`], the [Retrace] presenter for Dioxus: the
-standard Retrace elements, presented with Web Awesome's components, and with native
-form controls in Web Awesome's style.
+A component library of [Web Awesome] widgets for [`retrace-dioxus`], the [Retrace]
+presenter for Dioxus: the standard Retrace elements, presented with Web Awesome's
+components, and with native form controls in Web Awesome's style.  The widgets are
+generated from mappings, which describe how the elements are rendered as HTML elements
+and web components.
 
 ```rust,ignore
 let mut host = DioxusAppUiHost::new(errors);

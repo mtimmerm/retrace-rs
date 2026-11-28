@@ -2,7 +2,7 @@
 //!
 //! This crate presents the standard Retrace elements with [Web Awesome]'s web
 //! components, for the Dioxus presenter, [`retrace_dioxus`].  The presenter itself has
-//! no opinion about how elements look: an app chooses a widget library, like this one,
+//! no opinion about how elements look: an app chooses a component library, like this one,
 //! and registers its widgets with its host.
 //!
 //! ```no_run
