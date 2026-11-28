@@ -4203,7 +4203,7 @@ checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
 name = "retrace-core"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "bytemuck",
  "delegate-trait",
@@ -4212,7 +4212,7 @@ dependencies = [
 
 [[package]]
 name = "retrace-dioxus"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "delegate-trait",
  "dioxus",
@@ -4230,7 +4230,7 @@ dependencies = [
 
 [[package]]
 name = "retrace-dioxus-webawesome"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "delegate-trait",
  "dioxus",
@@ -4242,7 +4242,7 @@ dependencies = [
 
 [[package]]
 name = "retrace-ratatui"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "delegate-trait",
  "parking_lot",
