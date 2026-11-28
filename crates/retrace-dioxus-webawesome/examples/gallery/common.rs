@@ -98,6 +98,8 @@
 
 use std::sync::{Arc, Weak};
 
+use parking_lot::Mutex;
+
 use retrace_core::{
     ButtonControl, ComponentBase, ComponentImpl, DisplayControlExt, Fragment, InputControl,
     RwObservable, SelectionControl, SiteRef, StandardDS, StandardDSComponents, StandardDSProvider,
@@ -111,7 +113,7 @@ use retrace_dioxus_webawesome::{
     STRING_INPUT_STYLE_TEXT,
 };
 
-use crate::{GalleryAppInstance, demos};
+use crate::{GalleryAppInstance, categories};
 
 /// The design system the gallery is built with: the app's state, and its components.
 ///
@@ -162,7 +164,8 @@ impl GalleryDS {
     // method does: it places an instance of the component at a site, reusing the
     // instance already there.  The component's dependencies are the design system's.
 
-    /// The gallery app, showing demo number `initial` when it starts.
+    /// The gallery app, showing demo number `initial`, in navigation order, when it
+    /// starts.
     pub fn app(&self, site: SiteRef, initial: usize) {
         // The instance already at the site is reused, keeping its state, and reset so
         // that it is built again; otherwise a new one is made.  This is how a
@@ -174,9 +177,9 @@ impl GalleryDS {
                 let ds = self.this.upgrade().expect("the design system is alive");
                 GalleryAppInstance {
                     base: ComponentBase::new(ctx.clone()),
-                    demos: demos(&ds),
+                    categories: categories(&ds),
                     ds,
-                    initial,
+                    selected: Mutex::new(initial),
                 }
             },
         );

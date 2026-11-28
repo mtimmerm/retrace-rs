@@ -32,9 +32,31 @@
   padding: var(--wa-space-s);
 }
 
-/* The navigation's options, as wide as the navigation. */
-.gallery-nav wa-radio {
-  width: 100%;
+/*
+ * The navigation: its categories' headings, small and quiet, with space above all but
+ * the first, and the links to their demos, the one shown in the ordinary text color.
+ */
+.gallery-nav {
+  & h2 {
+    margin: var(--wa-space-m) 0 var(--wa-space-2xs);
+    color: var(--wa-color-text-quiet);
+    font-size: var(--wa-font-size-s);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  & h2:first-child {
+    margin-block-start: 0;
+  }
+}
+
+.gallery-nav-link {
+  text-decoration: none;
+}
+
+.gallery-nav-current {
+  color: var(--wa-color-text-normal);
+  font-weight: var(--wa-font-weight-semibold);
 }
 
 /* The loading demo's spinner, and its skeleton lines of different lengths. */
