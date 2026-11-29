@@ -1,0 +1,45 @@
+iface: selection+
+module_doc: "Radio groups: native radio buttons, in [Bulma's radio](https://bulma.io/documentation/form/radio/) style."
+doc: |-
+  Renders a selection group as a Bulma field of [radio buttons](crate::design_system::render_radio),
+  its options, in the same style, of which the user picks one: the `radio` style
+  ([`SELECTION_GROUP_STYLE_RADIO`]).  The radio buttons share a name that the group
+  provides, so that checking one unchecks the others, and the arrow keys move between
+  them.
+
+  The element's label slot is the field's label, above the radio buttons, which are in
+  a row, or in a column while the [`vertical`](RADIO_GROUP_PROP_VERTICAL) property is
+  set.  Its icon and description slots aren't shown.  The
+  [`class`](retrace_dioxus::PROP_CLASS) is the field's.
+install:
+  - bulma/form/checkbox-radio.scss
+  - bulma/form/tools.scss
+styles:
+  - radio
+prefix: RADIO_GROUP
+props:
+  PROP_CLASS:
+    name: class
+  PROP_VERTICAL:
+    name: vertical
+    doc: "The property for whether a group's radio buttons are in a column: a Boolean."
+provides:
+  # The name that the group's radio buttons share.
+  group: [concat, "retrace-", [id]]
+root:
+  tag: div
+  attributes:
+    class: ["...", field, [prop, PROP_CLASS]]
+    role: radiogroup
+  content:
+    - tag: p
+      when: [has, label]
+      attributes:
+        class: label
+      content:
+        - slot: label
+    - tag: div
+      attributes:
+        class: ["...", control, radios, [if, [prop, PROP_VERTICAL], retrace-vertical]]
+      content:
+        - slot: ""

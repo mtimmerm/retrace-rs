@@ -133,17 +133,26 @@ pub fn css_length(value: &PropValue<'_>) -> PropValue<'static> {
     }
 }
 
+/// `value` as a number: a number, or a string of one; `None` for anything else.
+pub fn number_of(value: &PropValue<'_>) -> Option<f64> {
+    value
+        .as_number()
+        .or_else(|| value.as_str().and_then(|text| text.trim().parse().ok()))
+}
+
 /// The sum of `values`, which are numbers, or strings of them; null if any isn't.
 pub fn sum(values: &[PropValue<'_>]) -> PropValue<'static> {
     values
         .iter()
-        .map(|value| {
-            value
-                .as_number()
-                .or_else(|| value.as_str().and_then(|text| text.trim().parse().ok()))
-        })
+        .map(number_of)
         .sum::<Option<f64>>()
         .map_or(PropValue::Null, PropValue::Number)
+}
+
+/// Whether `a` is less than `b`, which are numbers, or strings of them; false if either
+/// isn't.
+pub fn less_than(a: &PropValue<'_>, b: &PropValue<'_>) -> bool {
+    matches!((number_of(a), number_of(b)), (Some(a), Some(b)) if a < b)
 }
 
 /// The first of `values` that is [truthy], or null if none is.

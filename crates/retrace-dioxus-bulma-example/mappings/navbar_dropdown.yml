@@ -1,0 +1,76 @@
+iface: expander
+module_doc: "Navbar dropdowns: the dropdown menus of [Bulma's navbar](https://bulma.io/documentation/components/navbar/)s."
+doc: |-
+  Renders an expander as a dropdown menu of a [navbar](crate::design_system::render_navbar):
+  an item with Bulma's `has-dropdown` class, whose link, the element's label slot, the
+  user clicks to expand or collapse it, and whose dropdown, below it, is its main slot,
+  shown while it is expanded: the `navbar` style ([`EXPANDER_STYLE_NAVBAR`]).  The
+  dropdown's items are usually [links](crate::design_system::render_navbar_link).  The
+  description slot isn't shown.
+
+  The [`NAVBAR_DROPDOWN_PROP_RIGHT`] property is Bulma's class for it, and the
+  [`class`](retrace_dioxus::PROP_CLASS) is the item's.
+
+  Clicking the link, or Space while it has the focus, reports the user's expanding or
+  collapsing the dropdown, when the application listens for them.  It is disabled when
+  its element isn't enabled.  It reports the focus coming and going when the
+  application listens for them, and takes the focus when the application asks it to.
+focusable: true
+install:
+  - bulma/components/navbar.scss
+styles:
+  - navbar
+prefix: NAVBAR_DROPDOWN
+props:
+  PROP_CLASS:
+    name: class
+  PROP_EXPANDED:
+    name: expanded
+  PROP_RIGHT:
+    name: right
+    doc: "The property for whether a dropdown lines up with its link's right side: a Boolean."
+enable_prop: enabled
+root:
+  tag: div
+  attributes:
+    class: ["...", navbar-item, has-dropdown, [if, [prop, PROP_EXPANDED], is-active], [prop, PROP_CLASS]]
+  content:
+    - tag: a
+      attributes:
+        data-retrace-id: [id]
+        role: button
+        href: [if, [enabled], "#"]
+        aria-disabled: [if, [not, [enabled]], "true"]
+        class: navbar-link
+        aria-expanded: [bool, [prop, PROP_EXPANDED]]
+      events:
+        # The inert `#` is never followed.
+        click:
+          prevent: true
+          when: [enabled]
+          stop: true
+          computed: [not, [prop, PROP_EXPANDED]]
+          send_event: "+"
+          send_unchecked: "-"
+          set_prop: PROP_EXPANDED
+        # A link is clicked by Enter, but not by Space, as a button is.
+        keydown:
+          key: " "
+          prevent: true
+          when: [enabled]
+          stop: true
+          computed: [not, [prop, PROP_EXPANDED]]
+          send_event: "+"
+          send_unchecked: "-"
+          set_prop: PROP_EXPANDED
+        focus:
+          send_event: "f+"
+        blur:
+          send_event: "f-"
+      content:
+        - slot: label
+    - tag: div
+      attributes:
+        class: ["...", navbar-dropdown, [if, [prop, PROP_RIGHT], is-right]]
+      content:
+        - slot: ""

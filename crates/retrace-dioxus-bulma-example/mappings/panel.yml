@@ -1,0 +1,34 @@
+iface: button+
+module_doc: "Panels: [Bulma's panel](https://bulma.io/documentation/components/panel/)s."
+doc: |-
+  Renders a button group as Bulma's `panel`: a box with a heading, the element's label
+  slot, above a list of [blocks](crate::design_system::render_panel_block), its
+  buttons, in the same style: the `panel` style ([`BUTTON_GROUP_STYLE_PANEL`]).  The
+  heading isn't shown when the label slot is empty; the icon and description slots
+  aren't shown.  The [`PANEL_PROP_COLOR`] property is Bulma's class for the heading's
+  color, and the [`class`](retrace_dioxus::PROP_CLASS) is the `<nav>`'s.
+install:
+  - bulma/components/panel.scss
+styles:
+  - panel
+prefix: PANEL
+props:
+  PROP_CLASS:
+    name: class
+  PROP_COLOR:
+    name: color
+    doc: |-
+      The property for a panel's color: one of Bulma's, as the buttons' are, like
+      `primary`.  Without one, the panel is in Bulma's default color.
+root:
+  tag: nav
+  attributes:
+    class: ["...", panel, [if, [prop, PROP_COLOR], [concat, "is-", [prop, PROP_COLOR]]], [prop, PROP_CLASS]]
+  content:
+    - tag: p
+      when: [has, label]
+      attributes:
+        class: panel-heading
+      content:
+        - slot: label
+    - slot: ""

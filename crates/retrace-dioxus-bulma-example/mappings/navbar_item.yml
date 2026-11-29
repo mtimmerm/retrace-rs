@@ -1,0 +1,22 @@
+iface: container
+module_doc: "Navbar items: the items of [Bulma's navbar](https://bulma.io/documentation/components/navbar/)s that aren't links."
+doc: |-
+  Renders a container as an item of a [navbar](crate::design_system::render_navbar): a
+  `<div>` with Bulma's `navbar-item` class, for content that isn't a link, like the
+  app's name in the brand, or a button: the `navbar-item` style
+  ([`CONTAINER_STYLE_NAVBAR_ITEM`]).  The [`class`](retrace_dioxus::PROP_CLASS) is the
+  `<div>`'s.
+install:
+  - bulma/components/navbar.scss
+styles:
+  - navbar-item
+prefix: NAVBAR_ITEM
+props:
+  PROP_CLASS:
+    name: class
+root:
+  tag: div
+  attributes:
+    class: ["...", navbar-item, [prop, PROP_CLASS]]
+  content:
+    - slot: ""

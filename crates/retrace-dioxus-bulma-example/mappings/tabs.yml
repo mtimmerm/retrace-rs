@@ -1,0 +1,56 @@
+iface: selection+
+module_doc: "Tabs: [Bulma's tabs](https://bulma.io/documentation/components/tabs/)."
+doc: |-
+  Renders a selection group as Bulma's `tabs`: a row of [tabs](crate::design_system::render_tab),
+  its options, in the same style, of which the user picks one: the `tabs` style
+  ([`SELECTION_GROUP_STYLE_TABS`]).  The tabs have no panels: what the selected tab
+  shows is up to the application, which can show it with a `select` on the selection,
+  say.
+
+  The element's label slot's text is the tabs' `aria-label`, which assistive
+  technologies read as what they are; its icon and description slots aren't shown.
+  The [`TABS_PROP_LOOK`], [`TABS_PROP_ALIGNMENT`], [`TABS_PROP_SIZE`], and
+  [`TABS_PROP_FULL_WIDTH`] properties are Bulma's classes for them, and the
+  [`class`](retrace_dioxus::PROP_CLASS) is the `<div>`'s.
+install:
+  - bulma/components/tabs.scss
+styles:
+  - tabs
+prefix: TABS
+props:
+  PROP_CLASS:
+    name: class
+  PROP_LOOK:
+    name: look
+    doc: |-
+      The property for how tabs look: `line` (the default), a line under them, `boxed`,
+      `toggle`, joined buttons, or `toggle-rounded`, with rounded ends.
+  PROP_ALIGNMENT:
+    name: alignment
+    doc: "The property for where tabs are: `left` (the default), `centered`, or `right`."
+  PROP_SIZE:
+    name: size
+    doc: |-
+      The property for the tabs' size: `small`, `normal` (the default), `medium`, or
+      `large`.
+  PROP_FULL_WIDTH:
+    name: fullWidth
+    doc: "The property for whether tabs take the whole width, sharing it: a Boolean."
+root:
+  tag: div
+  attributes:
+    class:
+      - "..."
+      - tabs
+      - [match, [prop, PROP_LOOK], boxed, is-boxed, toggle, is-toggle, toggle-rounded, "is-toggle is-toggle-rounded"]
+      - [match, [prop, PROP_ALIGNMENT], centered, is-centered, right, is-right]
+      - [match, [prop, PROP_SIZE], small, is-small, medium, is-medium, large, is-large]
+      - [if, [prop, PROP_FULL_WIDTH], is-fullwidth]
+      - [prop, PROP_CLASS]
+  content:
+    - tag: ul
+      attributes:
+        role: tablist
+        aria-label: [slot, label]
+      content:
+        - slot: ""

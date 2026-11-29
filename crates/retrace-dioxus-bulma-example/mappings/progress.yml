@@ -1,0 +1,58 @@
+iface: numberFormatter
+module_doc: "Progress bars: native `<progress>`es, in [Bulma's progress bar](https://bulma.io/documentation/elements/progress/) style."
+doc: |-
+  Renders a number formatter as Bulma's `progress` bar: a native `<progress>`, filled
+  in proportion to its element's value, out of its [`max`](PROGRESS_PROP_MAX), 100 by
+  default.  Without a value, it shows that progress is being made, but not how much.
+  The style is `progress`, in Bulma's default color, or `progress` and a color, separated
+  by a hyphen, as in `progress-primary` ([`NUMBER_FORMATTER_STYLE_PROGRESS_PRIMARY`]): see
+  [`PROGRESS_STYLES`].
+
+  The bar's text, which a browser that can't draw it shows, is the value, as a
+  percentage.  The [`PROGRESS_PROP_SIZE`] property is Bulma's class for it, and the
+  [`class`](retrace_dioxus::PROP_CLASS) is the `<progress>`'s.
+install:
+  - bulma/elements/progress.scss
+styles:
+  - progress
+style_prefix: progress
+style_dimensions:
+  # Each color, with its Bulma class.
+  COLORS:
+    white: is-white
+    light: is-light
+    dark: is-dark
+    black: is-black
+    text: is-text
+    primary: is-primary
+    info: is-info
+    success: is-success
+    warning: is-warning
+    danger: is-danger
+prefix: PROGRESS
+props:
+  PROP_CLASS:
+    name: class
+  PROP_VALUE:
+    name: value
+  PROP_MAX:
+    name: max
+    doc: "The property for the value of a full progress bar: 100 by default."
+  PROP_SIZE:
+    name: size
+    doc: |-
+      The property for a progress bar's size: `small`, `normal` (the default),
+      `medium`, or `large`.
+root:
+  tag: progress
+  attributes:
+    class:
+      - "..."
+      - progress
+      - [dimension, COLORS]
+      - [match, [prop, PROP_SIZE], small, is-small, medium, is-medium, large, is-large]
+      - [prop, PROP_CLASS]
+    value: [prop, PROP_VALUE]
+    max: [or, [prop, PROP_MAX], 100]
+  content:
+    - text: [prop, PROP_VALUE]

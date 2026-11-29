@@ -1,0 +1,20 @@
+iface: container
+module_doc: "Blocks: [Bulma's block](https://bulma.io/documentation/elements/block/)s."
+doc: |-
+  Renders a container as Bulma's `block`: a `<div>` that spaces itself from the block
+  after it, with Bulma's block spacing: the `block` style ([`CONTAINER_STYLE_BLOCK`]).
+  The [`class`](retrace_dioxus::PROP_CLASS) is the `<div>`'s.
+install:
+  - bulma/elements/block.scss
+styles:
+  - block
+prefix: BLOCK
+props:
+  PROP_CLASS:
+    name: class
+root:
+  tag: div
+  attributes:
+    class: ["...", block, [prop, PROP_CLASS]]
+  content:
+    - slot: ""

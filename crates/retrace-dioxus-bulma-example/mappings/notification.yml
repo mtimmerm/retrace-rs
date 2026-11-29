@@ -1,0 +1,51 @@
+iface: container
+module_doc: "Notifications: [Bulma's notification](https://bulma.io/documentation/elements/notification/)s."
+doc: |-
+  Renders a container as Bulma's `notification`: a colored block that tells the user
+  something, with its content, and a [delete](crate::design_system::render_delete)
+  button, in its [`delete`](NOTIFICATION_SLOT_DELETE) slot, in its corner.
+  The style is `notification`, in Bulma's default color, or `notification` and a color, separated
+  by a hyphen, as in `notification-primary` ([`CONTAINER_STYLE_NOTIFICATION_PRIMARY`]): see
+  [`NOTIFICATION_STYLES`].
+
+  The [`NOTIFICATION_PROP_LIGHT`] property is Bulma's class for a softer version of the
+  color, and the [`class`](retrace_dioxus::PROP_CLASS) is the notification's.
+install:
+  - bulma/elements/notification.scss
+styles:
+  - notification
+style_prefix: notification
+style_dimensions:
+  # Each color, with its Bulma class.
+  COLORS:
+    white: is-white
+    light: is-light
+    dark: is-dark
+    black: is-black
+    text: is-text
+    primary: is-primary
+    info: is-info
+    success: is-success
+    warning: is-warning
+    danger: is-danger
+prefix: NOTIFICATION
+props:
+  PROP_CLASS:
+    name: class
+  PROP_LIGHT:
+    name: light
+    doc: "The property for whether a notification is in a softer version of its color: a Boolean."
+slots:
+  SLOT_MAIN:
+    name: ""
+    doc: "the notification's content."
+  SLOT_DELETE:
+    name: delete
+    doc: "a delete button, which Bulma puts in the notification's top right corner."
+root:
+  tag: div
+  attributes:
+    class: ["...", notification, [dimension, COLORS], [if, [prop, PROP_LIGHT], is-light], [prop, PROP_CLASS]]
+  content:
+    - slot: SLOT_DELETE
+    - slot: SLOT_MAIN

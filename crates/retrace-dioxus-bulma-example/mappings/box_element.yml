@@ -1,0 +1,20 @@
+iface: container
+module_doc: "Boxes: [Bulma's box](https://bulma.io/documentation/elements/box/)es."
+doc: |-
+  Renders a container as Bulma's `box`: a white (or, in the dark theme, dark) box with
+  a shadow, rounded corners, and padding, around its content: the `box` style
+  ([`CONTAINER_STYLE_BOX`]).  The [`class`](retrace_dioxus::PROP_CLASS) is the box's.
+install:
+  - bulma/elements/box.scss
+styles:
+  - box
+prefix: BOX
+props:
+  PROP_CLASS:
+    name: class
+root:
+  tag: div
+  attributes:
+    class: ["...", box, [prop, PROP_CLASS]]
+  content:
+    - slot: ""

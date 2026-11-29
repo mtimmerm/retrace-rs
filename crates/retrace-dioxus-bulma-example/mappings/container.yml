@@ -1,0 +1,28 @@
+iface: container
+module_doc: "Containers: [Bulma's container](https://bulma.io/documentation/layout/container/)s."
+doc: |-
+  Renders a container as Bulma's `container`: a `<div>` that centers its content
+  horizontally, no wider than a breakpoint's width: the `container` style
+  ([`CONTAINER_STYLE_CONTAINER`]).  The [`CONTAINER_PROP_WIDTH`] property is Bulma's
+  class for it, and the [`class`](retrace_dioxus::PROP_CLASS) is the `<div>`'s.
+install:
+  - bulma/layout/container.scss
+styles:
+  - container
+prefix: CONTAINER
+props:
+  PROP_CLASS:
+    name: class
+  PROP_WIDTH:
+    name: width
+    doc: |-
+      The property for a container's width: Bulma's, `widescreen` or `fullhd`, full
+      width below that breakpoint, `max-tablet`, `max-desktop`, or `max-widescreen`, no
+      wider than that breakpoint's container, or `fluid`, full width with margins.  By
+      default, it is as wide as the breakpoint the window is at allows.
+root:
+  tag: div
+  attributes:
+    class: ["...", container, [if, [prop, PROP_WIDTH], [concat, "is-", [prop, PROP_WIDTH]]], [prop, PROP_CLASS]]
+  content:
+    - slot: ""

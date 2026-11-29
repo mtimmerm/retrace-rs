@@ -1,0 +1,55 @@
+iface: button
+module_doc: "Delete buttons: [Bulma's delete](https://bulma.io/documentation/elements/delete/) buttons."
+doc: |-
+  Renders a button as Bulma's `delete`: a native `<button>` that is a small round
+  button with a cross, for removing or closing something, like a notification: the
+  `delete` style ([`BUTTON_STYLE_DELETE`]).
+
+  It shows no label: the text of the element's label slot is the button's
+  `aria-label`, which assistive technologies read as what it does (elements in the
+  slot are left out), and its icon, badge, and description slots aren't shown.  The
+  [`DELETE_PROP_SIZE`] property is Bulma's class for it, and the
+  [`class`](retrace_dioxus::PROP_CLASS) is the `<button>`'s.
+
+  The button is disabled when its element isn't enabled, or when the application
+  doesn't listen for its clicks.  It reports clicks, and the focus coming and going,
+  when the application listens for them, and takes the focus when the application asks
+  it to.
+focusable: true
+install:
+  - bulma/elements/delete.scss
+styles:
+  - delete
+prefix: DELETE
+props:
+  PROP_CLASS:
+    name: class
+  PROP_SIZE:
+    name: size
+    doc: |-
+      The property for a delete button's size: `small`, `normal` (the default),
+      `medium`, or `large`.
+enable_prop: enabled
+enable_listeners:
+  - c
+root:
+  tag: button
+  attributes:
+    data-retrace-id: [id]
+    type: button
+    class:
+      - "..."
+      - delete
+      - [match, [prop, PROP_SIZE], small, is-small, medium, is-medium, large, is-large]
+      - [prop, PROP_CLASS]
+    aria-label: [slot, label]
+    disabled: [not, [enabled]]
+  events:
+    click:
+      when: [enabled]
+      stop: true
+      send_event: c
+    focus:
+      send_event: "f+"
+    blur:
+      send_event: "f-"

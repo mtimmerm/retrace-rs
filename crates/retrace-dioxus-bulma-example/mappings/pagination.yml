@@ -1,0 +1,215 @@
+iface: pagenum
+module_doc: "Pagination: [Bulma's pagination](https://bulma.io/documentation/components/pagination/)."
+doc: |-
+  Renders a page number element as its current page, with Bulma's `pagination` below
+  it: the `pagination` style ([`PAGE_NUM_STYLE_PAGINATION`]).  The pagination has
+  buttons for the previous and next pages, and links to the first and last pages, and
+  the pages either side of the current one, with ellipses for the pages between them.
+  The element's page numbers are zero-based, but the pagination shows them starting
+  with 1.  Its previous and next page slots aren't shown.
+
+  The previous and next buttons' text is the [`PAGINATION_PROP_PREVIOUS_TEXT`] and
+  [`PAGINATION_PROP_NEXT_TEXT`] properties, "Previous" and "Next" by default.  The
+  [`PAGINATION_PROP_ALIGNMENT`], [`PAGINATION_PROP_SIZE`], and
+  [`PAGINATION_PROP_ROUNDED`] properties are Bulma's classes for them, and the
+  [`class`](retrace_dioxus::PROP_CLASS) is the `<div>`'s that holds the page and the
+  pagination.
+
+  Clicking a link, or the previous or next button, reports the page it goes to, when
+  the application listens for it, rather than going anywhere.  The pagination is
+  disabled when its element isn't enabled.
+install:
+  - bulma/components/pagination.scss
+styles:
+  - pagination
+prefix: PAGINATION
+props:
+  PROP_CLASS:
+    name: class
+  PROP_PAGE_COUNT:
+    name: pageCount
+  PROP_PAGE_NUMBER:
+    name: pageNumber
+  PROP_PREVIOUS_TEXT:
+    name: previousText
+    doc: "The property for the text of a pagination's previous button: \"Previous\" by default."
+  PROP_NEXT_TEXT:
+    name: nextText
+    doc: "The property for the text of a pagination's next button: \"Next\" by default."
+  PROP_ALIGNMENT:
+    name: alignment
+    doc: |-
+      The property for where a pagination's links are: `left` (the default), between
+      the buttons, `centered`, or `right`.
+  PROP_SIZE:
+    name: size
+    doc: |-
+      The property for a pagination's size: `small`, `normal` (the default), `medium`,
+      or `large`.
+  PROP_ROUNDED:
+    name: rounded
+    doc: "The property for whether a pagination's buttons and links have rounded ends: a Boolean."
+enable_prop: enabled
+root:
+  tag: div
+  attributes:
+    # The `retrace-pagination` class is the app's stylesheet's.
+    class: ["...", retrace-pagination, [prop, PROP_CLASS]]
+  content:
+    - slot: currentPage
+    - tag: nav
+      attributes:
+        class:
+          - "..."
+          - pagination
+          - [match, [prop, PROP_ALIGNMENT], centered, is-centered, right, is-right]
+          - [match, [prop, PROP_SIZE], small, is-small, medium, is-medium, large, is-large]
+          - [if, [prop, PROP_ROUNDED], is-rounded]
+        role: navigation
+        aria-label: pagination
+        data-retrace-id: [id]
+      content:
+        - tag: a
+          attributes:
+            class: ["...", pagination-previous, [if, [not, [lt, 0, [prop, PROP_PAGE_NUMBER]]], is-disabled]]
+            role: button
+            href: [if, [and, [enabled], [lt, 0, [prop, PROP_PAGE_NUMBER]]], "#"]
+            aria-disabled: [if, [not, [and, [enabled], [lt, 0, [prop, PROP_PAGE_NUMBER]]]], "true"]
+          events:
+            # The inert `#` is never followed.
+            click:
+              prevent: true
+              when: [and, [enabled], [lt, 0, [prop, PROP_PAGE_NUMBER]]]
+              stop: true
+              computed: [add, [prop, PROP_PAGE_NUMBER], -1]
+              send_value: "="
+              set_prop: PROP_PAGE_NUMBER
+          content:
+            - text: [or, [prop, PROP_PREVIOUS_TEXT], Previous]
+        - tag: a
+          attributes:
+            class: ["...", pagination-next, [if, [not, [lt, [add, [prop, PROP_PAGE_NUMBER], 1], [prop, PROP_PAGE_COUNT]]], is-disabled]]
+            role: button
+            href: [if, [and, [enabled], [lt, [add, [prop, PROP_PAGE_NUMBER], 1], [prop, PROP_PAGE_COUNT]]], "#"]
+            aria-disabled: [if, [not, [and, [enabled], [lt, [add, [prop, PROP_PAGE_NUMBER], 1], [prop, PROP_PAGE_COUNT]]]], "true"]
+          events:
+            # The inert `#` is never followed.
+            click:
+              prevent: true
+              when: [and, [enabled], [lt, [add, [prop, PROP_PAGE_NUMBER], 1], [prop, PROP_PAGE_COUNT]]]
+              stop: true
+              computed: [add, [prop, PROP_PAGE_NUMBER], 1]
+              send_value: "="
+              set_prop: PROP_PAGE_NUMBER
+          content:
+            - text: [or, [prop, PROP_NEXT_TEXT], Next]
+        - tag: ul
+          attributes:
+            class: pagination-list
+          content:
+            - tag: li
+              when: [lt, 0, [prop, PROP_PAGE_NUMBER]]
+              content:
+                - tag: a
+                  attributes:
+                    class: pagination-link
+                    role: button
+                    href: [if, [enabled], "#"]
+                    aria-label: [concat, "Go to page ", 1]
+                  events:
+                    # The inert `#` is never followed.
+                    click:
+                      prevent: true
+                      when: [enabled]
+                      stop: true
+                      computed: 0
+                      send_value: "="
+                      set_prop: PROP_PAGE_NUMBER
+                  content:
+                    - text: 1
+            - tag: li
+              when: [lt, 2, [prop, PROP_PAGE_NUMBER]]
+              content:
+                - tag: span
+                  attributes:
+                    class: pagination-ellipsis
+                  content:
+                    - text: "…"
+            - tag: li
+              when: [lt, 1, [prop, PROP_PAGE_NUMBER]]
+              content:
+                - tag: a
+                  attributes:
+                    class: pagination-link
+                    role: button
+                    href: [if, [enabled], "#"]
+                    aria-label: [concat, "Go to page ", [prop, PROP_PAGE_NUMBER]]
+                  events:
+                    # The inert `#` is never followed.
+                    click:
+                      prevent: true
+                      when: [enabled]
+                      stop: true
+                      computed: [add, [prop, PROP_PAGE_NUMBER], -1]
+                      send_value: "="
+                      set_prop: PROP_PAGE_NUMBER
+                  content:
+                    - text: [prop, PROP_PAGE_NUMBER]
+            # The current page, which isn't a link.
+            - tag: li
+              content:
+                - tag: a
+                  attributes:
+                    class: "pagination-link is-current"
+                    aria-current: page
+                    aria-label: [concat, "Page ", [add, [prop, PROP_PAGE_NUMBER], 1]]
+                  content:
+                    - text: [add, [prop, PROP_PAGE_NUMBER], 1]
+            - tag: li
+              when: [lt, [add, [prop, PROP_PAGE_NUMBER], 2], [prop, PROP_PAGE_COUNT]]
+              content:
+                - tag: a
+                  attributes:
+                    class: pagination-link
+                    role: button
+                    href: [if, [enabled], "#"]
+                    aria-label: [concat, "Go to page ", [add, [prop, PROP_PAGE_NUMBER], 2]]
+                  events:
+                    # The inert `#` is never followed.
+                    click:
+                      prevent: true
+                      when: [enabled]
+                      stop: true
+                      computed: [add, [prop, PROP_PAGE_NUMBER], 1]
+                      send_value: "="
+                      set_prop: PROP_PAGE_NUMBER
+                  content:
+                    - text: [add, [prop, PROP_PAGE_NUMBER], 2]
+            - tag: li
+              when: [lt, [add, [prop, PROP_PAGE_NUMBER], 3], [prop, PROP_PAGE_COUNT]]
+              content:
+                - tag: span
+                  attributes:
+                    class: pagination-ellipsis
+                  content:
+                    - text: "…"
+            - tag: li
+              when: [lt, [add, [prop, PROP_PAGE_NUMBER], 1], [prop, PROP_PAGE_COUNT]]
+              content:
+                - tag: a
+                  attributes:
+                    class: pagination-link
+                    role: button
+                    href: [if, [enabled], "#"]
+                    aria-label: [concat, "Go to page ", [prop, PROP_PAGE_COUNT]]
+                  events:
+                    # The inert `#` is never followed.
+                    click:
+                      prevent: true
+                      when: [enabled]
+                      stop: true
+                      computed: [add, [prop, PROP_PAGE_COUNT], -1]
+                      send_value: "="
+                      set_prop: PROP_PAGE_NUMBER
+                  content:
+                    - text: [prop, PROP_PAGE_COUNT]

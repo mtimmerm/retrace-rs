@@ -1,0 +1,58 @@
+iface: selection
+module_doc: "Radio buttons: native `<input type=\"radio\">`s, in [Bulma's radio](https://bulma.io/documentation/form/radio/) style."
+doc: |-
+  Renders an option of a selection group as a native `<input type="radio">`, in a
+  `<label>` with Bulma's `radio` class, with the element's icon and label slots after
+  it, in a [radio group](crate::design_system::render_radio_group): the `radio` style
+  ([`SELECTION_STYLE_RADIO`]).  The radio button is checked when its element's value is
+  `true`.  The text of its description slot is its title, which assistive technologies
+  read as its description (and which shows as a tooltip): elements in the slot are left
+  out.  Its help and error slots aren't shown.  The
+  [`class`](retrace_dioxus::PROP_CLASS) is the `<label>`'s.
+
+  The radio button reports the user's checking it when the application listens for it.
+  It is disabled when its element isn't enabled.  It reports the focus coming and going
+  when the application listens for them, and takes the focus when the application asks
+  it to.
+focusable: true
+install:
+  - bulma/form/checkbox-radio.scss
+styles:
+  - radio
+prefix: RADIO
+props:
+  PROP_CLASS:
+    name: class
+  PROP_ID:
+    name: id
+  PROP_VALUE:
+    name: value
+enable_prop: enabled
+root:
+  tag: label
+  attributes:
+    class: ["...", radio, [prop, PROP_CLASS]]
+  content:
+    - tag: input
+      attributes:
+        data-retrace-id: [id]
+        type: radio
+        name: [context, group]
+        value: [prop, PROP_ID]
+        checked: [bool, [prop, PROP_VALUE]]
+        title: [slot, description]
+        disabled: [not, [enabled]]
+      events:
+        # A radio button only changes when it is checked.
+        change:
+          value: checked
+          send_value: "="
+          set_prop: PROP_VALUE
+        focus:
+          send_event: "f+"
+        blur:
+          send_event: "f-"
+    # Bulma spaces the button and its label with a space, as in its examples.
+    - text: " "
+    - slot: icon
+    - slot: label

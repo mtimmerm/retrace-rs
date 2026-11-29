@@ -1,0 +1,37 @@
+iface: expander
+module_doc: "Modals: [Bulma's modal](https://bulma.io/documentation/components/modal/)s."
+doc: |-
+  Renders an expander as Bulma's `modal`: its main slot's content, in front of the
+  window, over a dark background that hides everything else, shown while the element
+  is expanded: the `modal` style ([`EXPANDER_STYLE_MODAL`]).  The content is usually a
+  [box](crate::design_system::render_box_element), or a [card](crate::design_system::render_card).
+
+  Only the application opens and closes it: the modal has no button for the user to
+  close it with, and its label and description slots aren't shown.  The
+  [`class`](retrace_dioxus::PROP_CLASS) is the modal's.
+install:
+  - bulma/components/modal.scss
+styles:
+  - modal
+prefix: MODAL
+props:
+  PROP_CLASS:
+    name: class
+  PROP_EXPANDED:
+    name: expanded
+root:
+  tag: div
+  attributes:
+    class: ["...", modal, [if, [prop, PROP_EXPANDED], is-active], [prop, PROP_CLASS]]
+    role: dialog
+    aria-modal: "true"
+    aria-hidden: [if, [not, [prop, PROP_EXPANDED]], "true"]
+  content:
+    - tag: div
+      attributes:
+        class: modal-background
+    - tag: div
+      attributes:
+        class: modal-content
+      content:
+        - slot: ""

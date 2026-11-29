@@ -252,6 +252,12 @@ pub struct EventMapping {
     /// [`checked`](EventValue::Checked); for a reported DOM event, the value reported.
     /// An event whose value isn't one is ignored.
     pub value: Option<EventValue>,
+    /// For an HTML event, instead of a [`value`](Self::value) read from it: its value,
+    /// computed when the element was last rendered, as in `[not, [prop, PROP_EXPANDED]]`,
+    /// which toggles an expander, or `[add, [prop, PROP_PAGE_NUMBER], 1]`, the next page.
+    /// It is [truthy](crate::truthy) or not for
+    /// [`send_unchecked`](Self::send_unchecked).
+    pub computed: Option<ValueExpression>,
     /// The input event that is sent to the application, as in `c`: with
     /// [`send_unchecked`](Self::send_unchecked), only when the value is `true`.
     pub send_event: Option<String>,
@@ -310,6 +316,7 @@ pub enum EventValue {
 /// | `[and, X...]` | Whether every value is truthy. |
 /// | `[or, X...]` | The first truthy value; null if none is. |
 /// | `[eq, X, Y]` | Whether the values have the same text. |
+/// | `[lt, X, Y]` | Whether `X` is less than `Y`, which are numbers, or strings of them; false if either isn't. |
 /// | `[match, X, K, V..., D]` | The value `V` after the literal `K` that is the text of `X`, or else the default `D`, or null without one. |
 /// | `[flag, X]` | An empty string if `X` is truthy, and otherwise null: for a web component's boolean attribute, which is on whenever it is present. |
 ///
@@ -423,10 +430,19 @@ pub fn generate_widgets_module(modules: &[&str]) -> Result<String, MappingError>
 
 /// Fail unless `module` can be a module's name: a Rust identifier in snake case.
 fn check_module_name(module: &str) -> Result<(), MappingError> {
-    let valid = module
-        .chars()
-        .next()
-        .is_some_and(|c| c.is_ascii_lowercase() || c == '_')
+    /// Rust's keywords, strict and reserved, which can't be a module's name.
+    const KEYWORDS: &[&str] = &[
+        "as", "break", "const", "continue", "crate", "else", "enum", "extern", "false", "fn",
+        "for", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub", "ref",
+        "return", "self", "static", "struct", "super", "trait", "true", "type", "unsafe", "use",
+        "where", "while", "async", "await", "dyn", "abstract", "become", "box", "do", "final",
+        "gen", "macro", "override", "priv", "typeof", "unsized", "virtual", "yield", "try",
+    ];
+    let valid = !KEYWORDS.contains(&module)
+        && module
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_lowercase() || c == '_')
         && module
             .chars()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
@@ -434,7 +450,8 @@ fn check_module_name(module: &str) -> Result<(), MappingError> {
         Ok(())
     } else {
         Err(MappingError(format!(
-            "`{module}` can't be a module's name: it must be a Rust identifier in snake case"
+            "`{module}` can't be a module's name: it must be a Rust identifier in snake case, \
+             and not a keyword"
         )))
     }
 }
@@ -972,6 +989,11 @@ impl<'a> Generator<'a> {
                 "if {} {{ {VALUE}::from(\"\") }} else {{ {VALUE}::Null }}",
                 self.test(&args[0])?
             )),
+            "lt" if args.len() == 2 => Compiled::Bool(format!(
+                "retrace_dioxus::less_than(&{}, &{})",
+                self.expression(&args[0])?,
+                self.expression(&args[1])?
+            )),
             "eq" if args.len() == 2 => Compiled::Bool(format!(
                 "retrace_dioxus::text_of(&{}) == retrace_dioxus::text_of(&{})",
                 self.expression(&args[0])?,
@@ -1038,17 +1060,27 @@ impl<'a> Generator<'a> {
                 || report.stop
                 || report.prevent
                 || report.key.is_some()
+                || report.computed.is_some()
             {
                 return Err(self.error(&format!(
                     "reports `{name}` without a value, or with `when`, `stop`, `prevent`, \
-                     or `key`"
+                     `key`, or `computed`"
                 )));
             }
             let _ = writeln!(
                 reports,
                 "    element.on_dom_event({name:?}, |element, value| {{"
             );
-            self.input(&mut reports, "        ", "element", name, report, false, "")?;
+            self.input(
+                &mut reports,
+                "        ",
+                "element",
+                name,
+                report,
+                false,
+                "",
+                None,
+            )?;
             reports.push_str("    });\n");
         }
         if (m.focusable || !m.reports.is_empty()) && !has_id(&m.root) {
@@ -1159,9 +1191,23 @@ impl<'a> Generator<'a> {
         mapping: &EventMapping,
         html: bool,
         guard: &str,
+        computed: Option<&str>,
     ) -> Result<(), MappingError> {
         if mapping.send_event.is_none() && mapping.send_value.is_none() {
             return Err(self.error(&format!("reports `{name}` as nothing")));
+        }
+        if let Some(local) = computed {
+            if mapping.value.is_some() {
+                return Err(self.error(&format!(
+                    "reports `{name}` with both a `value` and a `computed` value"
+                )));
+            }
+            // The value computed when the element was rendered, for each event.
+            let _ = writeln!(out, "{indent}let value = {local}.clone();");
+            if mapping.send_unchecked.is_some() {
+                let _ = writeln!(out, "{indent}let checked = retrace_dioxus::truthy(&value);");
+            }
+            return self.send(out, indent, element, mapping, guard);
         }
         if mapping.value.is_none() && (mapping.send_value.is_some() || mapping.set_prop.is_some()) {
             return Err(self.error(&format!(
@@ -1220,6 +1266,20 @@ impl<'a> Generator<'a> {
             }
             _ => {}
         }
+        self.send(out, indent, element, mapping, guard)
+    }
+
+    /// The end of [`input`](Self::input): record the event's `value`, in a variable of
+    /// that name, if it sets a property, and send the input it sends, if the application
+    /// listens for it, with the value, or picked by whether it is `checked`.
+    fn send(
+        &self,
+        out: &mut String,
+        indent: &str,
+        element: &str,
+        mapping: &EventMapping,
+        guard: &str,
+    ) -> Result<(), MappingError> {
         if let Some(prop) = &mapping.set_prop {
             let _ = writeln!(
                 out,
@@ -1309,9 +1369,15 @@ impl<'a> Generator<'a> {
                     "reads the value of `{event}`, but it isn't a form event"
                 )));
             }
-            let variable = format!("on_{}", event.replace('-', "_"));
-            if self.handlers.contains(&variable) {
-                return Err(self.error(&format!("reports the event `{event}` twice")));
+            // The element that the handler reports for, named for the event, and
+            // numbered when more than one of the widget's HTML elements reports it, as
+            // each of a pagination's page links reports its click.
+            let base = format!("on_{}", event.replace('-', "_"));
+            let mut variable = base.clone();
+            let mut number = 1;
+            while self.handlers.contains(&variable) {
+                number += 1;
+                variable = format!("{base}_{number}");
             }
             let guard = match &mapping.when {
                 Some(condition) => {
@@ -1344,6 +1410,18 @@ impl<'a> Generator<'a> {
             if mapping.prevent {
                 let _ = writeln!(out, "{attributes}    event.prevent_default();");
             }
+            let computed = match &mapping.computed {
+                Some(value) => {
+                    let value = self.expression(value)?;
+                    let local = format!("{variable}_value");
+                    self.locals.push((
+                        local.clone(),
+                        format!("retrace_core::PropValue::clone_static(&{value})"),
+                    ));
+                    Some(local)
+                }
+                None => None,
+            };
             self.input(
                 out,
                 &format!("{attributes}    "),
@@ -1352,6 +1430,7 @@ impl<'a> Generator<'a> {
                 mapping,
                 true,
                 &guard,
+                computed.as_deref(),
             )?;
             let _ = writeln!(out, "{attributes}}},");
             self.handlers.push(variable);
@@ -1460,6 +1539,7 @@ mod tests {
             "{source}"
         );
         assert!(generate_widgets_module(&["Page-Layout"]).is_err());
+        assert!(generate_widgets_module(&["box"]).is_err());
     }
 
     #[test]
@@ -1652,6 +1732,41 @@ mod tests {
         // Only a keyboard event is for a key.
         let click = yaml.replace("keydown", "click");
         assert!(generate_widget(&click, "x", "install").is_err());
+    }
+
+    #[test]
+    fn an_event_can_have_a_value_computed_when_rendered() {
+        let yaml = "iface: expander\nmodule_doc: X.\ndoc: X.\nprefix: X\nstyles: [x]\n\
+                    props:\n  PROP_EXPANDED:\n    name: expanded\n\
+                    root:\n  tag: a\n  events:\n    click:\n\
+                    \x20     computed: [not, [prop, PROP_EXPANDED]]\n\
+                    \x20     send_event: \"+\"\n      send_unchecked: \"-\"\n\
+                    \x20     set_prop: PROP_EXPANDED\n";
+        let source = generate_widget(yaml, "x", "install").unwrap();
+        for line in [
+            "let on_click_value = retrace_core::PropValue::clone_static(&",
+            "let value = on_click_value.clone();",
+            "let checked = retrace_dioxus::truthy(&value);",
+            "on_click.set_user_prop(X_PROP_EXPANDED, &value);",
+            "let input = if checked { retrace_core::INPUT_EXPAND } else { retrace_core::INPUT_COLLAPSE };",
+        ] {
+            assert!(source.contains(line), "{line}\n{source}");
+        }
+        // An event has one value or the other.
+        let both = yaml.replace("      computed:", "      value: bool\n      computed:");
+        assert!(generate_widget(&both, "x", "install").is_err());
+    }
+
+    #[test]
+    fn numbers_are_compared() {
+        let source = attribute_source("[if, [lt, [prop, PROP_P], 3], small]").unwrap();
+        assert!(
+            source.contains(
+                "if retrace_dioxus::less_than(&element.prop(X_PROP_P), &\
+                 retrace_core::PropValue::from(3.0_f64)) {"
+            ),
+            "{source}"
+        );
     }
 
     #[test]

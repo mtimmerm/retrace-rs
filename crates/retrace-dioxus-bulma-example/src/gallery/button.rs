@@ -1,10 +1,12 @@
 //! Buttons: a native `<button>` with Bulma's `button` class, in a style for each of its
-//! colors in each of its sizes, and the link button, an `<a>` that looks like a link, in
-//! the same sizes.
+//! colors in each of its sizes; the link button, an `<a>` that looks like a link, in the
+//! same sizes; and Bulma's `delete` button.
 //!
-//! Shows a button of each color, and then a link button, in the chosen size, with the
-//! same label, counts their clicks, and lets the label and properties be changed.  The
-//! link button is only outlined, inverted, and rounded as links are: not at all.
+//! Shows a button of each color, then a link button, and then a delete button, which
+//! shows no label, in the chosen size, the first ones with the same label, and
+//! optionally a star icon.  It counts their clicks, and lets the label and properties be
+//! changed.  The link button is only outlined, inverted, and rounded as links are: not
+//! at all.
 
 use std::sync::Arc;
 
@@ -18,12 +20,15 @@ use retrace_core::{
 
 use crate::design_system::{
     AppDS, BUTTON_COLORS, BUTTON_PROP_INVERTED, BUTTON_PROP_LOADING, BUTTON_PROP_OUTLINED,
-    BUTTON_PROP_ROUNDED, BUTTON_SIZES, BUTTON_STYLES, LINK_BUTTON_PROP_LOADING, LINK_BUTTON_STYLES,
+    BUTTON_PROP_ROUNDED, BUTTON_SIZES, BUTTON_STYLE_DELETE, BUTTON_STYLES, DELETE_PROP_SIZE,
+    ICON_STYLE_STAR, LINK_BUTTON_PROP_LOADING, LINK_BUTTON_STYLES,
 };
 
-/// The number of buttons the demo counts the clicks of: one of each color, and the
-/// link button.
-const BUTTONS: usize = BUTTON_COLORS.len() + 1;
+/// The number of buttons the demo counts the clicks of: one of each color, the link
+/// button, and the delete button.
+const BUTTONS: usize = BUTTON_COLORS.len() + 2;
+/// The index of the delete button's clicks.
+const DELETE: usize = BUTTONS - 1;
 
 /// The button demo: a factory that puts a [`ButtonDemoInstance`] at a site.  The
 /// factory is shared, so the demo's own state belongs to the instance, which lives at
@@ -97,6 +102,7 @@ impl ComponentImpl for ButtonDemoInstance {
         let label = ds.text_field(props.next(), "label", "Label", "Save");
         let size = ds.choice_field(props.next(), "size", "Size", &BUTTON_SIZES, "normal");
         let row = ds.row(props.next(), 24.0);
+        let icon = ds.checkbox_field(row.next(), "icon", "Star icon", false);
         let outlined = ds.checkbox_field(row.next(), "outlined", "Outlined", false);
         let inverted = ds.checkbox_field(row.next(), "inverted", "Inverted", false);
         let rounded = ds.checkbox_field(row.next(), "rounded", "Rounded", false);
@@ -113,7 +119,7 @@ impl ComponentImpl for ButtonDemoInstance {
         // build, so anything built from the old counts is brought up to date.
         let mut clicks = refresh_lock(&self.clicks, site.context());
         let row = ds.row(showcase.next(), 8.0);
-        for i in 0..BUTTONS {
+        for i in 0..DELETE {
             // The style of each color in the chosen size: styles are `&'static str`, so
             // they come from the widget's list of them.  Choosing another size replaces
             // the buttons, since a standard control is only reused at its site if its
@@ -130,6 +136,13 @@ impl ComponentImpl for ButtonDemoInstance {
             let button = ds.button(row.next(), style, &id);
             // `with_value` lends the text to a closure, rather than cloning it.
             label.with_value(&mut |label| button.label().text(label));
+            // A slot keeps its content until the build changes it, so an unwanted icon
+            // has to be blanked, not just left out.
+            if icon.value() == Some(true) {
+                ds.icon(button.icon(), ICON_STYLE_STAR);
+            } else {
+                button.icon().blank();
+            }
             if color.is_some() {
                 button.set_bool(BUTTON_PROP_OUTLINED, outlined.value() == Some(true));
                 button.set_bool(BUTTON_PROP_INVERTED, inverted.value() == Some(true));
@@ -145,9 +158,18 @@ impl ComponentImpl for ButtonDemoInstance {
                 clicks.as_changed()[i] += 1;
             }
         }
+        // Bulma's delete button, which shows no label: its label is what assistive
+        // technologies read.
+        let delete = ds.button(row.next(), BUTTON_STYLE_DELETE, "button-delete");
+        delete.label().text("Delete");
+        delete.set_str(DELETE_PROP_SIZE, BUTTON_SIZES[size]);
+        delete.set_enabled(enabled.value() == Some(true));
+        if delete.is_clicked() {
+            clicks.as_changed()[DELETE] += 1;
+        }
         let counts: Vec<String> = BUTTON_COLORS
             .iter()
-            .chain(["link button"].iter())
+            .chain(["link button", "delete"].iter())
             .zip(*clicks)
             .map(|(name, count)| format!("{name} {count}"))
             .collect();

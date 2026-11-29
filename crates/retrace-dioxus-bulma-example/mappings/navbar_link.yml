@@ -1,0 +1,65 @@
+iface: button
+module_doc: "Navbar links: the links of [Bulma's navbar](https://bulma.io/documentation/components/navbar/)s."
+doc: |-
+  Renders a button as a link of a [navbar](crate::design_system::render_navbar), or of
+  a navbar's [dropdown](crate::design_system::render_navbar_dropdown): an `<a>` that
+  acts as a button, with Bulma's `navbar-item` class: the `navbar` style
+  ([`BUTTON_STYLE_NAVBAR`]).  It shows its icon slot, and then its label slot; its
+  badge and description slots aren't shown.  The link is highlighted while its
+  [`active`](NAVBAR_LINK_PROP_ACTIVE) property is set, as the link to the page that is
+  shown, say.  The [`class`](retrace_dioxus::PROP_CLASS) is the `<a>`'s.
+
+  Like a [link button](crate::design_system::render_link_button), a click, or Space
+  while it has the focus, reports a click, rather than going anywhere.  It is disabled
+  when its element isn't enabled, or when the application doesn't listen for its
+  clicks: it then has no `href`, is `aria-disabled`, can't take the focus, and ignores
+  clicks.  It reports the focus coming and going when the application listens for
+  them, and takes the focus when the application asks it to.
+focusable: true
+install:
+  - bulma/components/navbar.scss
+styles:
+  - navbar
+prefix: NAVBAR_LINK
+props:
+  PROP_CLASS:
+    name: class
+  PROP_ACTIVE:
+    name: active
+    doc: "The property for whether a navbar link is the active one: a Boolean."
+enable_prop: enabled
+enable_listeners:
+  - c
+root:
+  tag: a
+  attributes:
+    data-retrace-id: [id]
+    role: button
+    href: [if, [enabled], "#"]
+    aria-disabled: [if, [not, [enabled]], "true"]
+    aria-current: [if, [prop, PROP_ACTIVE], page]
+    class: ["...", navbar-item, [if, [prop, PROP_ACTIVE], is-active], [prop, PROP_CLASS]]
+  events:
+    # The inert `#` is never followed.
+    click:
+      prevent: true
+      when: [enabled]
+      stop: true
+      send_event: c
+    # A link is clicked by Enter, but not by Space, as a button is.
+    keydown:
+      key: " "
+      prevent: true
+      when: [enabled]
+      stop: true
+      send_event: c
+    focus:
+      send_event: "f+"
+    blur:
+      send_event: "f-"
+  content:
+    - slot: icon
+    - tag: span
+      when: [has, label]
+      content:
+        - slot: label

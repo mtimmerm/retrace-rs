@@ -1,0 +1,49 @@
+iface: container
+module_doc: "Media objects: [Bulma's media object](https://bulma.io/documentation/layout/media-object/)s."
+doc: |-
+  Renders a container as Bulma's `media` object: content beside media, like a comment
+  beside its author's picture, or a post with its actions: the `media` style
+  ([`CONTAINER_STYLE_MEDIA`]).  Its [left](MEDIA_SLOT_LEFT) slot is at its left, its
+  [right](MEDIA_SLOT_RIGHT) slot at its right, and its main slot, the content, between
+  them, taking the space that is left.  The [`class`](retrace_dioxus::PROP_CLASS) is
+  the `<article>`'s.
+install:
+  - bulma/layout/media.scss
+styles:
+  - media
+prefix: MEDIA
+props:
+  PROP_CLASS:
+    name: class
+slots:
+  SLOT_MAIN:
+    name: ""
+    doc: "the media object's content."
+  SLOT_LEFT:
+    name: left
+    doc: "the media at its left, like a picture."
+  SLOT_RIGHT:
+    name: right
+    doc: "what is at its right, like a delete button."
+root:
+  tag: article
+  attributes:
+    class: ["...", media, [prop, PROP_CLASS]]
+  content:
+    - tag: figure
+      when: [has, SLOT_LEFT]
+      attributes:
+        class: media-left
+      content:
+        - slot: SLOT_LEFT
+    - tag: div
+      attributes:
+        class: media-content
+      content:
+        - slot: SLOT_MAIN
+    - tag: div
+      when: [has, SLOT_RIGHT]
+      attributes:
+        class: media-right
+      content:
+        - slot: SLOT_RIGHT

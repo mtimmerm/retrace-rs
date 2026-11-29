@@ -1,0 +1,55 @@
+iface: container
+module_doc: "Tags: [Bulma's tag](https://bulma.io/documentation/elements/tag/)s."
+doc: |-
+  Renders a container as Bulma's `tag`: a small colored label, in a `<span>`, with its
+  content, like a status or a category.  The style is `tag`, in Bulma's default color, or `tag` and a color, separated
+  by a hyphen, as in `tag-primary` ([`CONTAINER_STYLE_TAG_PRIMARY`]): see
+  [`TAG_STYLES`].
+
+  The [`TAG_PROP_SIZE`], [`TAG_PROP_ROUNDED`], and [`TAG_PROP_LIGHT`] properties are
+  Bulma's classes for them, and the [`class`](retrace_dioxus::PROP_CLASS) is the
+  tag's.
+install:
+  - bulma/elements/tag.scss
+styles:
+  - tag
+style_prefix: tag
+style_dimensions:
+  # Each color, with its Bulma class.
+  COLORS:
+    white: is-white
+    light: is-light
+    dark: is-dark
+    black: is-black
+    text: is-text
+    primary: is-primary
+    info: is-info
+    success: is-success
+    warning: is-warning
+    danger: is-danger
+prefix: TAG
+props:
+  PROP_CLASS:
+    name: class
+  PROP_SIZE:
+    name: size
+    doc: "The property for a tag's size: `normal` (the default), `medium`, or `large`."
+  PROP_ROUNDED:
+    name: rounded
+    doc: "The property for whether a tag has rounded ends: a Boolean."
+  PROP_LIGHT:
+    name: light
+    doc: "The property for whether a tag is in a softer version of its color: a Boolean."
+root:
+  tag: span
+  attributes:
+    class:
+      - "..."
+      - tag
+      - [dimension, COLORS]
+      - [match, [prop, PROP_SIZE], medium, is-medium, large, is-large]
+      - [if, [prop, PROP_ROUNDED], is-rounded]
+      - [if, [prop, PROP_LIGHT], is-light]
+      - [prop, PROP_CLASS]
+  content:
+    - slot: ""

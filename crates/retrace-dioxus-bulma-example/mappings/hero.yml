@@ -1,0 +1,76 @@
+iface: container
+module_doc: "Heroes: [Bulma's hero](https://bulma.io/documentation/layout/hero/)es."
+doc: |-
+  Renders a container as Bulma's `hero`: a full-width banner, usually with a title and
+  a subtitle, in its main slot, with optional [header](HERO_SLOT_HEADER) and
+  [footer](HERO_SLOT_FOOTER) slots, above and below it.
+  The style is `hero`, in Bulma's default color, or `hero` and a color, separated
+  by a hyphen, as in `hero-primary` ([`CONTAINER_STYLE_HERO_PRIMARY`]): see
+  [`HERO_STYLES`].
+
+  The [`HERO_PROP_SIZE`] property is Bulma's class for it, and the
+  [`class`](retrace_dioxus::PROP_CLASS) is the `<section>`'s.
+install:
+  - bulma/layout/hero.scss
+styles:
+  - hero
+style_prefix: hero
+style_dimensions:
+  # Each color, with its Bulma class.
+  COLORS:
+    white: is-white
+    light: is-light
+    dark: is-dark
+    black: is-black
+    text: is-text
+    primary: is-primary
+    info: is-info
+    success: is-success
+    warning: is-warning
+    danger: is-danger
+prefix: HERO
+props:
+  PROP_CLASS:
+    name: class
+  PROP_SIZE:
+    name: size
+    doc: |-
+      The property for a hero's height: `small`, `normal` (the default), `medium`,
+      `large`, `halfheight`, half the window's height, or `fullheight`, all of it.
+slots:
+  SLOT_MAIN:
+    name: ""
+    doc: "the hero's body: its title and subtitle, usually."
+  SLOT_HEADER:
+    name: header
+    doc: "the hero's head, at its top, like a navbar."
+  SLOT_FOOTER:
+    name: footer
+    doc: "the hero's foot, at its bottom, like tabs."
+root:
+  tag: section
+  attributes:
+    class:
+      - "..."
+      - hero
+      - [dimension, COLORS]
+      - [if, [prop, PROP_SIZE], [concat, "is-", [prop, PROP_SIZE]]]
+      - [prop, PROP_CLASS]
+  content:
+    - tag: div
+      when: [has, SLOT_HEADER]
+      attributes:
+        class: hero-head
+      content:
+        - slot: SLOT_HEADER
+    - tag: div
+      attributes:
+        class: hero-body
+      content:
+        - slot: SLOT_MAIN
+    - tag: div
+      when: [has, SLOT_FOOTER]
+      attributes:
+        class: hero-foot
+      content:
+        - slot: SLOT_FOOTER

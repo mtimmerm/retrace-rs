@@ -1,0 +1,52 @@
+iface: container+
+module_doc: "Columns: [Bulma's columns](https://bulma.io/documentation/columns/)."
+doc: |-
+  Renders a container group as Bulma's `columns`: a row of
+  [columns](crate::design_system::render_column), its containers, in the same style,
+  which share its width: the `columns` style ([`CONTAINER_GROUP_STYLE_COLUMNS`]).  On
+  a narrow screen, the columns are stacked, unless the [`mobile`](COLUMNS_PROP_MOBILE)
+  property is set.
+
+  The element's label, icon, and description slots aren't shown.  The
+  [`COLUMNS_PROP_GAPLESS`], [`COLUMNS_PROP_MULTILINE`], [`COLUMNS_PROP_CENTERED`], and
+  [`COLUMNS_PROP_VCENTERED`] properties are Bulma's classes for them, and the
+  [`class`](retrace_dioxus::PROP_CLASS) is the `<div>`'s.
+install:
+  - bulma/grid/columns.scss
+styles:
+  - columns
+prefix: COLUMNS
+props:
+  PROP_CLASS:
+    name: class
+  PROP_MOBILE:
+    name: mobile
+    doc: "The property for whether columns stay side by side on a narrow screen: a Boolean."
+  PROP_GAPLESS:
+    name: gapless
+    doc: "The property for whether columns have no gap between them: a Boolean."
+  PROP_MULTILINE:
+    name: multiline
+    doc: |-
+      The property for whether columns that don't fit on a line wrap onto more lines,
+      rather than shrinking: a Boolean.
+  PROP_CENTERED:
+    name: centered
+    doc: "The property for whether columns narrower than the row are centered in it: a Boolean."
+  PROP_VCENTERED:
+    name: vcentered
+    doc: "The property for whether columns are centered vertically: a Boolean."
+root:
+  tag: div
+  attributes:
+    class:
+      - "..."
+      - columns
+      - [if, [prop, PROP_MOBILE], is-mobile]
+      - [if, [prop, PROP_GAPLESS], is-gapless]
+      - [if, [prop, PROP_MULTILINE], is-multiline]
+      - [if, [prop, PROP_CENTERED], is-centered]
+      - [if, [prop, PROP_VCENTERED], is-vcentered]
+      - [prop, PROP_CLASS]
+  content:
+    - slot: ""

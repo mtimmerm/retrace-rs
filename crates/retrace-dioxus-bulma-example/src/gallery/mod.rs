@@ -7,9 +7,27 @@
 //! A demo with state of its own puts a component *instance* at the site, which holds
 //! the state, like the [`button`] demo's click counts.
 
+mod block_box;
+mod breadcrumb;
 mod button;
+mod checkbox;
+mod columns;
+mod hero;
 mod icon;
+mod level;
+mod media;
+mod message;
+mod modal;
+mod navbar;
+mod notification;
 mod number_input;
+mod page_layout;
+mod pagination;
+mod panel;
+mod progress;
+mod radio;
+mod tabs;
+mod tag;
 mod text_input;
 mod typography;
 
@@ -18,6 +36,29 @@ use std::sync::Arc;
 use retrace_core::EncapsulatedComponent;
 
 use crate::design_system::AppDS;
+
+/// The choices of a colored element's color: Bulma's colors, and `default`, its own.
+pub const COLORS: [&str; 11] = [
+    "default", "white", "light", "dark", "black", "text", "primary", "info", "success", "warning",
+    "danger",
+];
+
+/// The style, in `styles`, of a colored element in `color`, one of [`COLORS`]: a
+/// colored element's styles are the plain one, and then one for each color, in order.
+pub fn colored(styles: &[&'static str], color: &str) -> &'static str {
+    let index = COLORS.iter().position(|c| *c == color).unwrap_or(0);
+    styles.get(index).copied().unwrap_or(styles[0])
+}
+
+/// Blank `slot` when `text` is empty, and otherwise put `text` in it: a slot keeps its
+/// content until the build changes it.
+pub fn text_or_blank(slot: retrace_core::SiteRef, text: &str) {
+    if text.is_empty() {
+        slot.blank();
+    } else {
+        slot.text(text);
+    }
+}
 
 /// A demo of the gallery.
 pub struct Demo {
@@ -41,43 +82,129 @@ pub fn categories(ds: &Arc<AppDS>) -> Vec<(&'static str, Vec<Demo>)> {
         // `display`, `icon`, `image`, and the formatters, which show what they're given.
         (
             "Displays",
-            vec![Demo {
-                key: "icon",
-                name: "Icon",
-                component: Arc::new(icon::IconDemo::new(ds.clone())),
-            }],
+            vec![
+                Demo {
+                    key: "icon",
+                    name: "Icon",
+                    component: Arc::new(icon::IconDemo::new(ds.clone())),
+                },
+                Demo {
+                    key: "progress",
+                    name: "Progress bar",
+                    component: Arc::new(progress::ProgressDemo::new(ds.clone())),
+                },
+            ],
         ),
         // `container`, `container+`, and `list`.
         (
             "Containers",
-            vec![Demo {
-                key: "typography",
-                name: "Typography",
-                component: Arc::new(typography::TypographyDemo::new(ds.clone())),
-            }],
+            vec![
+                Demo {
+                    key: "block-box",
+                    name: "Block and box",
+                    component: Arc::new(block_box::BlockBoxDemo::new(ds.clone())),
+                },
+                Demo {
+                    key: "columns",
+                    name: "Columns",
+                    component: Arc::new(columns::ColumnsDemo::new(ds.clone())),
+                },
+                Demo {
+                    key: "hero",
+                    name: "Hero",
+                    component: Arc::new(hero::HeroDemo::new(ds.clone())),
+                },
+                Demo {
+                    key: "level",
+                    name: "Level",
+                    component: Arc::new(level::LevelDemo::new(ds.clone())),
+                },
+                Demo {
+                    key: "media",
+                    name: "Media object",
+                    component: Arc::new(media::MediaDemo::new(ds.clone())),
+                },
+                Demo {
+                    key: "message",
+                    name: "Message",
+                    component: Arc::new(message::MessageDemo::new(ds.clone())),
+                },
+                Demo {
+                    key: "navbar",
+                    name: "Navbar",
+                    component: Arc::new(navbar::NavbarDemo::new(ds.clone())),
+                },
+                Demo {
+                    key: "notification",
+                    name: "Notification",
+                    component: Arc::new(notification::NotificationDemo::new(ds.clone())),
+                },
+                Demo {
+                    key: "page-layout",
+                    name: "Section, container, and footer",
+                    component: Arc::new(page_layout::PageLayoutDemo::new(ds.clone())),
+                },
+                Demo {
+                    key: "tag",
+                    name: "Tag",
+                    component: Arc::new(tag::TagDemo::new(ds.clone())),
+                },
+                Demo {
+                    key: "typography",
+                    name: "Typography",
+                    component: Arc::new(typography::TypographyDemo::new(ds.clone())),
+                },
+            ],
         ),
         // `button` and `button+`.
         (
             "Buttons",
-            vec![Demo {
-                key: "button",
-                name: "Button",
-                component: Arc::new(button::ButtonDemo::new(ds.clone())),
-            }],
+            vec![
+                Demo {
+                    key: "breadcrumb",
+                    name: "Breadcrumb",
+                    component: Arc::new(breadcrumb::BreadcrumbDemo::new(ds.clone())),
+                },
+                Demo {
+                    key: "button",
+                    name: "Button",
+                    component: Arc::new(button::ButtonDemo::new(ds.clone())),
+                },
+                Demo {
+                    key: "panel",
+                    name: "Panel",
+                    component: Arc::new(panel::PanelDemo::new(ds.clone())),
+                },
+            ],
         ),
         // `boolean`, `number`, `string`, and `selection` and `selection+`.
         (
             "Inputs",
             vec![
                 Demo {
+                    key: "checkbox",
+                    name: "Checkbox",
+                    component: Arc::new(checkbox::CheckboxDemo::new(ds.clone())),
+                },
+                Demo {
                     key: "number-input",
                     name: "Number input",
                     component: Arc::new(number_input::NumberInputDemo::new(ds.clone())),
                 },
                 Demo {
+                    key: "radio",
+                    name: "Radio",
+                    component: Arc::new(radio::RadioDemo::new(ds.clone())),
+                },
+                Demo {
                     key: "slider",
                     name: "Slider",
                     component: Arc::new(number_input::SliderDemo::new(ds.clone())),
+                },
+                Demo {
+                    key: "tabs",
+                    name: "Tabs",
+                    component: Arc::new(tabs::TabsDemo::new(ds.clone())),
                 },
                 Demo {
                     key: "text-input",
@@ -87,8 +214,22 @@ pub fn categories(ds: &Arc<AppDS>) -> Vec<(&'static str, Vec<Demo>)> {
             ],
         ),
         // `expander` and `expander+`.
-        ("Expanders", vec![]),
+        (
+            "Expanders",
+            vec![Demo {
+                key: "modal",
+                name: "Modal",
+                component: Arc::new(modal::ModalDemo::new(ds.clone())),
+            }],
+        ),
         // `pagenum`.
-        ("Pages", vec![]),
+        (
+            "Pages",
+            vec![Demo {
+                key: "pagination",
+                name: "Pagination",
+                component: Arc::new(pagination::PaginationDemo::new(ds.clone())),
+            }],
+        ),
     ]
 }

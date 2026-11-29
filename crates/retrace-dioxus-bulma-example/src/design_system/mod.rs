@@ -133,15 +133,41 @@ pub(crate) fn install_asset(registration: &mut dyn DioxusAppRegistration, path: 
             "link_button.scss" => asset!("/assets/link_button.scss"),
             "slider.scss" => asset!("/assets/slider.scss"),
             "bulma/base/_index.scss" => asset!("/assets/bulma/base/_index.scss"),
+            "bulma/components/breadcrumb.scss" => {
+                asset!("/assets/bulma/components/breadcrumb.scss")
+            }
             "bulma/components/card.scss" => asset!("/assets/bulma/components/card.scss"),
             "bulma/components/menu.scss" => asset!("/assets/bulma/components/menu.scss"),
+            "bulma/components/message.scss" => asset!("/assets/bulma/components/message.scss"),
+            "bulma/components/modal.scss" => asset!("/assets/bulma/components/modal.scss"),
+            "bulma/components/navbar.scss" => asset!("/assets/bulma/components/navbar.scss"),
+            "bulma/components/pagination.scss" => {
+                asset!("/assets/bulma/components/pagination.scss")
+            }
+            "bulma/components/panel.scss" => asset!("/assets/bulma/components/panel.scss"),
+            "bulma/components/tabs.scss" => asset!("/assets/bulma/components/tabs.scss"),
+            "bulma/elements/block.scss" => asset!("/assets/bulma/elements/block.scss"),
+            "bulma/elements/box.scss" => asset!("/assets/bulma/elements/box.scss"),
             "bulma/elements/button.scss" => asset!("/assets/bulma/elements/button.scss"),
             "bulma/elements/content.scss" => asset!("/assets/bulma/elements/content.scss"),
+            "bulma/elements/delete.scss" => asset!("/assets/bulma/elements/delete.scss"),
             "bulma/elements/icon.scss" => asset!("/assets/bulma/elements/icon.scss"),
+            "bulma/elements/notification.scss" => {
+                asset!("/assets/bulma/elements/notification.scss")
+            }
+            "bulma/elements/progress.scss" => asset!("/assets/bulma/elements/progress.scss"),
+            "bulma/elements/tag.scss" => asset!("/assets/bulma/elements/tag.scss"),
             "bulma/elements/title.scss" => asset!("/assets/bulma/elements/title.scss"),
             "bulma/form/checkbox-radio.scss" => asset!("/assets/bulma/form/checkbox-radio.scss"),
             "bulma/form/input-textarea.scss" => asset!("/assets/bulma/form/input-textarea.scss"),
             "bulma/form/tools.scss" => asset!("/assets/bulma/form/tools.scss"),
+            "bulma/grid/columns.scss" => asset!("/assets/bulma/grid/columns.scss"),
+            "bulma/layout/container.scss" => asset!("/assets/bulma/layout/container.scss"),
+            "bulma/layout/footer.scss" => asset!("/assets/bulma/layout/footer.scss"),
+            "bulma/layout/hero.scss" => asset!("/assets/bulma/layout/hero.scss"),
+            "bulma/layout/level.scss" => asset!("/assets/bulma/layout/level.scss"),
+            "bulma/layout/media.scss" => asset!("/assets/bulma/layout/media.scss"),
+            "bulma/layout/section.scss" => asset!("/assets/bulma/layout/section.scss"),
             "bulma/themes/_index.scss" => asset!("/assets/bulma/themes/_index.scss"),
             _ => panic!("no asset {path:?} in `install_asset`: add it"),
         };

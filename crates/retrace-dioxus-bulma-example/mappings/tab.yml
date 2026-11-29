@@ -1,0 +1,70 @@
+iface: selection
+module_doc: "Tabs: the tabs of [Bulma's tabs](https://bulma.io/documentation/components/tabs/)."
+doc: |-
+  Renders an option of a selection group as a tab of [tabs](crate::design_system::render_tabs):
+  an `<a>`, in a list item, that the user clicks to select it: the `tabs` style
+  ([`SELECTION_STYLE_TABS`]).  The tab is the selected one when its element's value is
+  `true`.  Its icon and label slots are the tab's label, and the text of its
+  description slot is its title, which assistive technologies read as its description
+  (and which shows as a tooltip): elements in the slot are left out.  Its help and
+  error slots aren't shown.  The [`class`](retrace_dioxus::PROP_CLASS) is the `<a>`'s.
+
+  Clicking the tab, or Space while it has the focus, selects it, rather than going
+  anywhere, and the tab reports that when the application listens for it.  It is
+  disabled when its element isn't enabled: it then has no `href`, is `aria-disabled`,
+  can't take the focus, and ignores clicks.  It reports the focus coming and going when
+  the application listens for them, and takes the focus when the application asks it
+  to.
+focusable: true
+install:
+  - bulma/components/tabs.scss
+styles:
+  - tabs
+prefix: TAB
+props:
+  PROP_CLASS:
+    name: class
+  PROP_VALUE:
+    name: value
+enable_prop: enabled
+root:
+  tag: li
+  attributes:
+    class: [if, [prop, PROP_VALUE], is-active]
+  content:
+    - tag: a
+      attributes:
+        data-retrace-id: [id]
+        role: tab
+        href: [if, [enabled], "#"]
+        aria-disabled: [if, [not, [enabled]], "true"]
+        aria-selected: [bool, [prop, PROP_VALUE]]
+        title: [slot, description]
+        class: [prop, PROP_CLASS]
+      events:
+        # The inert `#` is never followed.
+        click:
+          prevent: true
+          when: [enabled]
+          stop: true
+          value: checked
+          send_value: "="
+          set_prop: PROP_VALUE
+        keydown:
+          key: " "
+          prevent: true
+          when: [enabled]
+          stop: true
+          value: checked
+          send_value: "="
+          set_prop: PROP_VALUE
+        focus:
+          send_event: "f+"
+        blur:
+          send_event: "f-"
+      content:
+        - slot: icon
+        - tag: span
+          when: [has, label]
+          content:
+            - slot: label

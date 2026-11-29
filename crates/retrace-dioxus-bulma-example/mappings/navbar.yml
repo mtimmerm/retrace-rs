@@ -1,0 +1,77 @@
+iface: container
+module_doc: "Navbars: [Bulma's navbar](https://bulma.io/documentation/components/navbar/)s."
+doc: |-
+  Renders a container as Bulma's `navbar`: a bar across the top of a page, with its
+  [brand](NAVBAR_SLOT_BRAND), like the app's name or logo, at its left, then its main
+  slot's items, and its [end](NAVBAR_SLOT_END) slot's items at its right: the `navbar`
+  style ([`CONTAINER_STYLE_NAVBAR`]).  Its items are usually
+  [links](crate::design_system::render_navbar_link), buttons in the `navbar` style,
+  [dropdowns](crate::design_system::render_navbar_dropdown), expanders in the `navbar`
+  style, and [items](crate::design_system::render_navbar_item) of other content.
+
+  The navbar's menu, its main and end slots, is always shown: on a narrow screen, where
+  Bulma hides it until its "burger" button is pressed, it is shown below the brand.
+  The [`NAVBAR_PROP_COLOR`], [`NAVBAR_PROP_SPACED`], and [`NAVBAR_PROP_SHADOW`]
+  properties are Bulma's classes for them, and the
+  [`class`](retrace_dioxus::PROP_CLASS) is the `<nav>`'s.
+install:
+  - bulma/components/navbar.scss
+styles:
+  - navbar
+prefix: NAVBAR
+props:
+  PROP_CLASS:
+    name: class
+  PROP_COLOR:
+    name: color
+    doc: |-
+      The property for a navbar's color: one of Bulma's, as the buttons' are, like
+      `primary`.  Without one, the navbar is in the page's color.
+  PROP_SPACED:
+    name: spaced
+    doc: "The property for whether a navbar has more padding: a Boolean."
+  PROP_SHADOW:
+    name: shadow
+    doc: "The property for whether a navbar has a shadow below it: a Boolean."
+slots:
+  SLOT_MAIN:
+    name: ""
+    doc: "the navbar's items, after its brand."
+  SLOT_BRAND:
+    name: brand
+    doc: "the navbar's brand, at its left: the app's name, or logo, say."
+  SLOT_END:
+    name: end
+    doc: "the navbar's items at its right."
+root:
+  tag: nav
+  attributes:
+    class:
+      - "..."
+      - navbar
+      - [if, [prop, PROP_COLOR], [concat, "is-", [prop, PROP_COLOR]]]
+      - [if, [prop, PROP_SPACED], is-spaced]
+      - [if, [prop, PROP_SHADOW], has-shadow]
+      - [prop, PROP_CLASS]
+    role: navigation
+  content:
+    - tag: div
+      when: [has, SLOT_BRAND]
+      attributes:
+        class: navbar-brand
+      content:
+        - slot: SLOT_BRAND
+    - tag: div
+      attributes:
+        class: "navbar-menu is-active"
+      content:
+        - tag: div
+          attributes:
+            class: navbar-start
+          content:
+            - slot: SLOT_MAIN
+        - tag: div
+          attributes:
+            class: navbar-end
+          content:
+            - slot: SLOT_END

@@ -4,8 +4,9 @@ A multi-platform [Retrace] app on [Dioxus], styled with [Bulma]: a starting poin
 new apps, to fork.
 
 It is a gallery of the widgets of its design system, put together the way a Retrace
-app should be: the demos are in categories, by the kind of element they show, and
-most of the categories are still empty.
+app should be: Bulma's elements, components, form controls, and layouts, mapped onto
+Retrace's standard elements, with a demo of each, in categories, by the kind of element
+they show.
 
 ```
 retrace-dioxus-bulma-example/

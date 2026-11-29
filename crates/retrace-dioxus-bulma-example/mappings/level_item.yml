@@ -1,0 +1,25 @@
+iface: container
+module_doc: "Level items: the items of [Bulma's level](https://bulma.io/documentation/layout/level/)s."
+doc: |-
+  Renders a container as an item of a [level](crate::design_system::render_level):
+  a `<div>` with Bulma's `level-item` class, which centers its content: the
+  `level-item` style ([`CONTAINER_STYLE_LEVEL_ITEM`]).  Its text is centered too, as
+  for a heading above a number, while its [`centered`](LEVEL_ITEM_PROP_CENTERED)
+  property is set.  The [`class`](retrace_dioxus::PROP_CLASS) is the `<div>`'s.
+install:
+  - bulma/layout/level.scss
+styles:
+  - level-item
+prefix: LEVEL_ITEM
+props:
+  PROP_CLASS:
+    name: class
+  PROP_CENTERED:
+    name: centered
+    doc: "The property for whether a level item's text is centered: a Boolean."
+root:
+  tag: div
+  attributes:
+    class: ["...", level-item, [if, [prop, PROP_CENTERED], has-text-centered], [prop, PROP_CLASS]]
+  content:
+    - slot: ""

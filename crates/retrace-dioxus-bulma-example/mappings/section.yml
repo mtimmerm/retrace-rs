@@ -1,0 +1,26 @@
+iface: container
+module_doc: "Sections: [Bulma's section](https://bulma.io/documentation/layout/section/)s."
+doc: |-
+  Renders a container as Bulma's `section`: a `<section>` that spaces its content from
+  the page's other sections, with padding: the `section` style
+  ([`CONTAINER_STYLE_SECTION`]).  The [`SECTION_PROP_SIZE`] property is Bulma's class
+  for it, and the [`class`](retrace_dioxus::PROP_CLASS) is the `<section>`'s.
+install:
+  - bulma/layout/section.scss
+styles:
+  - section
+prefix: SECTION
+props:
+  PROP_CLASS:
+    name: class
+  PROP_SIZE:
+    name: size
+    doc: |-
+      The property for a section's padding: `normal` (the default), `medium`, or
+      `large`.
+root:
+  tag: section
+  attributes:
+    class: ["...", section, [match, [prop, PROP_SIZE], medium, is-medium, large, is-large], [prop, PROP_CLASS]]
+  content:
+    - slot: ""

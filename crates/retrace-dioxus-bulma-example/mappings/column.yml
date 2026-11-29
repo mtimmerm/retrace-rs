@@ -1,0 +1,39 @@
+iface: container
+module_doc: "Columns: the columns of [Bulma's columns](https://bulma.io/documentation/columns/)."
+doc: |-
+  Renders a container as a column of a [row of columns](crate::design_system::render_columns):
+  a `<div>` with Bulma's `column` class: the `columns` style
+  ([`CONTAINER_STYLE_COLUMNS`]).  The columns of a row share its width equally,
+  unless their [`size`](COLUMN_PROP_SIZE) property is set, and the
+  [`offset`](COLUMN_PROP_OFFSET) property puts space before one.  They are Bulma's
+  classes for them, and the [`class`](retrace_dioxus::PROP_CLASS) is the `<div>`'s.
+install:
+  - bulma/grid/columns.scss
+styles:
+  - columns
+prefix: COLUMN
+props:
+  PROP_CLASS:
+    name: class
+  PROP_SIZE:
+    name: size
+    doc: |-
+      The property for a column's width: Bulma's, a number of twelfths, `1` to `12`, or
+      a fraction, like `half`, `one-third`, `two-thirds`, `one-quarter`, or
+      `four-fifths`, or `narrow`, as wide as its content, or `full`.
+  PROP_OFFSET:
+    name: offset
+    doc: |-
+      The property for the space before a column, in the sizes of
+      [`size`](COLUMN_PROP_SIZE), like `one-quarter`.
+root:
+  tag: div
+  attributes:
+    class:
+      - "..."
+      - column
+      - [if, [prop, PROP_SIZE], [concat, "is-", [prop, PROP_SIZE]]]
+      - [if, [prop, PROP_OFFSET], [concat, "is-offset-", [prop, PROP_OFFSET]]]
+      - [prop, PROP_CLASS]
+  content:
+    - slot: ""

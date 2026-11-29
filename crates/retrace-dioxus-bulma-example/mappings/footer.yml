@@ -1,0 +1,21 @@
+iface: container
+module_doc: "Footers: [Bulma's footer](https://bulma.io/documentation/layout/footer/)s."
+doc: |-
+  Renders a container as Bulma's `footer`: a `<footer>`, on a background, with
+  generous padding, for the end of a page: the `footer` style
+  ([`CONTAINER_STYLE_FOOTER`]).  The [`class`](retrace_dioxus::PROP_CLASS) is the
+  `<footer>`'s.
+install:
+  - bulma/layout/footer.scss
+styles:
+  - footer
+prefix: FOOTER
+props:
+  PROP_CLASS:
+    name: class
+root:
+  tag: footer
+  attributes:
+    class: ["...", footer, [prop, PROP_CLASS]]
+  content:
+    - slot: ""

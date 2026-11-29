@@ -1,0 +1,49 @@
+iface: container
+module_doc: "Levels: [Bulma's level](https://bulma.io/documentation/layout/level/)s."
+doc: |-
+  Renders a container as Bulma's `level`: a row of items, vertically centered, with
+  the items of its [left](LEVEL_SLOT_LEFT) and [right](LEVEL_SLOT_RIGHT) slots at
+  either end, and those of its main slot spread out between them: the `level` style
+  ([`CONTAINER_STYLE_LEVEL`]).  Its items are usually
+  [level items](crate::design_system::render_level_item).  On a narrow screen, the
+  items are stacked, unless the [`mobile`](LEVEL_PROP_MOBILE) property is set.  The
+  [`class`](retrace_dioxus::PROP_CLASS) is the level's.
+install:
+  - bulma/layout/level.scss
+styles:
+  - level
+prefix: LEVEL
+props:
+  PROP_CLASS:
+    name: class
+  PROP_MOBILE:
+    name: mobile
+    doc: "The property for whether a level stays a row on a narrow screen: a Boolean."
+slots:
+  SLOT_MAIN:
+    name: ""
+    doc: "the level's items, spread out across it, between its left and right items."
+  SLOT_LEFT:
+    name: left
+    doc: "the items at the level's left end."
+  SLOT_RIGHT:
+    name: right
+    doc: "the items at the level's right end."
+root:
+  tag: nav
+  attributes:
+    class: ["...", level, [if, [prop, PROP_MOBILE], is-mobile], [prop, PROP_CLASS]]
+  content:
+    - tag: div
+      when: [has, SLOT_LEFT]
+      attributes:
+        class: level-left
+      content:
+        - slot: SLOT_LEFT
+    - slot: SLOT_MAIN
+    - tag: div
+      when: [has, SLOT_RIGHT]
+      attributes:
+        class: level-right
+      content:
+        - slot: SLOT_RIGHT

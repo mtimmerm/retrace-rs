@@ -117,6 +117,19 @@
   padding: 1.5rem;
 }
 
+/* A page, with its pagination below it. */
+.retrace-pagination {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+/* A radio group's buttons in a column. */
+.radios.retrace-vertical {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
 /* A row of items that wraps onto more lines when it is too wide. */
 .app-wrap {
   flex-wrap: wrap;
@@ -127,6 +140,13 @@
   width: 7rem;
   font-size: var(--bulma-size-7);
   text-align: center;
+}
+
+/* A dashed frame that stands in for a page, in a demo of a page's layout. */
+.app-frame {
+  border: 1px dashed var(--bulma-border);
+  border-radius: var(--bulma-radius);
+  overflow: hidden;
 }
 
 /* A paragraph of secondary text, in the theme's weak text color. */
