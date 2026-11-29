@@ -115,6 +115,7 @@ pub fn register(registration: &mut dyn DioxusAppRegistration) {
 pub(crate) fn install_asset(registration: &mut dyn DioxusAppRegistration, path: &str) {
     let asset = match path {
         "app.css" => asset!("/assets/app.css"),
+        "link_button.scss" => asset!("/assets/link_button.scss"),
         "bulma/base/_index.scss" => asset!("/assets/bulma/base/_index.scss"),
         "bulma/components/card.scss" => asset!("/assets/bulma/components/card.scss"),
         "bulma/components/menu.scss" => asset!("/assets/bulma/components/menu.scss"),

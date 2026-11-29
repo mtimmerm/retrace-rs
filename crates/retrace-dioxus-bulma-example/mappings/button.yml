@@ -31,7 +31,6 @@ style_dimensions:
     text: is-text
     ghost: is-ghost
     primary: is-primary
-    link: is-link
     info: is-info
     success: is-success
     warning: is-warning

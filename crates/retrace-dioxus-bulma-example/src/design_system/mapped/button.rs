@@ -8,9 +8,9 @@ use std::sync::Arc;
 use dioxus::prelude::*;
 
 /// The values of the first part of a `button` style, separated from the others by `-`.
-pub const BUTTON_COLORS: [&str; 13] = [
-    "default", "white", "light", "dark", "black", "text", "ghost", "primary", "link", "info",
-    "success", "warning", "danger",
+pub const BUTTON_COLORS: [&str; 12] = [
+    "default", "white", "light", "dark", "black", "text", "ghost", "primary", "info", "success",
+    "warning", "danger",
 ];
 
 /// The values of the second part of a `button` style, separated from the others by `-`.
@@ -112,18 +112,6 @@ pub const BUTTON_STYLE_PRIMARY_MEDIUM: &str = "primary-medium";
 /// The `button` style `primary-large`.
 pub const BUTTON_STYLE_PRIMARY_LARGE: &str = "primary-large";
 
-/// The `button` style `link-small`.
-pub const BUTTON_STYLE_LINK_SMALL: &str = "link-small";
-
-/// The `button` style `link-normal`.
-pub const BUTTON_STYLE_LINK_NORMAL: &str = "link-normal";
-
-/// The `button` style `link-medium`.
-pub const BUTTON_STYLE_LINK_MEDIUM: &str = "link-medium";
-
-/// The `button` style `link-large`.
-pub const BUTTON_STYLE_LINK_LARGE: &str = "link-large";
-
 /// The `button` style `info-small`.
 pub const BUTTON_STYLE_INFO_SMALL: &str = "info-small";
 
@@ -173,7 +161,7 @@ pub const BUTTON_STYLE_DANGER_MEDIUM: &str = "danger-medium";
 pub const BUTTON_STYLE_DANGER_LARGE: &str = "danger-large";
 
 /// Every style that the widget is registered for.
-pub const BUTTON_STYLES: [&str; 52] = [
+pub const BUTTON_STYLES: [&str; 48] = [
     BUTTON_STYLE_DEFAULT_SMALL,
     BUTTON_STYLE_DEFAULT_NORMAL,
     BUTTON_STYLE_DEFAULT_MEDIUM,
@@ -206,10 +194,6 @@ pub const BUTTON_STYLES: [&str; 52] = [
     BUTTON_STYLE_PRIMARY_NORMAL,
     BUTTON_STYLE_PRIMARY_MEDIUM,
     BUTTON_STYLE_PRIMARY_LARGE,
-    BUTTON_STYLE_LINK_SMALL,
-    BUTTON_STYLE_LINK_NORMAL,
-    BUTTON_STYLE_LINK_MEDIUM,
-    BUTTON_STYLE_LINK_LARGE,
     BUTTON_STYLE_INFO_SMALL,
     BUTTON_STYLE_INFO_NORMAL,
     BUTTON_STYLE_INFO_MEDIUM,
@@ -278,7 +262,6 @@ pub fn render_button(
         "text" => "is-text",
         "ghost" => "is-ghost",
         "primary" => "is-primary",
-        "link" => "is-link",
         "info" => "is-info",
         "success" => "is-success",
         "warning" => "is-warning",

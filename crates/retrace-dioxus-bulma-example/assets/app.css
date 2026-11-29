@@ -4,6 +4,72 @@
  * element they're used in, which is the root's.
  */
 
+/*
+ * The app's primary color is Bulma's blue, which Bulma calls its "link" color: the
+ * app doesn't call a color "link" for anything but links.  Bulma's themes define each
+ * color's hue, saturation, lightnesses, and RGB, and then the colors made of them, in
+ * the root and the theme classes: these give the primary color the link color's own,
+ * in the same places, in the light and dark themes, so the colors made of them follow.
+ */
+:root,
+[data-theme="light"],
+.theme-light,
+[data-theme="dark"],
+.theme-dark {
+  --bulma-primary-h: var(--bulma-link-h);
+  --bulma-primary-l: var(--bulma-link-l);
+  --bulma-primary-rgb: var(--bulma-link-rgb);
+  --bulma-primary-s: var(--bulma-link-s);
+  --bulma-primary-00-l: var(--bulma-link-00-l);
+  --bulma-primary-05-l: var(--bulma-link-05-l);
+  --bulma-primary-10-l: var(--bulma-link-10-l);
+  --bulma-primary-100-l: var(--bulma-link-100-l);
+  --bulma-primary-15-l: var(--bulma-link-15-l);
+  --bulma-primary-20-l: var(--bulma-link-20-l);
+  --bulma-primary-25-l: var(--bulma-link-25-l);
+  --bulma-primary-30-l: var(--bulma-link-30-l);
+  --bulma-primary-35-l: var(--bulma-link-35-l);
+  --bulma-primary-40-l: var(--bulma-link-40-l);
+  --bulma-primary-45-l: var(--bulma-link-45-l);
+  --bulma-primary-50-l: var(--bulma-link-50-l);
+  --bulma-primary-55-l: var(--bulma-link-55-l);
+  --bulma-primary-60-l: var(--bulma-link-60-l);
+  --bulma-primary-65-l: var(--bulma-link-65-l);
+  --bulma-primary-70-l: var(--bulma-link-70-l);
+  --bulma-primary-75-l: var(--bulma-link-75-l);
+  --bulma-primary-80-l: var(--bulma-link-80-l);
+  --bulma-primary-85-l: var(--bulma-link-85-l);
+  --bulma-primary-90-l: var(--bulma-link-90-l);
+  --bulma-primary-95-l: var(--bulma-link-95-l);
+  --bulma-primary-dark-l: var(--bulma-link-dark-l);
+  --bulma-primary-invert-l: var(--bulma-link-invert-l);
+  --bulma-primary-light-l: var(--bulma-link-light-l);
+  --bulma-primary-00-invert-l: var(--bulma-link-00-invert-l);
+  --bulma-primary-05-invert-l: var(--bulma-link-05-invert-l);
+  --bulma-primary-10-invert-l: var(--bulma-link-10-invert-l);
+  --bulma-primary-100-invert-l: var(--bulma-link-100-invert-l);
+  --bulma-primary-15-invert-l: var(--bulma-link-15-invert-l);
+  --bulma-primary-20-invert-l: var(--bulma-link-20-invert-l);
+  --bulma-primary-25-invert-l: var(--bulma-link-25-invert-l);
+  --bulma-primary-30-invert-l: var(--bulma-link-30-invert-l);
+  --bulma-primary-35-invert-l: var(--bulma-link-35-invert-l);
+  --bulma-primary-40-invert-l: var(--bulma-link-40-invert-l);
+  --bulma-primary-45-invert-l: var(--bulma-link-45-invert-l);
+  --bulma-primary-50-invert-l: var(--bulma-link-50-invert-l);
+  --bulma-primary-55-invert-l: var(--bulma-link-55-invert-l);
+  --bulma-primary-60-invert-l: var(--bulma-link-60-invert-l);
+  --bulma-primary-65-invert-l: var(--bulma-link-65-invert-l);
+  --bulma-primary-70-invert-l: var(--bulma-link-70-invert-l);
+  --bulma-primary-75-invert-l: var(--bulma-link-75-invert-l);
+  --bulma-primary-80-invert-l: var(--bulma-link-80-invert-l);
+  --bulma-primary-85-invert-l: var(--bulma-link-85-invert-l);
+  --bulma-primary-90-invert-l: var(--bulma-link-90-invert-l);
+  --bulma-primary-95-invert-l: var(--bulma-link-95-invert-l);
+  --bulma-primary-dark-invert-l: var(--bulma-link-dark-invert-l);
+  --bulma-primary-light-invert-l: var(--bulma-link-light-invert-l);
+  --bulma-primary-on-scheme-l: var(--bulma-link-on-scheme-l);
+}
+
 /* The app's root: the theme's background and text color, for everything in it. */
 .retrace-app-root {
   background-color: var(--bulma-scheme-main);

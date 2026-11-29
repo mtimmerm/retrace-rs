@@ -21,7 +21,7 @@ pub const SEGMENTED_PROP_VALUE: &str = retrace_core::PROP_VALUE;
 /// [segmented group](crate::design_system::render_segmented_group): the `segmented`
 /// style ([`SELECTION_STYLE_SEGMENTED`]).  Its size is its group's.
 ///
-/// The button is selected, in Bulma's link color, when its element's value is `true`.
+/// The button is selected, in the primary color, when its element's value is `true`.
 /// The element's icon and label slots are the button's label, and the text of its
 /// description slot is the button's title, which assistive technologies read as its
 /// description (and which shows as a tooltip): elements in the slot are left out.  Its
@@ -51,7 +51,7 @@ pub fn render_segmented(
         button {
             "data-retrace-id": "{element.id()}",
             "type": "button",
-            "class": retrace_dioxus::attribute(retrace_dioxus::join_words(&[retrace_core::PropValue::from("button"), match retrace_dioxus::text_of(&retrace_dioxus::context_value("size")).as_deref() { Some("small") => retrace_core::PropValue::from("is-small"), Some("medium") => retrace_core::PropValue::from("is-medium"), Some("large") => retrace_core::PropValue::from("is-large"), _ => retrace_core::PropValue::Null }, if retrace_dioxus::truthy(&element.prop(SEGMENTED_PROP_VALUE)) { retrace_core::PropValue::from("is-link is-selected") } else { retrace_core::PropValue::Null }, element.prop(retrace_dioxus::PROP_CLASS)])),
+            "class": retrace_dioxus::attribute(retrace_dioxus::join_words(&[retrace_core::PropValue::from("button"), match retrace_dioxus::text_of(&retrace_dioxus::context_value("size")).as_deref() { Some("small") => retrace_core::PropValue::from("is-small"), Some("medium") => retrace_core::PropValue::from("is-medium"), Some("large") => retrace_core::PropValue::from("is-large"), _ => retrace_core::PropValue::Null }, if retrace_dioxus::truthy(&element.prop(SEGMENTED_PROP_VALUE)) { retrace_core::PropValue::from("is-primary is-selected") } else { retrace_core::PropValue::Null }, element.prop(retrace_dioxus::PROP_CLASS)])),
             "aria-pressed": retrace_dioxus::truthy(&element.prop(SEGMENTED_PROP_VALUE)),
             "title": retrace_dioxus::attribute(retrace_dioxus::slot_value(&element, retrace_core::SLOT_DESCRIPTION)),
             "disabled": !enabled,

@@ -2,17 +2,21 @@ iface: button
 module_doc: "Menu items: the items of [Bulma's menu](https://bulma.io/documentation/components/menu/)s."
 doc: |-
   Renders a button as an item of a [menu list](crate::design_system::render_menu_list):
-  a native `<button>` in a list item, the `menu` style ([`BUTTON_STYLE_MENU`]).
+  a [link button](crate::design_system::render_link_button), an `<a>` that acts as a
+  button, in a list item, as Bulma's menus have: the `menu` style
+  ([`BUTTON_STYLE_MENU`]).
 
-  The button shows its icon slot, and then its label slot; its badge and description
+  The item shows its icon slot, and then its label slot; its badge and description
   slots aren't shown.  The item is highlighted while its
   [`active`](MENU_ITEM_PROP_ACTIVE) property is set, as the menu's item for the page
-  that is shown, say.  The [`class`](retrace_dioxus::PROP_CLASS) is the `<button>`'s.
+  that is shown, say.  The [`class`](retrace_dioxus::PROP_CLASS) is the `<a>`'s.
 
-  The button is disabled when its element isn't enabled, or when the application
-  doesn't listen for its clicks.  It reports clicks, and the focus coming and going,
-  when the application listens for them, and takes the focus when the application asks
-  it to.
+  Like a link button, a click, or Space while it has the focus, reports a click,
+  rather than going anywhere.  The item is disabled when its element isn't enabled, or
+  when the application doesn't listen for its clicks: it then has no `href`, is
+  `aria-disabled`, can't take the focus, and ignores clicks.  It reports the focus
+  coming and going when the application listens for them, and takes the focus when the
+  application asks it to.
 focusable: true
 install:
   - bulma/components/menu.scss
@@ -31,15 +35,25 @@ enable_listeners:
 root:
   tag: li
   content:
-    - tag: button
+    - tag: a
       attributes:
         data-retrace-id: [id]
-        type: button
-        class: ["...", [if, [prop, PROP_ACTIVE], is-active], [prop, PROP_CLASS]]
+        role: button
+        href: [if, [enabled], "#"]
+        aria-disabled: [if, [not, [enabled]], "true"]
         aria-current: [if, [prop, PROP_ACTIVE], page]
-        disabled: [not, [enabled]]
+        class: ["...", [if, [prop, PROP_ACTIVE], is-active], [prop, PROP_CLASS]]
       events:
+        # The inert `#` is never followed.
         click:
+          prevent: true
+          when: [enabled]
+          stop: true
+          send_event: c
+        # A link is clicked by Enter, but not by Space, as a button is.
+        keydown:
+          key: " "
+          prevent: true
           when: [enabled]
           stop: true
           send_event: c

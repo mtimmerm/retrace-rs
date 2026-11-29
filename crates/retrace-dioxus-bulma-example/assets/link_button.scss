@@ -1,0 +1,43 @@
+// The look of the app's link buttons: links, in Bulma's link color, as its base styles
+// give them, in the sizes of Bulma's buttons, which show Bulma's loader while they are
+// loading, as Bulma's buttons do, and look disabled while they are.  It is made of
+// Bulma's own variables and mixins.
+
+@use "bulma/utilities/css-variables" as cv;
+@use "bulma/utilities/mixins" as mx;
+
+.retrace-link-button {
+  position: relative;
+
+  &.is-small {
+    font-size: cv.getVar("size-small");
+  }
+
+  &.is-normal {
+    font-size: cv.getVar("size-normal");
+  }
+
+  &.is-medium {
+    font-size: cv.getVar("size-medium");
+  }
+
+  &.is-large {
+    font-size: cv.getVar("size-large");
+  }
+
+  &[aria-disabled="true"] {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+
+  &.is-loading {
+    color: transparent !important;
+    pointer-events: none;
+
+    &::after {
+      @include mx.loader;
+      @include mx.center(1em);
+      position: absolute !important;
+    }
+  }
+}

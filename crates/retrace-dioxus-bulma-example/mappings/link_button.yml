@@ -1,0 +1,86 @@
+iface: button
+module_doc: "Link buttons: `<a>`s that act as buttons, and look like links."
+doc: |-
+  Renders a button as an `<a>` that acts as a button (`role="button"`), in Bulma's link
+  color: the style is `link` and the button's size, separated by a hyphen, as in
+  `link-normal` ([`BUTTON_STYLE_LINK_NORMAL`]): see [`LINK_BUTTON_STYLES`].  The sizes
+  are those of Bulma's [buttons](crate::design_system::render_button).
+
+  The button shows its icon slot, in Bulma's `icon` box, and then its label slot; its
+  badge and description slots aren't shown.  While its
+  [`loading`](LINK_BUTTON_PROP_LOADING) property is set, it shows Bulma's loader
+  instead.  The look is the app's `link_button.scss`, and the
+  [`class`](retrace_dioxus::PROP_CLASS) is the `<a>`'s.
+
+  A click, or Space while it has the focus, reports a click, rather than going
+  anywhere: its `href` is an inert `#`, which makes it behave like a link (taking the
+  focus, and clicked by Enter), but clicking it doesn't follow it.  The button is
+  disabled when its element isn't enabled, or when the application doesn't listen for
+  its clicks: it then has no `href`, is `aria-disabled`, can't take the focus, and
+  ignores clicks.  It reports the focus coming and going when the application listens
+  for them, and takes the focus when the application asks it to.
+focusable: true
+install:
+  - link_button.scss
+style_prefix: link
+style_dimensions:
+  # Each size, with its class in `link_button.scss`.
+  SIZES:
+    small: is-small
+    normal: is-normal
+    medium: is-medium
+    large: is-large
+prefix: LINK_BUTTON
+props:
+  PROP_CLASS:
+    name: class
+  PROP_LOADING:
+    name: loading
+    doc: |-
+      The property for whether a link button shows a spinner, instead of its content: a
+      Boolean.
+enable_prop: enabled
+enable_listeners:
+  - c
+root:
+  tag: a
+  attributes:
+    data-retrace-id: [id]
+    role: button
+    href: [if, [enabled], "#"]
+    aria-disabled: [if, [not, [enabled]], "true"]
+    class:
+      - "..."
+      - retrace-link-button
+      - [dimension, SIZES]
+      - [if, [prop, PROP_LOADING], is-loading]
+      - [prop, PROP_CLASS]
+  events:
+    # The inert `#` is never followed.
+    click:
+      prevent: true
+      when: [enabled]
+      stop: true
+      send_event: c
+    # A link is clicked by Enter, but not by Space, as a button is.
+    keydown:
+      key: " "
+      prevent: true
+      when: [enabled]
+      stop: true
+      send_event: c
+    focus:
+      send_event: "f+"
+    blur:
+      send_event: "f-"
+  content:
+    - tag: span
+      when: [has, icon]
+      attributes:
+        class: icon
+      content:
+        - slot: icon
+    - tag: span
+      when: [has, label]
+      content:
+        - slot: label

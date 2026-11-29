@@ -11,6 +11,7 @@ most of the categories are still empty.
 retrace-dioxus-bulma-example/
 ├─ assets/
 │  ├─ app.css             the app's own styles: its page's layout, and its components' classes
+│  ├─ link_button.scss    the look of the link buttons, made of Bulma's variables and mixins
 │  └─ bulma/              Bulma's Sass sources
 ├─ mappings/              the mappings of the design system's widgets, one per widget
 ├─ examples/
@@ -86,6 +87,11 @@ They are patched for the Sass compiler that the Dioxus CLI uses,
 The compiled styles are Bulma's, but for rounding: the patched functions round the
 RGB channels, and the dark theme's darkest "on scheme" colors are 0% light, rather
 than less.
+
+The app's primary color is Bulma's blue, which Bulma calls its "link" color, and the
+app calls no color "link": the word is for links, and buttons that look like links.
+`assets/app.css` gives Bulma's primary color variables the link color's values, in
+both themes, so Bulma's `primary` classes are blue, and the app has no `link` color.
 
 ## License
 

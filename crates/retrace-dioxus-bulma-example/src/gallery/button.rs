@@ -1,8 +1,10 @@
 //! Buttons: a native `<button>` with Bulma's `button` class, in a style for each of its
-//! colors in each of its sizes.
+//! colors in each of its sizes, and the link button, an `<a>` that looks like a link, in
+//! the same sizes.
 //!
-//! Shows a button of each color, in the chosen size, with the same label, counts their
-//! clicks, and lets the label and properties be changed.
+//! Shows a button of each color, and then a link button, in the chosen size, with the
+//! same label, counts their clicks, and lets the label and properties be changed.  The
+//! link button is only outlined, inverted, and rounded as links are: not at all.
 
 use std::sync::Arc;
 
@@ -16,8 +18,12 @@ use retrace_core::{
 
 use crate::design_system::{
     AppDS, BUTTON_COLORS, BUTTON_PROP_INVERTED, BUTTON_PROP_LOADING, BUTTON_PROP_OUTLINED,
-    BUTTON_PROP_ROUNDED, BUTTON_SIZES, BUTTON_STYLES,
+    BUTTON_PROP_ROUNDED, BUTTON_SIZES, BUTTON_STYLES, LINK_BUTTON_PROP_LOADING, LINK_BUTTON_STYLES,
 };
+
+/// The number of buttons the demo counts the clicks of: one of each color, and the
+/// link button.
+const BUTTONS: usize = BUTTON_COLORS.len() + 1;
 
 /// The button demo: a factory that puts a [`ButtonDemoInstance`] at a site.  The
 /// factory is shared, so the demo's own state belongs to the instance, which lives at
@@ -52,9 +58,9 @@ pub struct ButtonDemoInstance {
     base: ComponentBase,
     /// The design system, which the instance builds with.
     ds: Arc<AppDS>,
-    /// The demo's own state: how often each color's button was clicked.  No control
-    /// holds that, so the demo has to.
-    clicks: Mutex<[usize; BUTTON_COLORS.len()]>,
+    /// The demo's own state: how often each color's button was clicked, and then the
+    /// link button.  No control holds that, so the demo has to.
+    clicks: Mutex<[usize; BUTTONS]>,
 }
 
 impl ButtonDemoInstance {
@@ -64,7 +70,7 @@ impl ButtonDemoInstance {
         Self {
             base: ComponentBase::new(ctx.clone()),
             ds,
-            clicks: Mutex::new([0; BUTTON_COLORS.len()]),
+            clicks: Mutex::new([0; BUTTONS]),
         }
     }
 }
@@ -102,24 +108,36 @@ impl ComponentImpl for ButtonDemoInstance {
         let size = size.first_chosen(&BUTTON_SIZES).unwrap_or("normal");
         let size = BUTTON_SIZES.iter().position(|s| *s == size).unwrap_or(1);
 
-        // One button of each color, side by side.  Locking the click counts with
-        // `refresh_lock` means that changing them asks for another build, so anything
-        // built from the old counts is brought up to date.
+        // One button of each color, side by side, then the link button.  Locking the
+        // click counts with `refresh_lock` means that changing them asks for another
+        // build, so anything built from the old counts is brought up to date.
         let mut clicks = refresh_lock(&self.clicks, site.context());
         let row = ds.row(showcase.next(), 8.0);
-        for i in 0..BUTTON_COLORS.len() {
+        for i in 0..BUTTONS {
             // The style of each color in the chosen size: styles are `&'static str`, so
             // they come from the widget's list of them.  Choosing another size replaces
             // the buttons, since a standard control is only reused at its site if its
-            // style is the same.
-            let style = BUTTON_STYLES[i * BUTTON_SIZES.len() + size];
-            let button = ds.button(row.next(), style, &format!("button-{}", BUTTON_COLORS[i]));
+            // style is the same.  The link button's sizes are the buttons', in the same
+            // order.
+            let color = BUTTON_COLORS.get(i);
+            let (style, id) = match color {
+                Some(color) => (
+                    BUTTON_STYLES[i * BUTTON_SIZES.len() + size],
+                    format!("button-{color}"),
+                ),
+                None => (LINK_BUTTON_STYLES[size], "button-link".to_owned()),
+            };
+            let button = ds.button(row.next(), style, &id);
             // `with_value` lends the text to a closure, rather than cloning it.
             label.with_value(&mut |label| button.label().text(label));
-            button.set_bool(BUTTON_PROP_OUTLINED, outlined.value() == Some(true));
-            button.set_bool(BUTTON_PROP_INVERTED, inverted.value() == Some(true));
-            button.set_bool(BUTTON_PROP_ROUNDED, rounded.value() == Some(true));
-            button.set_bool(BUTTON_PROP_LOADING, loading.value() == Some(true));
+            if color.is_some() {
+                button.set_bool(BUTTON_PROP_OUTLINED, outlined.value() == Some(true));
+                button.set_bool(BUTTON_PROP_INVERTED, inverted.value() == Some(true));
+                button.set_bool(BUTTON_PROP_ROUNDED, rounded.value() == Some(true));
+                button.set_bool(BUTTON_PROP_LOADING, loading.value() == Some(true));
+            } else {
+                button.set_bool(LINK_BUTTON_PROP_LOADING, loading.value() == Some(true));
+            }
             button.set_enabled(enabled.value() == Some(true));
             // `is_clicked` is true in the build that follows a click: input arrives as
             // state, not as a callback.  Asking is also what makes the button live.
@@ -129,8 +147,9 @@ impl ComponentImpl for ButtonDemoInstance {
         }
         let counts: Vec<String> = BUTTON_COLORS
             .iter()
+            .chain(["link button"].iter())
             .zip(*clicks)
-            .map(|(color, count)| format!("{color} {count}"))
+            .map(|(name, count)| format!("{name} {count}"))
             .collect();
         ds.note(showcase.next(), &format!("Clicks: {}", counts.join(", ")));
         Ok(())

@@ -87,8 +87,9 @@ pub struct WidgetMapping {
     /// [DOM event channel](crate::dom_events), by the name they are reported with, as
     /// in `value`: a component library's script reports them for the HTML element whose
     /// `data-retrace-id` attribute is the element's ID (`[id]`).  Each must have a
-    /// [`value`](EventMapping::value), and neither a [`when`](EventMapping::when) nor
-    /// [`stop`](EventMapping::stop).
+    /// [`value`](EventMapping::value), and none of [`when`](EventMapping::when),
+    /// [`stop`](EventMapping::stop), [`prevent`](EventMapping::prevent), and
+    /// [`key`](EventMapping::key), which are for HTML events.
     #[serde(default)]
     pub reports: IndexMap<String, EventMapping>,
     /// The values that the widget provides to the widgets rendered in it, by name: what
@@ -203,6 +204,14 @@ pub struct EventMapping {
     /// For an HTML event: whether it stops propagating when it is reported.
     #[serde(default)]
     pub stop: bool,
+    /// For an HTML event: whether its default action is prevented, whether or not it is
+    /// reported, as for the click of a link that acts as a button, which goes nowhere.
+    #[serde(default)]
+    pub prevent: bool,
+    /// For a keyboard event: the key it must be for, as Dioxus names it, as in `" "` for
+    /// the space bar, or `Enter`.  The event is ignored, and its default action isn't
+    /// prevented, for any other key.
+    pub key: Option<String>,
     /// What the event's value is: for an HTML event, the HTML element's, which only a
     /// form event (`input` or `change`) has, unless the value is
     /// [`checked`](EventValue::Checked); for a reported DOM event, the value reported.
@@ -1002,9 +1011,15 @@ impl<'a> Generator<'a> {
         }
         let mut reports = String::new();
         for (name, report) in &m.reports {
-            if report.value.is_none() || report.when.is_some() || report.stop {
+            if report.value.is_none()
+                || report.when.is_some()
+                || report.stop
+                || report.prevent
+                || report.key.is_some()
+            {
                 return Err(self.error(&format!(
-                    "reports `{name}` without a value, or with `when` or `stop`"
+                    "reports `{name}` without a value, or with `when`, `stop`, `prevent`, \
+                     or `key`"
                 )));
             }
             let _ = writeln!(
@@ -1295,8 +1310,24 @@ impl<'a> Generator<'a> {
             let reads = mapping
                 .value
                 .is_some_and(|value| value != EventValue::Checked);
-            let parameter = if mapping.stop || reads { "event" } else { "_" };
+            if mapping.key.is_some() && *kind != "KeyboardEvent" {
+                return Err(self.error(&format!(
+                    "reports `{event}` for a key, but it isn't a keyboard event"
+                )));
+            }
+            let uses_event = mapping.stop || mapping.prevent || mapping.key.is_some() || reads;
+            let parameter = if uses_event { "event" } else { "_" };
             let _ = writeln!(out, "{attributes}on{event}: move |{parameter}: {kind}| {{");
+            if let Some(key) = &mapping.key {
+                let _ = writeln!(
+                    out,
+                    "{attributes}    if event.key().to_string() != {key:?} {{\n\
+                     {attributes}        return;\n{attributes}    }}"
+                );
+            }
+            if mapping.prevent {
+                let _ = writeln!(out, "{attributes}    event.prevent_default();");
+            }
             self.input(
                 out,
                 &format!("{attributes}    "),
@@ -1579,6 +1610,25 @@ mod tests {
         ] {
             assert!(source.contains(line), "{line}\n{source}");
         }
+    }
+
+    #[test]
+    fn an_event_can_be_for_a_key_and_prevent_its_default_action() {
+        let yaml = "iface: button\nmodule_doc: X.\ndoc: X.\nprefix: X\nstyles: [x]\n\
+                    root:\n  tag: a\n  events:\n    keydown:\n      key: \" \"\n\
+                    \x20     prevent: true\n      send_event: c\n";
+        let source = generate_widget(yaml, "x", "install").unwrap();
+        for line in [
+            "onkeydown: move |event: KeyboardEvent| {",
+            "if event.key().to_string() != \" \" {",
+            "event.prevent_default();",
+            "on_keydown.send_event(retrace_core::INPUT_CLICK);",
+        ] {
+            assert!(source.contains(line), "{line}\n{source}");
+        }
+        // Only a keyboard event is for a key.
+        let click = yaml.replace("keydown", "click");
+        assert!(generate_widget(&click, "x", "install").is_err());
     }
 
     #[test]
