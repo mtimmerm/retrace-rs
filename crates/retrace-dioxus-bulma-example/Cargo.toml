@@ -1,0 +1,68 @@
+[package]
+# TODO: when you fork the app on its own, outside the Retrace workspace, give it its
+# name, and replace the fields it inherits from the workspace (`*.workspace = true`)
+# with its own, like these:
+#
+# name = "my-app"
+# version = "0.1.0"
+# edition = "2024"
+# rust-version = "1.88"
+# license = "MIT OR Apache-2.0"
+# repository = "https://github.com/me/my-app"
+name = "retrace-dioxus-bulma-example"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+# TODO: describe your app.
+description = "A multi-platform Retrace app on Dioxus, styled with Bulma: a starting point for new apps"
+# An app to fork, not a library to depend on.
+publish = false
+
+[features]
+# The platform the app runs on, as in any Dioxus app: `dx serve` picks one with its
+# `--platform` option, and `cargo run` runs the default.
+default = ["desktop"]
+web = ["dioxus/web"]
+# On the desktop, the presenter opens popups as windows of their own.
+desktop = ["dioxus/desktop", "retrace-dioxus/desktop"]
+mobile = ["dioxus/mobile"]
+
+[dependencies]
+# TODO: when you fork the app on its own, replace the dependencies that it gets from
+# the workspace (`workspace = true`) with their versions from crates.io, like these.
+# Dioxus's own default features include `devtools` and `logger`, so it needs no others:
+#
+# retrace-core = "0.0.2"
+# retrace-dioxus = "0.0.2"
+# dioxus = "0.7"
+# delegate-trait = "1.0.0"
+retrace-core.workspace = true
+retrace-dioxus.workspace = true
+# With the features Dioxus has by default, which the workspace's libraries leave out:
+# `devtools`, for `dx serve`'s hot reloading, and `logger`.
+dioxus = { workspace = true, features = ["devtools", "logger"] }
+# The design system and the app's component instances are put together with these.
+delegate-trait.workspace = true
+
+[dev-dependencies]
+# TODO: when you fork the app on its own, replace this with the version from crates.io:
+#
+# retrace-dioxus = { version = "0.0.2", features = ["codegen"] }
+#
+# The `generate_mapped` example generates the mapped elements' code from their mappings.
+retrace-dioxus = { workspace = true, features = ["codegen"] }
+
+# TODO: when you fork the app on its own, replace the workspace's lints with your own,
+# or remove this section.  These are the workspace's:
+#
+# [lints.rust]
+# missing_docs = "warn"
+# unsafe_op_in_unsafe_fn = "deny"
+#
+# [lints.clippy]
+# undocumented_unsafe_blocks = "warn"
+[lints]
+workspace = true

@@ -1,0 +1,7 @@
+# The Dioxus CLI's configuration of the app, for `dx serve` and `dx bundle`.
+
+[application]
+
+[web.app]
+# The title of the web page, until the app sets its own.
+title = "Retrace Bulma example"

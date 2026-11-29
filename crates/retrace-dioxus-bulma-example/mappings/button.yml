@@ -1,0 +1,109 @@
+iface: button
+module_doc: "Buttons: native `<button>`s, in [Bulma's button](https://bulma.io/documentation/elements/button/) style."
+doc: |-
+  Renders a button as a native `<button>`, with Bulma's `button` class.
+
+  The style is the button's color and size, separated by a hyphen, as in
+  `primary-normal` ([`BUTTON_STYLE_PRIMARY_NORMAL`]): see [`BUTTON_STYLES`].  The color
+  `default` is Bulma's button without a color, and the size `normal` is Bulma's
+  button without a size.  The button shows its icon slot, in Bulma's `icon` box, and
+  then its label slot; its badge slot isn't shown.  The
+  [`outlined`](BUTTON_PROP_OUTLINED), [`inverted`](BUTTON_PROP_INVERTED),
+  [`rounded`](BUTTON_PROP_ROUNDED), [`loading`](BUTTON_PROP_LOADING), and
+  [`fullWidth`](BUTTON_PROP_FULL_WIDTH) properties are Bulma's classes for them, and
+  the [`class`](retrace_dioxus::PROP_CLASS) is the `<button>`'s too.
+
+  The button is disabled when its element isn't enabled, or when the application
+  doesn't listen for its clicks.  It reports clicks, and the focus coming and going,
+  when the application listens for them, and takes the focus when the application asks
+  it to.
+focusable: true
+install:
+  - elements/button
+style_dimensions:
+  # Each color, with its Bulma class.
+  COLORS:
+    default: ""
+    white: is-white
+    light: is-light
+    dark: is-dark
+    black: is-black
+    text: is-text
+    ghost: is-ghost
+    primary: is-primary
+    link: is-link
+    info: is-info
+    success: is-success
+    warning: is-warning
+    danger: is-danger
+  # Each size, with its Bulma class.
+  SIZES:
+    small: is-small
+    normal: ""
+    medium: is-medium
+    large: is-large
+prefix: BUTTON
+props:
+  PROP_CLASS:
+    name: class
+  PROP_OUTLINED:
+    name: outlined
+    doc: "The property for whether a button is outlined, rather than filled: a Boolean."
+  PROP_INVERTED:
+    name: inverted
+    doc: |-
+      The property for whether a button's text and background colors are swapped: a
+      Boolean.
+  PROP_ROUNDED:
+    name: rounded
+    doc: "The property for whether a button has rounded ends: a Boolean."
+  PROP_LOADING:
+    name: loading
+    doc: |-
+      The property for whether a button shows a spinner, instead of its content: a
+      Boolean.
+  PROP_FULL_WIDTH:
+    name: fullWidth
+    doc: "The property for whether a button is as wide as its container: a Boolean."
+enable_prop: enabled
+enable_listeners:
+  - c
+root:
+  tag: button
+  attributes:
+    data-retrace-id: [id]
+    # A button, not a form's submit button.
+    type: button
+    class:
+      - "..."
+      - button
+      - [dimension, COLORS]
+      - [dimension, SIZES]
+      - [if, [prop, PROP_OUTLINED], is-outlined]
+      - [if, [prop, PROP_INVERTED], is-inverted]
+      - [if, [prop, PROP_ROUNDED], is-rounded]
+      - [if, [prop, PROP_LOADING], is-loading]
+      - [if, [prop, PROP_FULL_WIDTH], is-fullwidth]
+      - [prop, PROP_CLASS]
+    # Disabled unless the element is enabled, by `enable_prop` and `enable_listeners`.
+    disabled: [not, [enabled]]
+  events:
+    click:
+      when: [enabled]
+      stop: true
+      send_event: c
+    focus:
+      send_event: "f+"
+    blur:
+      send_event: "f-"
+  content:
+    - tag: span
+      when: [has, icon]
+      attributes:
+        class: icon
+      content:
+        - slot: icon
+    - tag: span
+      when: [has, label]
+      content:
+        - slot: label

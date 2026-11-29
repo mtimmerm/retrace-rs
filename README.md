@@ -11,6 +11,7 @@ Several crates are provided here.
 | [`retrace-ratatui`](crates/retrace-ratatui) | A presenter for [ratatui] terminal UIs, with widgets for the standard elements. |
 | [`retrace-dioxus`](crates/retrace-dioxus) | A presenter for [Dioxus] UIs, and a generator of widgets from YAML mappings. |
 | [`retrace-dioxus-webawesome`](crates/retrace-dioxus-webawesome) | [Web Awesome] widgets for the Dioxus presenter. |
+| [`retrace-dioxus-bulma-example`](crates/retrace-dioxus-bulma-example) | A multi-platform Dioxus app styled with [Bulma], to fork as a starting point for new apps. |
 
 The remainder of this document will make sense of those descriptions.
 
@@ -242,3 +243,4 @@ licensed as above, without any additional terms or conditions.
 [ratatui]: https://ratatui.rs
 [Dioxus]: https://dioxuslabs.com
 [Web Awesome]: https://webawesome.com
+[Bulma]: https://bulma.io
