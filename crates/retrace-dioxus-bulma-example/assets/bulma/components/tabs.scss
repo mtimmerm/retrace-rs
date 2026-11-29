@@ -64,8 +64,8 @@ $tabs-toggle-link-active-color: cv.getVar("link-invert") !default;
 }
 
 .#{iv.$class-prefix}tabs {
-  @extend %block;
-  @extend %unselectable;
+  @include mx.block;
+  @include mx.unselectable;
   @include mx.overflow-touch;
   align-items: stretch;
   display: flex;

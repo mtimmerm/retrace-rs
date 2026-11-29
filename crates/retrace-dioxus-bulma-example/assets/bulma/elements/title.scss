@@ -50,7 +50,7 @@ $subtitle-strong-weight: cv.getVar("weight-semibold") !default;
 
 .#{iv.$class-prefix}title,
 .#{iv.$class-prefix}subtitle {
-  @extend %block;
+  @include mx.block;
   word-break: break-word;
 
   em,

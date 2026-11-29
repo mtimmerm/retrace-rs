@@ -89,7 +89,7 @@ textarea.#{iv.$class-prefix}is-skeleton {
 }
 
 .#{iv.$class-prefix}skeleton-block {
-  @extend %block;
+  @include mx.block;
   @extend %skeleton-pulsation;
   color: transparent !important;
   min-height: cv.getVar("skeleton-block-min-height");

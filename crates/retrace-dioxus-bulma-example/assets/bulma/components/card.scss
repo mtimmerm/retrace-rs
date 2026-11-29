@@ -52,7 +52,7 @@ $card-media-margin: cv.getVar("block-spacing") !default;
 }
 
 .#{iv.$class-prefix}card {
-  @extend %block;
+  @include mx.block;
   background-color: cv.getVar("card-background-color");
   border-radius: cv.getVar("card-radius");
   box-shadow: cv.getVar("card-shadow");

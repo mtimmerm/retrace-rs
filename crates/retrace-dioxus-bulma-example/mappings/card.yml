@@ -1,0 +1,42 @@
+iface: container
+module_doc: "Cards: [Bulma's card](https://bulma.io/documentation/components/card/)s."
+doc: |-
+  Renders a container as Bulma's card: related content in a bordered box, with a
+  header above it: the `card` style ([`CONTAINER_STYLE_CARD`]).  The header isn't
+  shown when it has no content.  The [`class`](retrace_dioxus::PROP_CLASS) is the
+  card's.
+install:
+  - components/card
+styles:
+  - card
+prefix: CARD
+props:
+  PROP_CLASS:
+    name: class
+slots:
+  SLOT_MAIN:
+    name: ""
+    doc: "the card's main content."
+  SLOT_HEADER:
+    name: header
+    doc: "the card's header: its title."
+root:
+  tag: div
+  attributes:
+    class: ["...", card, [prop, PROP_CLASS]]
+  content:
+    - tag: header
+      when: [has, SLOT_HEADER]
+      attributes:
+        class: card-header
+      content:
+        - tag: p
+          attributes:
+            class: card-header-title
+          content:
+            - slot: SLOT_HEADER
+    - tag: div
+      attributes:
+        class: card-content
+      content:
+        - slot: SLOT_MAIN

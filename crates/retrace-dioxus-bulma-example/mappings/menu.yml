@@ -1,0 +1,22 @@
+iface: container
+module_doc: "Menus: [Bulma's menu](https://bulma.io/documentation/components/menu/)s."
+doc: |-
+  Renders a container as Bulma's menu, for navigation: the `menu` style
+  ([`CONTAINER_STYLE_MENU`]).  Its content is usually its
+  [lists](crate::design_system::render_menu_list), each with a label, of
+  [items](crate::design_system::render_menu_item).  The
+  [`class`](retrace_dioxus::PROP_CLASS) is the menu's.
+install:
+  - components/menu
+styles:
+  - menu
+prefix: MENU
+props:
+  PROP_CLASS:
+    name: class
+root:
+  tag: aside
+  attributes:
+    class: ["...", menu, [prop, PROP_CLASS]]
+  content:
+    - slot: ""

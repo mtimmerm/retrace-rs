@@ -17,7 +17,7 @@ $tag-delete-margin: 1px !default;
 $tag-colors: dv.$colors !default;
 
 .#{iv.$class-prefix}tags {
-  @extend %block;
+  @include mx.block;
 
   align-items: center;
   color: hsl(cv.getVar("tag-h"), cv.getVar("tag-s"), cv.getVar("tag-color-l"));

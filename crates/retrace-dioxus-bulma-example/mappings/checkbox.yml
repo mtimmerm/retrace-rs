@@ -1,0 +1,85 @@
+iface: booleanInput
+module_doc: "Checkboxes: native `<input type=\"checkbox\">`s, in [Bulma's checkbox](https://bulma.io/documentation/form/checkbox/) style."
+doc: |-
+  Renders a Boolean input as a native `<input type="checkbox">`, in a `<label>` with
+  Bulma's `checkbox` class, in a Bulma field: a check box, which is checked when its
+  element's value is `true`, with the element's label slot after it.
+
+  The element's help and error slots are below the check box, the error after the
+  help, in Bulma's danger color.  The text of the description slot is the check box's
+  title, which assistive technologies read as its description (and which shows as a
+  tooltip): elements in the slot are left out.  The
+  [`class`](retrace_dioxus::PROP_CLASS) is the field's.
+
+  The check box reports the user's changes to it when the application listens for
+  them.  It is disabled when its element isn't enabled.  It reports the focus coming
+  and going when the application listens for them, and takes the focus when the
+  application asks it to.
+focusable: true
+install:
+  - form/checkbox-radio
+  - form/tools
+styles:
+  - checkbox
+prefix: CHECKBOX
+props:
+  PROP_CLASS:
+    name: class
+  PROP_VALUE:
+    name: value
+  PROP_REQUIRED:
+    name: required
+enable_prop: enabled
+root:
+  tag: div
+  attributes:
+    class: ["...", field, [prop, PROP_CLASS]]
+  content:
+    - tag: div
+      attributes:
+        class: control
+      content:
+        - tag: label
+          attributes:
+            class: checkbox
+          content:
+            - tag: input
+              attributes:
+                id: [concat, "retrace-", [id]]
+                data-retrace-id: [id]
+                type: checkbox
+                checked: [bool, [prop, PROP_VALUE]]
+                title: [slot, description]
+                required: [bool, [prop, PROP_REQUIRED]]
+                disabled: [not, [enabled]]
+                aria-invalid: [if, [has, error], "true"]
+                aria-describedby: [if, [or, [has, help], [has, error]], [concat, "retrace-", [id], "-hint"]]
+              events:
+                change:
+                  value: bool
+                  send_value: "="
+                  set_prop: PROP_VALUE
+                focus:
+                  send_event: "f+"
+                blur:
+                  send_event: "f-"
+            # Bulma spaces the box and its label with a space, as in its examples.
+            - text: " "
+            - slot: label
+    - tag: div
+      when: [or, [has, help], [has, error]]
+      attributes:
+        id: [concat, "retrace-", [id], "-hint"]
+      content:
+        - tag: p
+          when: [has, help]
+          attributes:
+            class: help
+          content:
+            - slot: help
+        - tag: p
+          when: [has, error]
+          attributes:
+            class: "help is-danger"
+          content:
+            - slot: error

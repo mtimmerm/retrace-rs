@@ -18,7 +18,7 @@ $media-level-1-content-spacing: 0.5rem !default;
 $media-level-2-spacing: 0.5rem !default;
 
 .#{iv.$class-prefix}media {
-  @extend %block;
+  @include mx.block;
   @include cv.register-vars(
     (
       "media-border-color": #{$media-border-color},

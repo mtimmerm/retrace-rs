@@ -4936,6 +4936,7 @@ version = "0.0.2"
 dependencies = [
  "delegate-trait",
  "dioxus",
+ "parking_lot",
  "retrace-core",
  "retrace-dioxus",
 ]

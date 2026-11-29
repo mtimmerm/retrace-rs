@@ -3,12 +3,14 @@
 A multi-platform [Retrace] app on [Dioxus], styled with [Bulma]: a starting point for
 new apps, to fork.
 
-For now, it is the smallest Retrace app on Dioxus, put together the way a Retrace app
-should be.  It shows "Lorem Ipsum".
+It is a gallery of the widgets of its design system, put together the way a Retrace
+app should be: the demos are in categories, by the kind of element they show, and
+most of the categories are still empty.
 
 ```
 retrace-dioxus-bulma-example/
 ├─ assets/
+│  ├─ app.css             the app's own styles: its page's layout, and its components' classes
 │  └─ bulma/              Bulma's Sass sources
 ├─ mappings/              the mappings of the design system's widgets, one per widget
 ├─ examples/
@@ -19,8 +21,10 @@ retrace-dioxus-bulma-example/
 │  ├─ design_system/
 │  │  ├─ mod.rs           the design system: the app's composition root, its components, and the
 │  │  │                   registration of its widgets and the parts of Bulma they use
+│  │  ├─ components.rs    the design system's own components: layouts and controls
 │  │  └─ mapped/          the widgets' code, generated from their mappings
-│  └─ app.rs              the app component, which builds the app's UI
+│  ├─ app.rs              the app component: the gallery's page and navigation
+│  └─ gallery/            the gallery's demos, one module for each
 ├─ Cargo.toml             the platforms are features: desktop (the default), web, and mobile
 └─ Dioxus.toml            the Dioxus CLI's configuration
 ```
@@ -62,14 +66,23 @@ has a line for each: a widget that uses a new part needs a new line there.
 `7e6e20c230b07d75ee794ad2b7ecc84bbe4292f6`, with Bulma's license (MIT).
 
 They are patched for the Sass compiler that the Dioxus CLI uses,
-[grass](https://github.com/connorskees/grass), which doesn't have the newest Sass
-color functions: in `utilities/functions.scss` and `utilities/css-variables.scss`,
-each `color.channel($color, "red", $space: rgb)` is `color.red($color)` (and so on,
-for the green, blue, hue, saturation, and lightness channels), and the `$space: hsl`
-argument of `color.adjust`, which adjusts lightness in HSL anyway, is left out.  The
-compiled styles are Bulma's, but for rounding: the patched functions round the RGB
-channels, and the dark theme's darkest "on scheme" colors are 0% light, rather than
-less.
+[grass](https://github.com/connorskees/grass), in two ways:
+
+- grass doesn't have the newest Sass color functions.  In `utilities/functions.scss`
+  and `utilities/css-variables.scss`, each `color.channel($color, "red", $space: rgb)`
+  is `color.red($color)` (and so on, for the green, blue, hue, saturation, and
+  lightness channels), and the `$space: hsl` argument of `color.adjust`, which adjusts
+  lightness in HSL anyway, is left out.
+- grass ignores `@extend` of a placeholder selector from another module.  Each
+  `@extend` of one of the placeholders in `utilities/extends.scss`, like `%control`,
+  and of `%input`, from `form/shared.scss`, is an `@include` of the mixin that the
+  placeholder includes, like `controls.control`, with an `@use` of the mixin's module
+  where the file had none.  The rules are repeated for each selector, rather than
+  shared by a list of selectors.
+
+The compiled styles are Bulma's, but for rounding: the patched functions round the
+RGB channels, and the dark theme's darkest "on scheme" colors are 0% light, rather
+than less.
 
 ## License
 

@@ -1,0 +1,45 @@
+iface: container
+module_doc: "Headings, in [Bulma's title](https://bulma.io/documentation/elements/title/) style."
+doc: |-
+  Renders a container as a heading, with Bulma's `title` class: the styles `h1` to
+  `h6`, as in [`CONTAINER_STYLE_H2`], which replace the presenter's own
+  [typographic containers](retrace_dioxus#the-typographic-containers) of those names,
+  whose headings Bulma's reset leaves unstyled.  The heading is a `<p>` with the
+  `heading` role, and its level, as Bulma's headings often are, so that one widget
+  renders every level.
+
+  A heading's size is Bulma's for its level, as in `is-2` for `h2`, unless its
+  [`size`](TITLE_PROP_SIZE) property is set.  The
+  [`class`](retrace_dioxus::PROP_CLASS) is the heading's.
+install:
+  - elements/title
+style_dimensions:
+  # Each heading's style, with its level.
+  LEVELS:
+    h1: "1"
+    h2: "2"
+    h3: "3"
+    h4: "4"
+    h5: "5"
+    h6: "6"
+prefix: TITLE
+props:
+  PROP_CLASS:
+    name: class
+  PROP_SIZE:
+    name: size
+    doc: |-
+      The property for a heading's size, which is Bulma's for its level unless this is
+      set: one of Bulma's title sizes, 1 (the largest) to 7.
+root:
+  tag: p
+  attributes:
+    role: heading
+    aria-level: [dimension, LEVELS]
+    class:
+      - "..."
+      - title
+      - [concat, "is-", [or, [prop, PROP_SIZE], [dimension, LEVELS]]]
+      - [prop, PROP_CLASS]
+  content:
+    - slot: ""

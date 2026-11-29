@@ -3,6 +3,7 @@
 @use "../utilities/derived-variables" as dv;
 @use "../utilities/extends";
 @use "../utilities/mixins" as mx;
+@use "../utilities/controls";
 
 $pagination-margin: -0.25rem !default;
 $pagination-min-width: cv.getVar("control-height") !default;
@@ -110,7 +111,7 @@ $pagination-shadow-inset: inset 0 0.0625em 0.125em
 }
 
 .#{iv.$class-prefix}pagination {
-  @extend %block;
+  @include mx.block;
 
   font-size: cv.getVar("size-normal");
   margin: cv.getVar("pagination-margin");
@@ -154,8 +155,8 @@ $pagination-shadow-inset: inset 0 0.0625em 0.125em
 .#{iv.$class-prefix}pagination-next,
 .#{iv.$class-prefix}pagination-link,
 .#{iv.$class-prefix}pagination-ellipsis {
-  @extend %control;
-  @extend %unselectable;
+  @include controls.control;
+  @include mx.unselectable;
   color: hsl(
     #{cv.getVar("pagination-item-h")},
     #{cv.getVar("pagination-item-s")},

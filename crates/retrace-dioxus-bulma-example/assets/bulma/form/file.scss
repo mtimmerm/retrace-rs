@@ -3,6 +3,7 @@
 @use "../utilities/initial-variables" as iv;
 @use "../utilities/controls";
 @use "../utilities/extends";
+@use "../utilities/mixins" as mx;
 
 $file-radius: cv.getVar("radius") !default;
 
@@ -34,8 +35,8 @@ $file-name-max-width: 16em !default;
 $file-colors: shared.$form-colors !default;
 
 .#{iv.$class-prefix}file {
-  @extend %block;
-  @extend %unselectable;
+  @include mx.block;
+  @include mx.unselectable;
 
   @include cv.register-vars(
     (
@@ -266,7 +267,7 @@ $file-colors: shared.$form-colors !default;
 
 .#{iv.$class-prefix}file-cta,
 .#{iv.$class-prefix}file-name {
-  @extend %control;
+  @include controls.control;
   border-color: hsl(
     cv.getVar("file-h"),
     cv.getVar("file-s"),

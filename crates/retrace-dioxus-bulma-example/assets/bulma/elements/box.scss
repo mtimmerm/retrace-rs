@@ -1,6 +1,7 @@
 @use "../utilities/css-variables" as cv;
 @use "../utilities/initial-variables" as iv;
 @use "../utilities/extends";
+@use "../utilities/mixins" as mx;
 
 $box-background-color: cv.getVar("scheme-main") !default;
 $box-color: cv.getVar("text") !default;
@@ -38,7 +39,7 @@ $box-link-active-shadow:
 }
 
 .#{iv.$class-prefix}box {
-  @extend %block;
+  @include mx.block;
   background-color: cv.getVar("box-background-color");
   border-radius: cv.getVar("box-radius");
   box-shadow: cv.getVar("box-shadow");

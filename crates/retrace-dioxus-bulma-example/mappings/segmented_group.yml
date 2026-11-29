@@ -1,0 +1,46 @@
+iface: selection+
+module_doc: "Segmented selection groups: [Bulma's buttons](https://bulma.io/documentation/elements/button/#list-of-buttons), joined together."
+doc: |-
+  Renders a selection group as a row of Bulma buttons joined together (Bulma's
+  `buttons has-addons`), of which the user picks one, in a Bulma field: the
+  `segmented` style ([`SELECTION_GROUP_STYLE_SEGMENTED`]).  The group's options, in its
+  main slot, are [buttons](crate::design_system::render_segmented), in the same style.
+
+  The element's label slot is the field's label, above the buttons.  Its icon and
+  description slots aren't shown.  The [`SEGMENTED_GROUP_PROP_SIZE`] property is the
+  size of the group's buttons, and the [`class`](retrace_dioxus::PROP_CLASS) is the
+  field's.
+install:
+  - elements/button
+  - form/tools
+styles:
+  - segmented
+prefix: SEGMENTED_GROUP
+props:
+  PROP_CLASS:
+    name: class
+  PROP_SIZE:
+    name: size
+    doc: |-
+      The property for the size of a segmented group's buttons: `small`, `normal` (the
+      default), `medium`, or `large`.
+provides:
+  # The size of the group's buttons, which they read.
+  size: [prop, PROP_SIZE]
+root:
+  tag: div
+  attributes:
+    class: ["...", field, [prop, PROP_CLASS]]
+  content:
+    - tag: p
+      when: [has, label]
+      attributes:
+        class: label
+      content:
+        - slot: label
+    - tag: div
+      attributes:
+        class: "buttons has-addons"
+        role: group
+      content:
+        - slot: ""

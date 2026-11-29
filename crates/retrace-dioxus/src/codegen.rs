@@ -203,9 +203,10 @@ pub struct EventMapping {
     /// For an HTML event: whether it stops propagating when it is reported.
     #[serde(default)]
     pub stop: bool,
-    /// What the event's value is: for an HTML event, which must be a form event
-    /// (`input` or `change`), the HTML element's; for a reported DOM event, the value
-    /// reported.  An event whose value isn't one is ignored.
+    /// What the event's value is: for an HTML event, the HTML element's, which only a
+    /// form event (`input` or `change`) has, unless the value is
+    /// [`checked`](EventValue::Checked); for a reported DOM event, the value reported.
+    /// An event whose value isn't one is ignored.
     pub value: Option<EventValue>,
     /// The input event that is sent to the application, as in `c`: with
     /// [`send_unchecked`](Self::send_unchecked), only when the value is `true`.
@@ -233,8 +234,9 @@ pub enum EventValue {
     Text,
     /// A number, or a string of one.
     Number,
-    /// For an HTML event: always `true`, as for the `change` of a radio button, which
-    /// only happens when it is checked.
+    /// For an HTML event, of any kind: always `true`, as for the `change` of a radio
+    /// button, which only happens when it is checked, or the `click` of a button that
+    /// selects the option it stands for.
     Checked,
 }
 
@@ -1267,7 +1269,11 @@ impl<'a> Generator<'a> {
             let Some((_, kind)) = EVENTS.iter().find(|(name, _)| *name == event) else {
                 return Err(self.error(&format!("reports the unknown event `{event}`")));
             };
-            if mapping.value.is_some() && *kind != "FormEvent" {
+            // `checked` doesn't read the event, so any event can have it.
+            let reads_value = mapping
+                .value
+                .is_some_and(|value| value != EventValue::Checked);
+            if reads_value && *kind != "FormEvent" {
                 return Err(self.error(&format!(
                     "reads the value of `{event}`, but it isn't a form event"
                 )));
@@ -1563,6 +1569,16 @@ mod tests {
         // Only a form event has a value.
         let click = yaml.replace("    input:", "    click:");
         assert!(generate_widget(&click, "x", "install").is_err());
+        // But any event can be `checked`, which is always true.
+        let checked = click.replace("value: number", "value: checked");
+        let source = generate_widget(&checked, "x", "install").unwrap();
+        for line in [
+            "onclick: move |_: MouseEvent| {",
+            "let checked = true;",
+            "on_click.send_value(retrace_core::INPUT_VALUE, &value);",
+        ] {
+            assert!(source.contains(line), "{line}\n{source}");
+        }
     }
 
     #[test]

@@ -82,7 +82,7 @@ $menu-label-spacing: 1em !default;
   a,
   button,
   .#{iv.$class-prefix}menu-item {
-    @extend %reset;
+    @include mx.reset;
     background-color: hsl(
       #{cv.getVar("menu-item-h")},
       #{cv.getVar("menu-item-s")},

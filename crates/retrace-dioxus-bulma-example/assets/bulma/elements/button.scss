@@ -5,6 +5,7 @@
 @use "../utilities/initial-variables" as iv;
 @use "../utilities/extends";
 @use "../utilities/mixins" as mx;
+@use "../utilities/controls";
 
 $button-h: #{cv.getVar("scheme-h")};
 $button-s: #{cv.getVar("scheme-s")};
@@ -151,8 +152,8 @@ $no-palette: ("white", "black", "light", "dark");
     )
   );
 
-  @extend %control;
-  @extend %unselectable;
+  @include controls.control;
+  @include mx.unselectable;
 
   background-color: hsl(
     #{cv.getVar("button-h")},
@@ -530,7 +531,7 @@ $no-palette: ("white", "black", "light", "dark");
     pointer-events: none;
 
     &::after {
-      @extend %loader;
+      @include mx.loader;
       @include mx.center(1em);
       position: absolute !important;
     }
@@ -558,7 +559,7 @@ $no-palette: ("white", "black", "light", "dark");
 }
 
 .#{iv.$class-prefix}buttons {
-  @extend %block;
+  @include mx.block;
   align-items: center;
   display: flex;
   flex-wrap: wrap;

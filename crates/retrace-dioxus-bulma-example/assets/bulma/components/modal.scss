@@ -68,7 +68,7 @@ $modal-breakpoint: iv.$tablet !default;
 }
 
 .#{iv.$class-prefix}modal {
-  @extend %overlay;
+  @include mx.overlay;
 
   align-items: center;
   display: none;
@@ -85,7 +85,7 @@ $modal-breakpoint: iv.$tablet !default;
 }
 
 .#{iv.$class-prefix}modal-background {
-  @extend %overlay;
+  @include mx.overlay;
   background-color: cv.getVar("modal-background-background-color");
 }
 
@@ -106,7 +106,7 @@ $modal-breakpoint: iv.$tablet !default;
 }
 
 .#{iv.$class-prefix}modal-close {
-  @extend %delete;
+  @include mx.delete;
   background: none;
   height: cv.getVar("modal-close-dimensions");
   inset-inline-end: cv.getVar("modal-close-right");

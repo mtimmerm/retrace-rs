@@ -12,8 +12,14 @@ use retrace_core::RwObservable;
 /// Shared state is kept in observables, so that what is built from it is built again
 /// when it changes.
 pub struct AppState {
-    /// The gallery page that is shown, by name.
+    /// The gallery page that is shown, by its demo's key, or the first one while this
+    /// isn't one.
     pub gallery_page: Arc<RwObservable<String>>,
+
+    /// Whether the app is in Bulma's dark theme, rather than its light one.  The switch
+    /// in the gallery's header sets it; the app's root renderer, in `main.rs`, reads it,
+    /// and gives the root the theme's class.
+    pub dark_mode: Arc<RwObservable<bool>>,
 }
 
 impl AppState {
@@ -21,6 +27,7 @@ impl AppState {
     pub fn new() -> Self {
         Self {
             gallery_page: RwObservable::new("".to_owned()),
+            dark_mode: RwObservable::new(false),
         }
     }
 }

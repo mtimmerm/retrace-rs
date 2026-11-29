@@ -58,7 +58,7 @@ $message-colors: dv.$colors !default;
 }
 
 .#{iv.$class-prefix}message {
-  @extend %block;
+  @include mx.block;
   border-radius: cv.getVar("message-radius");
   color: hsl(
     #{cv.getVar("message-h")},

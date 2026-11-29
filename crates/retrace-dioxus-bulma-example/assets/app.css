@@ -1,0 +1,65 @@
+/*
+ * The app's own styles: the layout of its page, and the classes of the design system's
+ * components, in Bulma's colors.  Bulma's variables are those of the theme of the
+ * element they're used in, which is the root's.
+ */
+
+/* The app's root: the theme's background and text color, for everything in it. */
+.retrace-app-root {
+  background-color: var(--bulma-scheme-main);
+  color: var(--bulma-text);
+}
+
+/*
+ * A page fills the space it's offered, like an app's window: its header across the
+ * top, and its navigation and main content below it, side by side, each scrolling on
+ * its own, so that the header stays put.
+ */
+.retrace-page {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+
+.retrace-page-header {
+  flex: none;
+  padding: 0.75rem 1.5rem;
+  border-block-end: 1px solid var(--bulma-border-weak);
+}
+
+.retrace-page-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.retrace-page-navigation {
+  flex: none;
+  width: 16rem;
+  overflow: auto;
+  padding: 1.5rem 1rem;
+  border-inline-end: 1px solid var(--bulma-border-weak);
+}
+
+.retrace-page-main {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  padding: 1.5rem;
+}
+
+/* A row of items that wraps onto more lines when it is too wide. */
+.app-wrap {
+  flex-wrap: wrap;
+}
+
+/* A paragraph of secondary text, in the theme's weak text color. */
+.app-note {
+  color: var(--bulma-text-weak);
+}
+
+/* Fields in a column or row are spaced by it, rather than by Bulma's margins. */
+.app-fields > .field {
+  margin-block-end: 0;
+}

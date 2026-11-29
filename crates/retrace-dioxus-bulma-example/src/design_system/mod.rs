@@ -12,6 +12,8 @@
 #[allow(dead_code, unused_imports)]
 mod mapped;
 
+mod components;
+
 use std::sync::{Arc, Weak};
 
 use dioxus::prelude::*;
@@ -93,13 +95,19 @@ const BULMA_BASE: Asset = asset!("/assets/bulma/base/_index.scss");
 /// dark themes.
 const BULMA_THEMES: Asset = asset!("/assets/bulma/themes/_index.scss");
 
+/// The app's own stylesheet: the layout of its page, and the classes of the design
+/// system's components, in Bulma's colors.
+const APP_STYLESHEET: Asset = asset!("/assets/app.css");
+
 /// Register the app's widgets with the presenter, `registration`, and install what they
-/// need: Bulma's base styles and themes, and then each widget, which installs the parts
-/// of Bulma that it uses.
+/// need: Bulma's base styles and themes, then each widget, which installs the parts of
+/// Bulma that it uses, and then the app's stylesheet, last, so that it can adjust
+/// Bulma's styles.
 pub fn register(registration: &mut dyn DioxusAppRegistration) {
     registration.install_stylesheet(&BULMA_BASE.to_string());
     registration.install_stylesheet(&BULMA_THEMES.to_string());
     mapped::register(registration);
+    registration.install_stylesheet(&APP_STYLESHEET.to_string());
 }
 
 /// Install the part of Bulma named `name`, as in `elements/button`: its Sass source, in
@@ -114,7 +122,13 @@ pub fn register(registration: &mut dyn DioxusAppRegistration) {
 /// If the part isn't one of those here: add it.
 pub(crate) fn install_bulma(registration: &mut dyn DioxusAppRegistration, name: &str) {
     let stylesheet = match name {
+        "components/card" => asset!("/assets/bulma/components/card.scss"),
+        "components/menu" => asset!("/assets/bulma/components/menu.scss"),
         "elements/button" => asset!("/assets/bulma/elements/button.scss"),
+        "elements/title" => asset!("/assets/bulma/elements/title.scss"),
+        "form/checkbox-radio" => asset!("/assets/bulma/form/checkbox-radio.scss"),
+        "form/input-textarea" => asset!("/assets/bulma/form/input-textarea.scss"),
+        "form/tools" => asset!("/assets/bulma/form/tools.scss"),
         _ => panic!("no Bulma part {name:?} in `install_bulma`: add it"),
     };
     registration.install_stylesheet(&stylesheet.to_string());

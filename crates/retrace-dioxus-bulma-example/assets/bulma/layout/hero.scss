@@ -207,7 +207,7 @@ $hero-colors: dv.$colors !default;
 // Components
 
 .#{iv.$class-prefix}hero-video {
-  @extend %overlay;
+  @include mx.overlay;
   overflow: hidden;
 
   video {

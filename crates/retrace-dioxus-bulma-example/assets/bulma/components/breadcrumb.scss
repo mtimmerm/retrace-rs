@@ -26,8 +26,8 @@ $breadcrumb-item-separator-color: cv.getVar("border") !default;
 }
 
 .#{iv.$class-prefix}breadcrumb {
-  @extend %block;
-  @extend %unselectable;
+  @include mixins.block;
+  @include mixins.unselectable;
   font-size: cv.getVar("size-normal");
   white-space: nowrap;
 

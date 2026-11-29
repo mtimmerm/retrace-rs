@@ -6,7 +6,7 @@
 $level-item-spacing: calc(#{cv.getVar("block-spacing")} * 0.5) !default;
 
 .#{iv.$class-prefix}level {
-  @extend %block;
+  @include mx.block;
   @include cv.register-var("level-item-spacing", #{$level-item-spacing});
   align-items: center;
   display: flex;

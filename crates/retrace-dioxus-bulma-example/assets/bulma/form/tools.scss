@@ -76,7 +76,7 @@ $field-block-spacing: 0.75rem !default;
     )
   );
 
-  @extend %block;
+  @include mx.block;
 
   // Modifiers
   &.#{iv.$class-prefix}has-addons {
@@ -330,7 +330,7 @@ $field-block-spacing: 0.75rem !default;
 
   &.#{iv.$class-prefix}is-loading {
     &::after {
-      @extend %loader;
+      @include mx.loader;
       inset-inline-end: 0.75em;
       position: absolute !important;
       top: 0.75em;

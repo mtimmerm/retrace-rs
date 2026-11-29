@@ -20,7 +20,7 @@ $column-min-base: 1.5rem;
 $grid-container-name: bulma-fixed-grid;
 
 .#{iv.$class-prefix}fixed-grid {
-  @extend %block;
+  @include mx.block;
   container-name: $grid-container-name;
   container-type: inline-size;
 
@@ -92,7 +92,7 @@ $grid-container-name: bulma-fixed-grid;
     )
   );
 
-  @extend %block;
+  @include mx.block;
   display: grid;
   gap: cv.getVar("grid-gap");
   column-gap: #{cv.getVarWithBackup("grid-column-gap", "grid-gap")};

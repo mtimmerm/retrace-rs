@@ -24,7 +24,7 @@ $progress-colors: dv.$colors !default;
 }
 
 .#{iv.$class-prefix}progress {
-  @extend %block;
+  @include mx.block;
 
   appearance: none;
   border: none;

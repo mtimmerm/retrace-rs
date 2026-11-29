@@ -1,5 +1,6 @@
 @use "../utilities/extends";
 @use "../utilities/initial-variables" as iv;
+@use "../utilities/mixins" as mx;
 
 .#{iv.$class-prefix}#{iv.$helpers-prefix}radiusless {
   border-radius: 0 !important;
@@ -15,5 +16,5 @@
 }
 
 .#{iv.$class-prefix}#{iv.$helpers-prefix}unselectable {
-  @extend %unselectable;
+  @include mx.unselectable;
 }

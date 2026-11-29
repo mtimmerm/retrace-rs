@@ -39,6 +39,7 @@ mobile = ["dioxus/mobile"]
 # retrace-dioxus = "0.0.2"
 # dioxus = "0.7"
 # delegate-trait = "1.0.0"
+# parking_lot = "0.12"
 retrace-core.workspace = true
 retrace-dioxus.workspace = true
 # With the features Dioxus has by default, which the workspace's libraries leave out:
@@ -46,6 +47,8 @@ retrace-dioxus.workspace = true
 dioxus = { workspace = true, features = ["devtools", "logger"] }
 # The design system and the app's component instances are put together with these.
 delegate-trait.workspace = true
+# Small, non-poisoning mutexes, for the state of component instances.
+parking_lot.workspace = true
 
 [dev-dependencies]
 # TODO: when you fork the app on its own, replace this with the version from crates.io:

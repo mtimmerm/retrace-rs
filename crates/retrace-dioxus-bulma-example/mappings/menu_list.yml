@@ -1,0 +1,34 @@
+iface: button+
+module_doc: "Menu lists: the lists of items in [Bulma's menu](https://bulma.io/documentation/components/menu/)s."
+doc: |-
+  Renders a button group as a list of items in Bulma's
+  [menu](crate::design_system::render_menu): the `menu` style
+  ([`BUTTON_GROUP_STYLE_MENU`]).  The element's label slot is the list's label, above
+  it, which isn't shown when it has no content, and its buttons, in its main slot, are
+  the list's [items](crate::design_system::render_menu_item), in the same style.  Its
+  icon and description slots aren't shown.  The [`class`](retrace_dioxus::PROP_CLASS)
+  is the `<div>`'s that holds the label and the list.
+install:
+  - components/menu
+styles:
+  - menu
+prefix: MENU_LIST
+props:
+  PROP_CLASS:
+    name: class
+root:
+  tag: div
+  attributes:
+    class: [prop, PROP_CLASS]
+  content:
+    - tag: p
+      when: [has, label]
+      attributes:
+        class: menu-label
+      content:
+        - slot: label
+    - tag: ul
+      attributes:
+        class: menu-list
+      content:
+        - slot: ""

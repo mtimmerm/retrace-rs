@@ -1,0 +1,57 @@
+iface: button
+module_doc: "Menu items: the items of [Bulma's menu](https://bulma.io/documentation/components/menu/)s."
+doc: |-
+  Renders a button as an item of a [menu list](crate::design_system::render_menu_list):
+  a native `<button>` in a list item, the `menu` style ([`BUTTON_STYLE_MENU`]).
+
+  The button shows its icon slot, and then its label slot; its badge and description
+  slots aren't shown.  The item is highlighted while its
+  [`active`](MENU_ITEM_PROP_ACTIVE) property is set, as the menu's item for the page
+  that is shown, say.  The [`class`](retrace_dioxus::PROP_CLASS) is the `<button>`'s.
+
+  The button is disabled when its element isn't enabled, or when the application
+  doesn't listen for its clicks.  It reports clicks, and the focus coming and going,
+  when the application listens for them, and takes the focus when the application asks
+  it to.
+focusable: true
+install:
+  - components/menu
+styles:
+  - menu
+prefix: MENU_ITEM
+props:
+  PROP_CLASS:
+    name: class
+  PROP_ACTIVE:
+    name: active
+    doc: "The property for whether a menu item is the active one: a Boolean."
+enable_prop: enabled
+enable_listeners:
+  - c
+root:
+  tag: li
+  content:
+    - tag: button
+      attributes:
+        data-retrace-id: [id]
+        type: button
+        class: ["...", [if, [prop, PROP_ACTIVE], is-active], [prop, PROP_CLASS]]
+        aria-current: [if, [prop, PROP_ACTIVE], page]
+        disabled: [not, [enabled]]
+      events:
+        click:
+          when: [enabled]
+          stop: true
+          send_event: c
+        focus:
+          send_event: "f+"
+        blur:
+          send_event: "f-"
+      content:
+        - tag: span
+          when: [has, icon]
+          attributes:
+            class: icon
+          content:
+            - slot: icon
+        - slot: label

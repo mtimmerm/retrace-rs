@@ -1,0 +1,67 @@
+iface: selection
+module_doc: "Segmented selection groups' options: [Bulma's buttons](https://bulma.io/documentation/elements/button/)."
+doc: |-
+  Renders an option of a selection group as a native `<button>`, with Bulma's
+  `button` class, joined to the others in a
+  [segmented group](crate::design_system::render_segmented_group): the `segmented`
+  style ([`SELECTION_STYLE_SEGMENTED`]).  Its size is its group's.
+
+  The button is selected, in Bulma's link color, when its element's value is `true`.
+  The element's icon and label slots are the button's label, and the text of its
+  description slot is the button's title, which assistive technologies read as its
+  description (and which shows as a tooltip): elements in the slot are left out.  Its
+  help and error slots aren't shown.  The [`class`](retrace_dioxus::PROP_CLASS) is the
+  `<button>`'s.
+
+  Clicking the button selects it, and the button reports that when the application
+  listens for it.  It is disabled when its element isn't enabled.  It reports the focus
+  coming and going when the application listens for them, and takes the focus when the
+  application asks it to.
+focusable: true
+install:
+  - elements/button
+styles:
+  - segmented
+prefix: SEGMENTED
+props:
+  PROP_CLASS:
+    name: class
+  PROP_VALUE:
+    name: value
+enable_prop: enabled
+root:
+  tag: button
+  attributes:
+    data-retrace-id: [id]
+    type: button
+    class:
+      - "..."
+      - button
+      - [match, [context, size], small, is-small, medium, is-medium, large, is-large]
+      - [if, [prop, PROP_VALUE], "is-link is-selected"]
+      - [prop, PROP_CLASS]
+    aria-pressed: [bool, [prop, PROP_VALUE]]
+    title: [slot, description]
+    disabled: [not, [enabled]]
+  events:
+    click:
+      when: [enabled]
+      stop: true
+      value: checked
+      send_value: "="
+      set_prop: PROP_VALUE
+    focus:
+      send_event: "f+"
+    blur:
+      send_event: "f-"
+  content:
+    - tag: span
+      when: [has, icon]
+      attributes:
+        class: icon
+      content:
+        - slot: icon
+    - tag: span
+      when: [has, label]
+      content:
+        - slot: label

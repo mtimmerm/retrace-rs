@@ -1,6 +1,7 @@
 @use "../utilities/initial-variables" as iv;
 @use "../utilities/extends";
+@use "../utilities/mixins" as mx;
 
 .#{iv.$class-prefix}block {
-  @extend %block;
+  @include mx.block;
 }

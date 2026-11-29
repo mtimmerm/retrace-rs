@@ -25,7 +25,7 @@ $notification-colors: dv.$colors !default;
 }
 
 .#{iv.$class-prefix}notification {
-  @extend %block;
+  @include mx.block;
 
   background-color: hsl(
     cv.getVar("notification-h"),

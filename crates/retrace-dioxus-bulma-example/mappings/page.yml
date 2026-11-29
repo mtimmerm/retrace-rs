@@ -1,0 +1,55 @@
+iface: container
+module_doc: "Page layouts: a whole application page, with a header, navigation, and main content."
+doc: |-
+  Renders a container as a whole application page: the `page` style
+  ([`CONTAINER_STYLE_PAGE`]).  The page fills the space it is offered, like an app's
+  window, with its [header](PAGE_SLOT_HEADER) across the top, its
+  [navigation](PAGE_SLOT_NAVIGATION) down the side, and its main content beside it.
+  The navigation and the main content scroll on their own, so the header stays put.
+  The header and navigation aren't shown when they have no content.
+
+  The layout is the app's stylesheet's, in Bulma's colors.  The
+  [`class`](retrace_dioxus::PROP_CLASS) is the page's.
+styles:
+  - page
+prefix: PAGE
+props:
+  PROP_CLASS:
+    name: class
+slots:
+  SLOT_MAIN:
+    name: ""
+    doc: "the page's main content."
+  SLOT_HEADER:
+    name: header
+    doc: the header across the top of the page.
+  SLOT_NAVIGATION:
+    name: navigation
+    doc: the navigation down the side of the page, like a menu.
+root:
+  tag: div
+  attributes:
+    # The `retrace-page` classes are the app's stylesheet's.
+    class: ["...", retrace-page, [prop, PROP_CLASS]]
+  content:
+    - tag: header
+      when: [has, SLOT_HEADER]
+      attributes:
+        class: retrace-page-header
+      content:
+        - slot: SLOT_HEADER
+    - tag: div
+      attributes:
+        class: retrace-page-body
+      content:
+        - tag: nav
+          when: [has, SLOT_NAVIGATION]
+          attributes:
+            class: retrace-page-navigation
+          content:
+            - slot: SLOT_NAVIGATION
+        - tag: main
+          attributes:
+            class: retrace-page-main
+          content:
+            - slot: SLOT_MAIN

@@ -63,7 +63,7 @@ $table-colors: dv.$colors !default;
 }
 
 .#{iv.$class-prefix}table {
-  @extend %block;
+  @include mx.block;
 
   background-color: cv.getVar("table-background-color");
   color: cv.getVar("table-color");
@@ -253,7 +253,7 @@ $table-colors: dv.$colors !default;
 }
 
 .#{iv.$class-prefix}table-container {
-  @extend %block;
+  @include mx.block;
   @include mx.overflow-touch;
   overflow: auto;
   overflow-y: hidden;

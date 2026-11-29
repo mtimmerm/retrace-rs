@@ -1,9 +1,10 @@
 @use "../utilities/extends";
 @use "../utilities/initial-variables" as iv;
+@use "../utilities/mixins" as mx;
 
 .#{iv.$class-prefix}#{iv.$helpers-prefix}overlay,
 .#{iv.$class-prefix}#{iv.$helpers-prefix}overlay {
-  @extend %overlay;
+  @include mx.overlay;
 }
 
 .#{iv.$class-prefix}#{iv.$helpers-prefix}relative {
