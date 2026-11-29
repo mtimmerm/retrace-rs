@@ -1,0 +1,20 @@
+iface: container
+module_doc: "Typography: `<p>`s."
+doc: |-
+  Renders a container as an HTML `<p>`, a paragraph, with its content: the `para`
+  style ([`CONTAINER_STYLE_PARA`]).  It replaces the presenter's own [typographic
+  container](retrace_dioxus#the-typographic-containers) of that name.
+
+  The [`class`](retrace_dioxus::PROP_CLASS) is the `<p>`'s.
+styles:
+  - para
+prefix: PARA
+props:
+  PROP_CLASS:
+    name: class
+root:
+  tag: p
+  attributes:
+    class: [prop, PROP_CLASS]
+  content:
+    - slot: ""

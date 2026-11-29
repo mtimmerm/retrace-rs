@@ -1,0 +1,21 @@
+iface: container
+module_doc: "Typography: `<span>`s."
+doc: |-
+  Renders a container as an HTML `<span>`, a run of text with no meaning of its own,
+  for its class, with its content: the `span` style ([`CONTAINER_STYLE_SPAN`]).  It
+  replaces the presenter's own [typographic
+  container](retrace_dioxus#the-typographic-containers) of that name.
+
+  The [`class`](retrace_dioxus::PROP_CLASS) is the `<span>`'s.
+styles:
+  - span
+prefix: SPAN
+props:
+  PROP_CLASS:
+    name: class
+root:
+  tag: span
+  attributes:
+    class: [prop, PROP_CLASS]
+  content:
+    - slot: ""

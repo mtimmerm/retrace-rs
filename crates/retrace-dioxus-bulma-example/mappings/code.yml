@@ -1,0 +1,22 @@
+iface: container
+module_doc: "Typography: `<code>`s."
+doc: |-
+  Renders a container as an HTML `<code>`, a fragment of code, with its content: the
+  `code` style ([`CONTAINER_STYLE_CODE`]).  It replaces the presenter's own
+  [typographic container](retrace_dioxus#the-typographic-containers) of that name.
+  Bulma's base styles give it its monospaced font, on a background, in the danger
+  color.
+
+  The [`class`](retrace_dioxus::PROP_CLASS) is the `<code>`'s.
+styles:
+  - code
+prefix: CODE
+props:
+  PROP_CLASS:
+    name: class
+root:
+  tag: code
+  attributes:
+    class: [prop, PROP_CLASS]
+  content:
+    - slot: ""

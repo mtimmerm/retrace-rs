@@ -8,10 +8,12 @@
  * The app's primary color is Bulma's blue, which Bulma calls its "link" color: the
  * app doesn't call a color "link" for anything but links.  Bulma's themes define each
  * color's hue, saturation, lightnesses, and RGB, and then the colors made of them, in
- * the root and the theme classes: these give the primary color the link color's own,
- * in the same places, in the light and dark themes, so the colors made of them follow.
+ * the root, the app root, and the theme classes: these give the primary color the link
+ * color's own, in the same places, in the light and dark themes, so the colors made of
+ * them follow.
  */
 :root,
+.retrace-app-root,
 [data-theme="light"],
 .theme-light,
 [data-theme="dark"],

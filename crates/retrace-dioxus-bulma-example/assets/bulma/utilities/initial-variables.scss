@@ -154,4 +154,6 @@ $class-prefix: "" !default;
 $cssvars-prefix: "bulma-" !default;
 $helpers-prefix: "is-" !default;
 $helpers-has-prefix: "has-" !default;
-$variables-host: ":root" !default;
+// Patched for Retrace: the variables are on the presenter's app root too, where the
+// app's theme class is, so that they resolve in its theme.
+$variables-host: ":root, .retrace-app-root" !default;

@@ -1,0 +1,97 @@
+iface: number
+module_doc: "Sliders: native `<input type=\"range\">`s, in a Bulma field."
+doc: |-
+  Renders a number input as a native `<input type="range">`, in a Bulma field: a
+  number picked by dragging a thumb along a track, from its element's minimum value to
+  its maximum: the `slider` style ([`NUMBER_STYLE_SLIDER`]).  Bulma has no slider of
+  its own, so its look is the app's `slider.scss`, in the primary color.
+
+  The element's label slot is the field's label, above the slider, and its help and
+  error slots are below it, the error after the help, in Bulma's danger color.  A
+  slider with an error is in the danger color too.  The text of the description slot is
+  the slider's title, which assistive technologies read as its description (and which
+  shows as a tooltip): elements in the slot are left out.
+
+  The [`SLIDER_PROP_STEP`] property is passed on when it is set, and the
+  [`class`](retrace_dioxus::PROP_CLASS) is the field's.
+
+  The slider shows its element's value, and reports the user's changes to it as they
+  drag, when the application listens for them.  It is disabled when its element isn't
+  enabled.  It reports the focus coming and going when the application listens for
+  them, and takes the focus when the application asks it to.
+focusable: true
+install:
+  - bulma/form/tools.scss
+  - slider.scss
+styles:
+  - slider
+prefix: SLIDER
+props:
+  PROP_CLASS:
+    name: class
+  PROP_VALUE:
+    name: value
+  PROP_MIN_VALUE:
+    name: minValue
+  PROP_MAX_VALUE:
+    name: maxValue
+  PROP_STEP:
+    name: step
+    doc: "The property for the amount a slider steps by: 1 by default."
+enable_prop: enabled
+root:
+  tag: div
+  attributes:
+    class: ["...", field, [prop, PROP_CLASS]]
+  content:
+    - tag: label
+      when: [has, label]
+      attributes:
+        class: label
+        for: [concat, "retrace-", [id]]
+      content:
+        - slot: label
+    - tag: div
+      attributes:
+        class: control
+      content:
+        - tag: input
+          attributes:
+            id: [concat, "retrace-", [id]]
+            data-retrace-id: [id]
+            type: range
+            class: ["...", retrace-slider, [if, [has, error], is-danger]]
+            value: [prop, PROP_VALUE]
+            min: [prop, PROP_MIN_VALUE]
+            max: [prop, PROP_MAX_VALUE]
+            step: [prop, PROP_STEP]
+            title: [slot, description]
+            disabled: [not, [enabled]]
+            aria-invalid: [if, [has, error], "true"]
+            aria-describedby: [if, [or, [has, help], [has, error]], [concat, "retrace-", [id], "-hint"]]
+          events:
+            input:
+              value: number
+              send_value: "="
+              set_prop: PROP_VALUE
+            focus:
+              send_event: "f+"
+            blur:
+              send_event: "f-"
+    - tag: div
+      when: [or, [has, help], [has, error]]
+      attributes:
+        id: [concat, "retrace-", [id], "-hint"]
+      content:
+        - tag: p
+          when: [has, help]
+          attributes:
+            class: help
+          content:
+            - slot: help
+        - tag: p
+          when: [has, error]
+          attributes:
+            class: "help is-danger"
+          content:
+            - slot: error

@@ -1,0 +1,21 @@
+iface: container
+module_doc: "Typography: `<cite>`s."
+doc: |-
+  Renders a container as an HTML `<cite>`, the title, or author, of a cited work, with
+  its content: the `cite` style ([`CONTAINER_STYLE_CITE`]).  It replaces the
+  presenter's own [typographic container](retrace_dioxus#the-typographic-containers)
+  of that name.
+
+  The [`class`](retrace_dioxus::PROP_CLASS) is the `<cite>`'s.
+styles:
+  - cite
+prefix: CITE
+props:
+  PROP_CLASS:
+    name: class
+root:
+  tag: cite
+  attributes:
+    class: [prop, PROP_CLASS]
+  content:
+    - slot: ""

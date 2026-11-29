@@ -1,0 +1,20 @@
+iface: container
+module_doc: "Typography: `<em>`s."
+doc: |-
+  Renders a container as an HTML `<em>`, emphasized text, in italics, with its
+  content: the `i` style ([`CONTAINER_STYLE_I`]).  It replaces the presenter's own
+  [typographic container](retrace_dioxus#the-typographic-containers) of that name.
+
+  The [`class`](retrace_dioxus::PROP_CLASS) is the `<em>`'s.
+styles:
+  - i
+prefix: EMPHASIS
+props:
+  PROP_CLASS:
+    name: class
+root:
+  tag: em
+  attributes:
+    class: [prop, PROP_CLASS]
+  content:
+    - slot: ""

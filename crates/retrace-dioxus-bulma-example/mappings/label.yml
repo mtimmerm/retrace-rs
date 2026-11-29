@@ -1,0 +1,33 @@
+iface: container
+module_doc: "Labels: [Bulma's label](https://bulma.io/documentation/form/general/)s, as for form controls."
+doc: |-
+  Renders a container as an HTML `<label>`, with Bulma's `label` class, and its
+  content: the bold text that labels a form control, above it: the `label` style
+  ([`CONTAINER_STYLE_LABEL`]).  The design system's inputs have labels of their own;
+  this one is for labelling something else in the same way, like a group of controls.
+
+  The [`LABEL_PROP_SIZE`] property is Bulma's class for it, and the
+  [`class`](retrace_dioxus::PROP_CLASS) is the `<label>`'s.
+install:
+  - bulma/form/tools.scss
+styles:
+  - label
+prefix: LABEL
+props:
+  PROP_CLASS:
+    name: class
+  PROP_SIZE:
+    name: size
+    doc: |-
+      The property for a label's size: `small`, `normal` (the default), `medium`, or
+      `large`.
+root:
+  tag: label
+  attributes:
+    class:
+      - "..."
+      - label
+      - [match, [prop, PROP_SIZE], small, is-small, medium, is-medium, large, is-large]
+      - [prop, PROP_CLASS]
+  content:
+    - slot: ""

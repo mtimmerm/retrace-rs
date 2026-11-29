@@ -1,0 +1,21 @@
+iface: container
+module_doc: "Typography: `<q>`s."
+doc: |-
+  Renders a container as an HTML `<q>`, a short quotation, inline, in quotation marks,
+  with its content: the `q` style ([`CONTAINER_STYLE_Q`]).  It replaces the
+  presenter's own [typographic container](retrace_dioxus#the-typographic-containers)
+  of that name.
+
+  The [`class`](retrace_dioxus::PROP_CLASS) is the `<q>`'s.
+styles:
+  - q
+prefix: QUOTE
+props:
+  PROP_CLASS:
+    name: class
+root:
+  tag: q
+  attributes:
+    class: [prop, PROP_CLASS]
+  content:
+    - slot: ""

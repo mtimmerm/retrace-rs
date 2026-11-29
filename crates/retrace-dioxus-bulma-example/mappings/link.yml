@@ -1,0 +1,26 @@
+iface: container
+module_doc: "Typography: links, `<a>`s, in Bulma's link color."
+doc: |-
+  Renders a container as an HTML `<a>`, with its content: a link, which goes to its
+  [`href`](LINK_PROP_HREF), in Bulma's link color: the `link` style
+  ([`CONTAINER_STYLE_LINK`]).  It replaces the presenter's own
+  [link](retrace_dioxus::CONTAINER_STYLE_LINK).  A link that acts as a button, rather
+  than going anywhere, is a [link button](crate::design_system::render_link_button).
+
+  The [`class`](retrace_dioxus::PROP_CLASS) is the `<a>`'s.
+styles:
+  - link
+prefix: LINK
+props:
+  PROP_CLASS:
+    name: class
+  PROP_HREF:
+    name: href
+    doc: "The property for the URL a link goes to."
+root:
+  tag: a
+  attributes:
+    class: [prop, PROP_CLASS]
+    href: [prop, PROP_HREF]
+  content:
+    - slot: ""

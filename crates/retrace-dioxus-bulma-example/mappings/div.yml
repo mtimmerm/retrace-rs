@@ -1,0 +1,21 @@
+iface: container
+module_doc: "Typography: `<div>`s."
+doc: |-
+  Renders a container as an HTML `<div>`, a block with no meaning of its own, for its
+  class, with its content: the `div` style ([`CONTAINER_STYLE_DIV`]).  It replaces the
+  presenter's own [typographic container](retrace_dioxus#the-typographic-containers)
+  of that name.
+
+  The [`class`](retrace_dioxus::PROP_CLASS) is the `<div>`'s.
+styles:
+  - div
+prefix: DIV
+props:
+  PROP_CLASS:
+    name: class
+root:
+  tag: div
+  attributes:
+    class: [prop, PROP_CLASS]
+  content:
+    - slot: ""

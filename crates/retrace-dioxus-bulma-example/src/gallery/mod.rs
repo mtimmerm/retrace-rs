@@ -8,6 +8,9 @@
 //! the state, like the [`button`] demo's click counts.
 
 mod button;
+mod number_input;
+mod text_input;
+mod typography;
 
 use std::sync::Arc;
 
@@ -37,7 +40,14 @@ pub fn categories(ds: &Arc<AppDS>) -> Vec<(&'static str, Vec<Demo>)> {
         // `display`, `icon`, `image`, and the formatters, which show what they're given.
         ("Displays", vec![]),
         // `container`, `container+`, and `list`.
-        ("Containers", vec![]),
+        (
+            "Containers",
+            vec![Demo {
+                key: "typography",
+                name: "Typography",
+                component: Arc::new(typography::TypographyDemo::new(ds.clone())),
+            }],
+        ),
         // `button` and `button+`.
         (
             "Buttons",
@@ -47,9 +57,27 @@ pub fn categories(ds: &Arc<AppDS>) -> Vec<(&'static str, Vec<Demo>)> {
                 component: Arc::new(button::ButtonDemo::new(ds.clone())),
             }],
         ),
-        // `boolean`, `number`, `string`, and `selection` and
-        // `selection+`.
-        ("Inputs", vec![]),
+        // `boolean`, `number`, `string`, and `selection` and `selection+`.
+        (
+            "Inputs",
+            vec![
+                Demo {
+                    key: "number-input",
+                    name: "Number input",
+                    component: Arc::new(number_input::NumberInputDemo::new(ds.clone())),
+                },
+                Demo {
+                    key: "slider",
+                    name: "Slider",
+                    component: Arc::new(number_input::SliderDemo::new(ds.clone())),
+                },
+                Demo {
+                    key: "text-input",
+                    name: "Text input",
+                    component: Arc::new(text_input::TextInputDemo::new(ds.clone())),
+                },
+            ],
+        ),
         // `expander` and `expander+`.
         ("Expanders", vec![]),
         // `pagenum`.

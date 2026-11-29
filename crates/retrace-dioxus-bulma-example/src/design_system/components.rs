@@ -4,14 +4,16 @@
 use std::sync::Arc;
 
 use retrace_core::{
-    ButtonGroupControl, DisplayControlExt, Fragment, InputControl, SelectionControl, SiteRef,
-    StandardDS, StringControl,
+    ButtonControl, ButtonGroupControl, DisplayControlExt, Fragment, InputControl, SelectionControl,
+    SiteRef, StandardDS, StringControl,
 };
 use retrace_dioxus::{PROP_ALIGN, PROP_CLASS, PROP_GAP};
 
 use super::{
-    AppDS, BOOLEAN_STYLE_CHECKBOX, BUTTON_GROUP_STYLE_MENU, CARD_SLOT_HEADER, CONTAINER_STYLE_CARD,
-    INPUT_PROP_SIZE, SEGMENTED_GROUP_PROP_SIZE, SELECTION_GROUP_STYLE_SEGMENTED, STRING_STYLE_TEXT,
+    AppDS, BOOLEAN_STYLE_CHECKBOX, BUTTON_GROUP_STYLE_MENU, BUTTON_STYLE_DEFAULT_SMALL,
+    CARD_SLOT_HEADER, CONTAINER_STYLE_CARD, INPUT_PROP_SIZE, NUMBER_PROP_SIZE,
+    NUMBER_STYLE_SPINNER, SEGMENTED_GROUP_PROP_SIZE, SELECTION_GROUP_STYLE_SEGMENTED,
+    STRING_STYLE_TEXT,
 };
 
 impl AppDS {
@@ -70,6 +72,14 @@ impl AppDS {
     // keeps its value between builds; `default_value` is only its value when it is
     // created.
 
+    /// A small button, without a color, with a text label.  Call `is_clicked` on it to
+    /// find out whether it was just clicked; asking is also what makes it live.
+    pub fn sec_button(&self, site: SiteRef, id: &str, label: &str) -> Arc<dyn ButtonControl> {
+        let button = self.button(site, BUTTON_STYLE_DEFAULT_SMALL, id);
+        button.label().text(label);
+        button
+    }
+
     /// A small text field.
     pub fn text_field(
         &self,
@@ -81,6 +91,31 @@ impl AppDS {
         let input = self.string_input(site, STRING_STYLE_TEXT, id, false, default_value);
         input.label().text(label);
         input.init_str(INPUT_PROP_SIZE, "small");
+        input
+    }
+
+    /// A small field for a number between `min` and `max`, typed in, or stepped up and
+    /// down.
+    pub fn number_field(
+        &self,
+        site: SiteRef,
+        id: &str,
+        label: &str,
+        min: f64,
+        max: f64,
+        default_value: f64,
+    ) -> Arc<dyn InputControl<f64>> {
+        let input = self.number_input(
+            site,
+            NUMBER_STYLE_SPINNER,
+            id,
+            false,
+            min,
+            max,
+            default_value,
+        );
+        input.label().text(label);
+        input.init_str(NUMBER_PROP_SIZE, "small");
         input
     }
 

@@ -1,0 +1,20 @@
+iface: container
+module_doc: "Typography: `<sup>`s."
+doc: |-
+  Renders a container as an HTML `<sup>`, a superscript, with its content: the `sup`
+  style ([`CONTAINER_STYLE_SUP`]).  It replaces the presenter's own [typographic
+  container](retrace_dioxus#the-typographic-containers) of that name.
+
+  The [`class`](retrace_dioxus::PROP_CLASS) is the `<sup>`'s.
+styles:
+  - sup
+prefix: SUPERSCRIPT
+props:
+  PROP_CLASS:
+    name: class
+root:
+  tag: sup
+  attributes:
+    class: [prop, PROP_CLASS]
+  content:
+    - slot: ""

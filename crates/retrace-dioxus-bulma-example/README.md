@@ -12,6 +12,7 @@ retrace-dioxus-bulma-example/
 ├─ assets/
 │  ├─ app.css             the app's own styles: its page's layout, and its components' classes
 │  ├─ link_button.scss    the look of the link buttons, made of Bulma's variables and mixins
+│  ├─ slider.scss         the look of the sliders, which Bulma has none of its own for
 │  └─ bulma/              Bulma's Sass sources
 ├─ mappings/              the mappings of the design system's widgets, one per widget
 ├─ examples/
@@ -69,8 +70,8 @@ a new line there.
 [jgthms/bulma](https://github.com/jgthms/bulma/tree/main/sass) at commit
 `7e6e20c230b07d75ee794ad2b7ecc84bbe4292f6`, with Bulma's license (MIT).
 
-They are patched for the Sass compiler that the Dioxus CLI uses,
-[grass](https://github.com/connorskees/grass), in two ways:
+They are patched in three ways: twice for the Sass compiler that the Dioxus CLI uses,
+[grass](https://github.com/connorskees/grass), and once for the app's theme:
 
 - grass doesn't have the newest Sass color functions.  In `utilities/functions.scss`
   and `utilities/css-variables.scss`, each `color.channel($color, "red", $space: rgb)`
@@ -83,6 +84,13 @@ They are patched for the Sass compiler that the Dioxus CLI uses,
   placeholder includes, like `controls.control`, with an `@use` of the mixin's module
   where the file had none.  The rules are repeated for each selector, rather than
   shared by a list of selectors.
+
+- Bulma defines its variables on `:root`, which assumes that the theme class is on
+  `<html>`, but the app's is on the presenter's app root, `.retrace-app-root`, so
+  variables that Bulma's theme blocks don't define themselves, like
+  `--bulma-strong-color`, would keep their light theme values.  In
+  `utilities/initial-variables.scss`, `$variables-host`, where Bulma defines them, is
+  `:root, .retrace-app-root`, so that they resolve in the app's theme.
 
 The compiled styles are Bulma's, but for rounding: the patched functions round the
 RGB channels, and the dark theme's darkest "on scheme" colors are 0% light, rather

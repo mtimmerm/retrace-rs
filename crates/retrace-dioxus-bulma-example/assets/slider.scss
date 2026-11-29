@@ -1,0 +1,23 @@
+// The look of the app's sliders, native range inputs, which Bulma has no style of its
+// own for: as wide as their field, in Bulma's primary color, or its danger color when
+// they have an error, and looking disabled while they are.  It is made of Bulma's own
+// variables.
+
+@use "bulma/utilities/css-variables" as cv;
+
+.retrace-slider {
+  display: block;
+  width: 100%;
+  margin: 0;
+  accent-color: cv.getVar("primary");
+  cursor: pointer;
+
+  &.is-danger {
+    accent-color: cv.getVar("danger");
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+}

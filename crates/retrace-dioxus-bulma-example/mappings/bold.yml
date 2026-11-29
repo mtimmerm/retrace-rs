@@ -1,0 +1,21 @@
+iface: container
+module_doc: "Typography: `<strong>`s."
+doc: |-
+  Renders a container as an HTML `<strong>`, text of strong importance, in bold, with
+  its content: the `b` style ([`CONTAINER_STYLE_B`]).  It replaces the presenter's own
+  [typographic container](retrace_dioxus#the-typographic-containers) of that name.
+  Bulma's base styles make it bold, in the theme's strong text color.
+
+  The [`class`](retrace_dioxus::PROP_CLASS) is the `<strong>`'s.
+styles:
+  - b
+prefix: BOLD
+props:
+  PROP_CLASS:
+    name: class
+root:
+  tag: strong
+  attributes:
+    class: [prop, PROP_CLASS]
+  content:
+    - slot: ""

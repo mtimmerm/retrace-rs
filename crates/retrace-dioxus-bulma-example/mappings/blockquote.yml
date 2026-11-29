@@ -1,0 +1,27 @@
+iface: container
+module_doc: "Typography: block quotations, in [Bulma's content](https://bulma.io/documentation/elements/content/) style."
+doc: |-
+  Renders a container as an HTML `<blockquote>`, with its content: a quotation, set
+  apart from the text around it: the `blockquote` style
+  ([`CONTAINER_STYLE_BLOCKQUOTE`]).  It replaces the presenter's own
+  [typographic container](retrace_dioxus#the-typographic-containers) of that name.
+  Bulma only styles block quotations in its `content` class, on a background, with a
+  border down the side, so the `<blockquote>` is in a `<div>` with that class.
+
+  The [`class`](retrace_dioxus::PROP_CLASS) is the `<div>`'s.
+install:
+  - bulma/elements/content.scss
+styles:
+  - blockquote
+prefix: BLOCKQUOTE
+props:
+  PROP_CLASS:
+    name: class
+root:
+  tag: div
+  attributes:
+    class: ["...", content, [prop, PROP_CLASS]]
+  content:
+    - tag: blockquote
+      content:
+        - slot: ""

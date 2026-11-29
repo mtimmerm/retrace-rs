@@ -1,0 +1,120 @@
+iface: number
+module_doc: "Number inputs: native `<input type=\"number\">`s, in [Bulma's input](https://bulma.io/documentation/form/input/) style."
+doc: |-
+  Renders a number input as a native `<input type="number">`, with Bulma's `input`
+  class, in a Bulma field: a number, typed in, or stepped up and down, between its
+  element's minimum and maximum values: the `spinner` style ([`NUMBER_STYLE_SPINNER`]).
+
+  The element's label slot is the field's label, above the input, and its help and
+  error slots are below it, the error after the help.  An input with an error is in
+  Bulma's danger color.  The text of the description slot is the input's title, which
+  assistive technologies read as its description (and which shows as a tooltip):
+  elements in the slot are left out.
+
+  The [`NUMBER_PROP_SIZE`] and [`NUMBER_PROP_ROUNDED`] properties are Bulma's classes
+  for them, the [`NUMBER_PROP_STEP`] and [`NUMBER_PROP_PLACEHOLDER`] properties are
+  passed on when they are set, and the [`class`](retrace_dioxus::PROP_CLASS) is the
+  field's.
+
+  The input shows its element's value, and reports the user's changes to it as they
+  type or step it, when the application listens for them.  It is disabled when its
+  element isn't enabled.  It reports the focus coming and going when the application
+  listens for them, and takes the focus when the application asks it to.
+focusable: true
+install:
+  - bulma/form/input-textarea.scss
+  - bulma/form/tools.scss
+styles:
+  - spinner
+prefix: NUMBER
+props:
+  PROP_CLASS:
+    name: class
+  PROP_VALUE:
+    name: value
+  PROP_MIN_VALUE:
+    name: minValue
+  PROP_MAX_VALUE:
+    name: maxValue
+  PROP_REQUIRED:
+    name: required
+  PROP_STEP:
+    name: step
+    doc: |-
+      The property for the amount a number input steps by: a number (1 by default), or
+      `any`.
+  PROP_SIZE:
+    name: size
+    doc: |-
+      The property for a number input's size: `small`, `normal` (the default),
+      `medium`, or `large`.
+  PROP_ROUNDED:
+    name: rounded
+    doc: "The property for whether a number input has rounded ends: a Boolean."
+  PROP_PLACEHOLDER:
+    name: placeholder
+    doc: "The property for the text a number input shows when it is empty."
+enable_prop: enabled
+root:
+  tag: div
+  attributes:
+    class: ["...", field, [prop, PROP_CLASS]]
+  content:
+    - tag: label
+      when: [has, label]
+      attributes:
+        class: label
+        for: [concat, "retrace-", [id]]
+      content:
+        - slot: label
+    - tag: div
+      attributes:
+        class: control
+      content:
+        - tag: input
+          attributes:
+            id: [concat, "retrace-", [id]]
+            data-retrace-id: [id]
+            type: number
+            class:
+              - "..."
+              - input
+              - [match, [prop, PROP_SIZE], small, is-small, medium, is-medium, large, is-large]
+              - [if, [prop, PROP_ROUNDED], is-rounded]
+              - [if, [has, error], is-danger]
+            value: [prop, PROP_VALUE]
+            min: [prop, PROP_MIN_VALUE]
+            max: [prop, PROP_MAX_VALUE]
+            step: [prop, PROP_STEP]
+            placeholder: [prop, PROP_PLACEHOLDER]
+            title: [slot, description]
+            required: [bool, [prop, PROP_REQUIRED]]
+            disabled: [not, [enabled]]
+            aria-invalid: [if, [has, error], "true"]
+            aria-describedby: [if, [or, [has, help], [has, error]], [concat, "retrace-", [id], "-hint"]]
+          events:
+            input:
+              value: number
+              send_value: "="
+              set_prop: PROP_VALUE
+            focus:
+              send_event: "f+"
+            blur:
+              send_event: "f-"
+    - tag: div
+      when: [or, [has, help], [has, error]]
+      attributes:
+        id: [concat, "retrace-", [id], "-hint"]
+      content:
+        - tag: p
+          when: [has, help]
+          attributes:
+            class: help
+          content:
+            - slot: help
+        - tag: p
+          when: [has, error]
+          attributes:
+            class: "help is-danger"
+          content:
+            - slot: error

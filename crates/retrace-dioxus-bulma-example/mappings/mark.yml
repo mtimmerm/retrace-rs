@@ -1,0 +1,20 @@
+iface: container
+module_doc: "Typography: `<mark>`s."
+doc: |-
+  Renders a container as an HTML `<mark>`, marked, or highlighted, text, with its
+  content: the `mark` style ([`CONTAINER_STYLE_MARK`]).  It replaces the presenter's
+  own [typographic container](retrace_dioxus#the-typographic-containers) of that name.
+
+  The [`class`](retrace_dioxus::PROP_CLASS) is the `<mark>`'s.
+styles:
+  - mark
+prefix: MARK
+props:
+  PROP_CLASS:
+    name: class
+root:
+  tag: mark
+  attributes:
+    class: [prop, PROP_CLASS]
+  content:
+    - slot: ""
