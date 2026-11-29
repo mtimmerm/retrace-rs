@@ -10,7 +10,7 @@ use retrace_core::{
     DisplayControlExt, EncapsulatedComponent, SelectionControlExt, SiteRef, StandardDS,
 };
 use retrace_dioxus_webawesome::{
-    BOOLEAN_INPUT_STYLE_CHECKBOX, BOOLEAN_INPUT_STYLE_SWITCH, CHECKBOX_PROP_SIZE, SWITCH_PROP_SIZE,
+    BOOLEAN_STYLE_CHECKBOX, BOOLEAN_STYLE_SWITCH, CHECKBOX_PROP_SIZE, SWITCH_PROP_SIZE,
 };
 
 use crate::common::GalleryDS;
@@ -52,16 +52,8 @@ impl EncapsulatedComponent for BooleanInputDemo {
         let size = size.first_chosen(&["s", "m", "l"]).unwrap_or("m");
 
         let styles = [
-            (
-                BOOLEAN_INPUT_STYLE_CHECKBOX,
-                "Remember me",
-                CHECKBOX_PROP_SIZE,
-            ),
-            (
-                BOOLEAN_INPUT_STYLE_SWITCH,
-                "Notifications",
-                SWITCH_PROP_SIZE,
-            ),
+            (BOOLEAN_STYLE_CHECKBOX, "Remember me", CHECKBOX_PROP_SIZE),
+            (BOOLEAN_STYLE_SWITCH, "Notifications", SWITCH_PROP_SIZE),
         ];
         let mut values = Vec::new();
         for (style, label, size_prop) in styles {

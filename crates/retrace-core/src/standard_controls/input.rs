@@ -354,11 +354,11 @@ impl StringComponent for InertComponent {
 //=============================================================================
 
 /// Element interface of [`ElementBooleanComponent`].
-pub const IFACE_BOOLEAN_INPUT: &str = "booleanInput";
+pub const IFACE_BOOLEAN: &str = "boolean";
 /// Element interface of [`ElementNumberComponent`].
-pub const IFACE_NUMBER_INPUT: &str = "numberInput";
+pub const IFACE_NUMBER: &str = "number";
 /// Element interface of [`ElementStringComponent`].
-pub const IFACE_STRING_INPUT: &str = "stringInput";
+pub const IFACE_STRING: &str = "string";
 /// Element interface of the options of an
 /// [`ElementSelectionComponent`](crate::ElementSelectionComponent).
 pub const IFACE_SELECTION: &str = "selection";
@@ -570,7 +570,7 @@ impl InputControl<Option<bool>> for BooleanNode {
     }
 }
 
-/// The standard [`BooleanComponent`]: a [`booleanInput`](IFACE_BOOLEAN_INPUT) element
+/// The standard [`BooleanComponent`]: a [`boolean`](IFACE_BOOLEAN) element
 /// with `id`, `required`, `value`, and `enabled` props; `label`, `description`, `help`,
 /// and `error` slots; and a `valueChange` event.
 pub struct ElementBooleanComponent;
@@ -590,7 +590,7 @@ impl BooleanComponent for ElementBooleanComponent {
                 Arc::new_cyclic(|weak: &Weak<BooleanNode>| BooleanNode {
                     input: InputBase::new(
                         ctx.clone(),
-                        IFACE_BOOLEAN_INPUT,
+                        IFACE_BOOLEAN,
                         style,
                         weak.clone(),
                         id,
@@ -678,7 +678,7 @@ impl InputControl<f64> for NumberNode {
     }
 }
 
-/// The standard [`NumberComponent`]: a [`numberInput`](IFACE_NUMBER_INPUT) element
+/// The standard [`NumberComponent`]: a [`number`](IFACE_NUMBER) element
 /// with `id`, `required`, `value`, `minValue`, `maxValue`, and `enabled` props;
 /// `label`, `description`, `help`, and `error` slots; and a `valueChange` event.
 pub struct ElementNumberComponent;
@@ -709,7 +709,7 @@ impl NumberComponent for ElementNumberComponent {
                 let node = Arc::new_cyclic(|weak: &Weak<NumberNode>| NumberNode {
                     input: InputBase::new(
                         ctx.clone(),
-                        IFACE_NUMBER_INPUT,
+                        IFACE_NUMBER,
                         style,
                         weak.clone(),
                         id,
@@ -781,7 +781,7 @@ impl StringControl for StringNode {
     }
 }
 
-/// The standard [`StringComponent`]: a [`stringInput`](IFACE_STRING_INPUT) element
+/// The standard [`StringComponent`]: a [`string`](IFACE_STRING) element
 /// with `id`, `required`, `value`, and `enabled` props; `label`, `description`, `help`,
 /// `error`, and `placeholder` slots; and a `valueChange` event.
 pub struct ElementStringComponent;
@@ -801,7 +801,7 @@ impl StringComponent for ElementStringComponent {
                 Arc::new_cyclic(|weak: &Weak<StringNode>| StringNode {
                     input: InputBase::new(
                         ctx.clone(),
-                        IFACE_STRING_INPUT,
+                        IFACE_STRING,
                         style,
                         weak.clone(),
                         id,

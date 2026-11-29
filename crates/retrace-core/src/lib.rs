@@ -388,9 +388,9 @@
 //! | [`pagenum`](IFACE_PAGE_NUM) | `id`, `pageCount`, `pageNumber`, `enabled` | `currentPage`, `prevPage`, `nextPage` | [`INPUT_VALUE`] (the new page number) |
 //! | [`expander`](IFACE_EXPANDER) | `id`, `expanded`, `enabled` | `label`, `description`, main | [`INPUT_EXPAND`], [`INPUT_COLLAPSE`] |
 //! | [`button`](IFACE_BUTTON) | `id`, `enabled` | `label`, `badge`, `icon`, `description` | [`INPUT_CLICK`] |
-//! | [`booleanInput`](IFACE_BOOLEAN_INPUT) | `id`, `required`, `value`, `enabled` | `label`, `description`, `help`, `error` | [`INPUT_VALUE`] |
-//! | [`numberInput`](IFACE_NUMBER_INPUT) | `id`, `required`, `value`, `minValue`, `maxValue`, `enabled` | `label`, `description`, `help`, `error` | [`INPUT_VALUE`] |
-//! | [`stringInput`](IFACE_STRING_INPUT) | `id`, `required`, `value`, `enabled` | `label`, `description`, `help`, `error`, `placeholder` | [`INPUT_VALUE`] |
+//! | [`boolean`](IFACE_BOOLEAN) | `id`, `required`, `value`, `enabled` | `label`, `description`, `help`, `error` | [`INPUT_VALUE`] |
+//! | [`number`](IFACE_NUMBER) | `id`, `required`, `value`, `minValue`, `maxValue`, `enabled` | `label`, `description`, `help`, `error` | [`INPUT_VALUE`] |
+//! | [`string`](IFACE_STRING) | `id`, `required`, `value`, `enabled` | `label`, `description`, `help`, `error`, `placeholder` | [`INPUT_VALUE`] |
 //! | [`selection+`](IFACE_SELECTION_GROUP) | | `label`, `icon`, `description`, main (the options) | |
 //! | [`container+`](IFACE_CONTAINER_GROUP) | | `label`, `icon`, `description`, main (the containers: `container` elements in the group's style) | |
 //! | [`expander+`](IFACE_EXPANDER_GROUP) | | `label`, `icon`, `description`, main (the expanders: `expander` elements in the group's style) | |

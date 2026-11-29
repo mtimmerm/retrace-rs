@@ -417,9 +417,9 @@ const IFACES: &[(&str, &str)] = &[
     ("pagenum", "IFACE_PAGE_NUM"),
     ("expander", "IFACE_EXPANDER"),
     ("button", "IFACE_BUTTON"),
-    ("booleanInput", "IFACE_BOOLEAN_INPUT"),
-    ("numberInput", "IFACE_NUMBER_INPUT"),
-    ("stringInput", "IFACE_STRING_INPUT"),
+    ("boolean", "IFACE_BOOLEAN"),
+    ("number", "IFACE_NUMBER"),
+    ("string", "IFACE_STRING"),
     ("selection+", "IFACE_SELECTION_GROUP"),
     ("selection", "IFACE_SELECTION"),
     ("container+", "IFACE_CONTAINER_GROUP"),
@@ -498,7 +498,7 @@ fn standard(table: &[(&str, &str)], name: &str) -> String {
     }
 }
 
-/// `name` in constant case: `booleanInput` is `BOOLEAN_INPUT`, `neutral-xs` is
+/// `name` in constant case: `stringFormatter` is `STRING_FORMATTER`, `neutral-xs` is
 /// `NEUTRAL_XS`.
 fn constant_case(name: &str) -> String {
     let mut out = String::new();
@@ -1414,7 +1414,7 @@ mod tests {
 
     #[test]
     fn names_are_put_in_constant_case() {
-        assert_eq!(constant_case("booleanInput"), "BOOLEAN_INPUT");
+        assert_eq!(constant_case("stringFormatter"), "STRING_FORMATTER");
         assert_eq!(constant_case("neutral-xs"), "NEUTRAL_XS");
         assert_eq!(constant_case("page"), "PAGE");
     }
@@ -1585,7 +1585,7 @@ mod tests {
 
     #[test]
     fn a_form_event_reads_its_value() {
-        let yaml = "iface: stringInput\nmodule_doc: X.\ndoc: X.\nprefix: X\nstyles: [x]\n\
+        let yaml = "iface: string\nmodule_doc: X.\ndoc: X.\nprefix: X\nstyles: [x]\n\
                     root:\n  tag: input\n  events:\n    input:\n      value: number\n\
                     \x20     send_value: \"=\"\n      set_prop: value\n";
         let source = generate_widget(yaml, "x", "install").unwrap();

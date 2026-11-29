@@ -9,7 +9,7 @@ use ratatui::crossterm::event::{KeyEvent, MouseEvent};
 use ratatui::layout::{Position, Rect};
 use ratatui::widgets::{Block, Widget};
 use retrace_core::{
-    ElementId, ErrorReporter, IFACE_STRING_INPUT, INPUT_VALUE, MSG_FOCUS, PROP_VALUE, PropValue,
+    ElementId, ErrorReporter, IFACE_STRING, INPUT_VALUE, MSG_FOCUS, PROP_VALUE, PropValue,
     SLOT_PLACEHOLDER,
 };
 
@@ -267,7 +267,7 @@ pub(crate) fn register(host: &mut RatatuiUiHost, theme: &Arc<Theme>) {
     ] {
         let theme = theme.clone();
         host.register(
-            IFACE_STRING_INPUT,
+            IFACE_STRING,
             style,
             move |id: ElementId, iface: &str, style: &str, errors: Arc<dyn ErrorReporter>| {
                 StringInput::new(id, iface, style, errors, theme.clone(), variant)

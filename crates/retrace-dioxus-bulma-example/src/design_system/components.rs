@@ -10,9 +10,8 @@ use retrace_core::{
 use retrace_dioxus::{PROP_ALIGN, PROP_CLASS, PROP_GAP};
 
 use super::{
-    AppDS, BOOLEAN_INPUT_STYLE_CHECKBOX, BUTTON_GROUP_STYLE_MENU, CARD_SLOT_HEADER,
-    CONTAINER_STYLE_CARD, INPUT_PROP_SIZE, SEGMENTED_GROUP_PROP_SIZE,
-    SELECTION_GROUP_STYLE_SEGMENTED, STRING_INPUT_STYLE_TEXT,
+    AppDS, BOOLEAN_STYLE_CHECKBOX, BUTTON_GROUP_STYLE_MENU, CARD_SLOT_HEADER, CONTAINER_STYLE_CARD,
+    INPUT_PROP_SIZE, SEGMENTED_GROUP_PROP_SIZE, SELECTION_GROUP_STYLE_SEGMENTED, STRING_STYLE_TEXT,
 };
 
 impl AppDS {
@@ -79,7 +78,7 @@ impl AppDS {
         label: &str,
         default_value: &str,
     ) -> Arc<dyn StringControl> {
-        let input = self.string_input(site, STRING_INPUT_STYLE_TEXT, id, false, default_value);
+        let input = self.string_input(site, STRING_STYLE_TEXT, id, false, default_value);
         input.label().text(label);
         input.init_str(INPUT_PROP_SIZE, "small");
         input
@@ -93,13 +92,8 @@ impl AppDS {
         label: &str,
         default_value: bool,
     ) -> Arc<dyn InputControl<Option<bool>>> {
-        let input = self.boolean_input(
-            site,
-            BOOLEAN_INPUT_STYLE_CHECKBOX,
-            id,
-            false,
-            Some(default_value),
-        );
+        let input =
+            self.boolean_input(site, BOOLEAN_STYLE_CHECKBOX, id, false, Some(default_value));
         input.label().text(label);
         input
     }

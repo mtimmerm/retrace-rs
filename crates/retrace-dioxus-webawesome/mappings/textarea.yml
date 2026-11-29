@@ -1,4 +1,4 @@
-iface: stringInput
+iface: string
 module_doc: |-
   Text areas: native `<textarea>`s, which Web Awesome's native styles give the look of
   its [`<wa-textarea>`](https://webawesome.com/docs/components/textarea).

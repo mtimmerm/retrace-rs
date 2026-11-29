@@ -8,16 +8,16 @@ use std::sync::Arc;
 
 use dioxus::prelude::*;
 
-/// The `stringInput` style `multiline`.
-pub const STRING_INPUT_STYLE_MULTILINE: &str = "multiline";
+/// The `string` style `multiline`.
+pub const STRING_STYLE_MULTILINE: &str = "multiline";
 
 /// Every style that the widget is registered for.
-pub const TEXTAREA_STYLES: [&str; 1] = [STRING_INPUT_STYLE_MULTILINE];
+pub const TEXTAREA_STYLES: [&str; 1] = [STRING_STYLE_MULTILINE];
 
-/// The property `value` of a `stringInput` widget.
+/// The property `value` of a `string` widget.
 pub const TEXTAREA_PROP_VALUE: &str = retrace_core::PROP_VALUE;
 
-/// The property `required` of a `stringInput` widget.
+/// The property `required` of a `string` widget.
 pub const TEXTAREA_PROP_REQUIRED: &str = retrace_core::PROP_REQUIRED;
 
 /// The property for a text area's appearance: one of Web Awesome's, `filled`,
@@ -127,10 +127,6 @@ pub fn render_textarea(
 /// Register the widget for each style in [`TEXTAREA_STYLES`], with `registration`.
 pub(crate) fn register(registration: &mut dyn retrace_dioxus::DioxusAppRegistration) {
     for style in TEXTAREA_STYLES {
-        registration.register(
-            retrace_core::IFACE_STRING_INPUT,
-            style,
-            Arc::new(render_textarea),
-        );
+        registration.register(retrace_core::IFACE_STRING, style, Arc::new(render_textarea));
     }
 }

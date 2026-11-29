@@ -7,9 +7,7 @@
 use std::sync::Arc;
 
 use retrace_core::{DisplayControlExt, EncapsulatedComponent, SiteRef, StandardDS};
-use retrace_dioxus_webawesome::{
-    NUMBER_INPUT_STYLE_SLIDER, NUMBER_INPUT_STYLE_SPINNER, SLIDER_PROP_STEP,
-};
+use retrace_dioxus_webawesome::{NUMBER_STYLE_SLIDER, NUMBER_STYLE_SPINNER, SLIDER_PROP_STEP};
 
 use crate::common::GalleryDS;
 
@@ -43,7 +41,7 @@ impl EncapsulatedComponent for NumberInputDemo {
         // The minimum and maximum are fixed when an input is made, like its style.
         let spinner = ds.number_input(
             showcase.next(),
-            NUMBER_INPUT_STYLE_SPINNER,
+            NUMBER_STYLE_SPINNER,
             "spinner",
             false,
             0.0,
@@ -53,7 +51,7 @@ impl EncapsulatedComponent for NumberInputDemo {
         spinner.label().text("Volume");
         let slider = ds.number_input(
             showcase.next(),
-            NUMBER_INPUT_STYLE_SLIDER,
+            NUMBER_STYLE_SLIDER,
             "slider",
             false,
             0.0,

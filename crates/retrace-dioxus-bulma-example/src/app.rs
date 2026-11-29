@@ -10,9 +10,9 @@ use retrace_core::{
 use retrace_dioxus::{PROP_ALIGN, PROP_JUSTIFY};
 
 use crate::design_system::{
-    AppDS, BOOLEAN_INPUT_STYLE_CHECKBOX, CONTAINER_STYLE_H1, CONTAINER_STYLE_H2,
-    CONTAINER_STYLE_MENU, CONTAINER_STYLE_PAGE, MENU_ITEM_PROP_ACTIVE, PAGE_SLOT_HEADER,
-    PAGE_SLOT_NAVIGATION, TITLE_PROP_SIZE,
+    AppDS, BOOLEAN_STYLE_CHECKBOX, CONTAINER_STYLE_H1, CONTAINER_STYLE_H2, CONTAINER_STYLE_MENU,
+    CONTAINER_STYLE_PAGE, MENU_ITEM_PROP_ACTIVE, PAGE_SLOT_HEADER, PAGE_SLOT_NAVIGATION,
+    TITLE_PROP_SIZE,
 };
 use crate::gallery::{Demo, categories};
 
@@ -58,7 +58,7 @@ impl ComponentImpl for AppInstance {
         // windows: it has one, a page, which fills the window.
         let page = ds.container(target, CONTAINER_STYLE_PAGE);
 
-        // The header: the gallery's name, and the dark mode switch, at either end.
+        // The header: the gallery's name, and the dark mode check box, at either end.
         let header = ds.container(page.slot(PAGE_SLOT_HEADER), "row");
         header.init_str(PROP_JUSTIFY, "space-between");
         header.init_str(PROP_ALIGN, "center");
@@ -70,7 +70,7 @@ impl ComponentImpl for AppInstance {
         // since the root renderer reads it too: changing it builds the root again.
         let dark = ds.boolean_input(
             ends.next(),
-            BOOLEAN_INPUT_STYLE_CHECKBOX,
+            BOOLEAN_STYLE_CHECKBOX,
             "dark",
             false,
             Some(*state.dark_mode.lock_read(None)),

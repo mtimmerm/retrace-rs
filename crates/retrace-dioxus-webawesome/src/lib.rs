@@ -72,8 +72,8 @@
 //!
 //! | Interface | Styles | Renderer |
 //! |---|---|---|
-//! | `booleanInput` | `checkbox` ([`BOOLEAN_INPUT_STYLE_CHECKBOX`]): a native check box | [`render_checkbox`] |
-//! | `booleanInput` | `switch` ([`BOOLEAN_INPUT_STYLE_SWITCH`]): a switch | [`render_switch`] |
+//! | `boolean` | `checkbox` ([`BOOLEAN_STYLE_CHECKBOX`]): a native check box | [`render_checkbox`] |
+//! | `boolean` | `switch` ([`BOOLEAN_STYLE_SWITCH`]): a switch | [`render_switch`] |
 //! | `button` | [`BUTTON_STYLES`]: each of the [`BUTTON_VARIANTS`] in each of the [`BUTTON_SIZES`], as in `neutral-xs` ([`BUTTON_STYLE_NEUTRAL_XS`]), as a native button | [`render_button`] |
 //! | `button+` | `breadcrumb` ([`BUTTON_GROUP_STYLE_BREADCRUMB`]): a trail of the levels down to where the user is | [`render_breadcrumb`] |
 //! | `button` | `breadcrumb` ([`BUTTON_STYLE_BREADCRUMB`]): a level of a breadcrumb's trail | [`render_breadcrumb_item`] |
@@ -88,8 +88,8 @@
 //! | `container` | `card` ([`CONTAINER_STYLE_CARD`]): related content in a bordered container, with the slots [`CARD_SLOTS`] around its main content | [`render_card`] |
 //! | `container` | `page` ([`CONTAINER_STYLE_PAGE`]): a whole application page, with the slots [`PAGE_SLOTS`] around its main content | [`render_page_layout`] |
 //! | `container` | `scroller` ([`CONTAINER_STYLE_SCROLLER`]): content that scrolls, with shadows where there is more | [`render_scroller`] |
-//! | `numberInput` | `spinner` ([`NUMBER_INPUT_STYLE_SPINNER`]): a number, typed in or stepped, as a native input | [`render_number_input`] |
-//! | `numberInput` | `slider` ([`NUMBER_INPUT_STYLE_SLIDER`]): a number, dragged along a track, as a native range input | [`render_slider`] |
+//! | `number` | `spinner` ([`NUMBER_STYLE_SPINNER`]): a number, typed in or stepped, as a native input | [`render_number_input`] |
+//! | `number` | `slider` ([`NUMBER_STYLE_SLIDER`]): a number, dragged along a track, as a native range input | [`render_slider`] |
 //! | `pagenum` | `pagination` ([`PAGE_NUM_STYLE_PAGINATION`]): the current page, with buttons for going to the others below it | [`render_pagination`] |
 //! | `selection+` | `radio` ([`SELECTION_GROUP_STYLE_RADIO`]): native radio buttons, of which one is picked | [`render_radio_group`] |
 //! | `selection+` | `segmented` ([`SELECTION_GROUP_STYLE_SEGMENTED`]): buttons joined together, of which one is picked | [`render_segmented_group`] |
@@ -97,8 +97,8 @@
 //! | `selection` | `segmented` ([`SELECTION_STYLE_SEGMENTED`]): a button joined to the others | [`render_segmented`] |
 //! | `selection+` | `tabs` ([`SELECTION_GROUP_STYLE_TABS`]): a row of tabs, of which one is selected, without panels | [`render_tab_group`] |
 //! | `selection` | `tabs` ([`SELECTION_STYLE_TABS`]): a tab | [`render_tab`] |
-//! | `stringInput` | [`INPUT_STYLES`]: the input's type, as in `text` ([`STRING_INPUT_STYLE_TEXT`]) or `password`, as a native input in Web Awesome's style | [`render_input`] |
-//! | `stringInput` | `multiline` ([`STRING_INPUT_STYLE_MULTILINE`]): text of more than one line, as a native text area | [`render_textarea`] |
+//! | `string` | [`INPUT_STYLES`]: the input's type, as in `text` ([`STRING_STYLE_TEXT`]) or `password`, as a native input in Web Awesome's style | [`render_input`] |
+//! | `string` | `multiline` ([`STRING_STYLE_MULTILINE`]): text of more than one line, as a native text area | [`render_textarea`] |
 //! | `expander+` | `accordion` ([`EXPANDER_GROUP_STYLE_ACCORDION`]): a stack of sections that expand and collapse | [`render_accordion`] |
 //! | `expander` | `accordion` ([`EXPANDER_STYLE_ACCORDION`]): a section of an accordion | [`render_accordion_item`] |
 //! | `expander` | `details` ([`EXPANDER_STYLE_DETAILS`]): a summary that the user expands to show the content under it | [`render_details`] |

@@ -183,7 +183,7 @@ impl ElementInputHandler for dyn ElementNodeImplDelegate {
 ///
 /// fn make_toggle(ctx: &Arc<dyn BuildContext>) -> Arc<Toggle> {
 ///     let toggle = Arc::new_cyclic(|weak: &Weak<Toggle>| Toggle {
-///         base: ElementNodeBase::new(ctx.clone(), "booleanInput", "switch", weak.clone()),
+///         base: ElementNodeBase::new(ctx.clone(), "boolean", "switch", weak.clone()),
 ///         value: AtomicBool::new(false),
 ///     });
 ///     toggle.init_bool("value", false);

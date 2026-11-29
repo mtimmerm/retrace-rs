@@ -8,7 +8,7 @@ use std::sync::Arc;
 use retrace_core::{DisplayControlExt, EncapsulatedComponent, SiteRef, StandardDS};
 use retrace_dioxus::PROP_CLASS;
 use retrace_dioxus_webawesome::{
-    DISPLAY_STYLE_QR_CODE, NUMBER_INPUT_PROP_STEP, QR_CODE_PROP_RADIUS, QR_CODE_PROP_SIZE,
+    DISPLAY_STYLE_QR_CODE, NUMBER_PROP_STEP, QR_CODE_PROP_RADIUS, QR_CODE_PROP_SIZE,
     QR_CODE_PROP_VALUE,
 };
 
@@ -42,7 +42,7 @@ impl EncapsulatedComponent for QrCodeDemo {
         let radius = ds.number_field(row.next(), "radius", "Radius", 0.0, 0.5, 0.0);
         // A number input steps by 1 unless it is told otherwise, which is the whole
         // range of the radius.
-        radius.init_number(NUMBER_INPUT_PROP_STEP, 0.05);
+        radius.init_number(NUMBER_PROP_STEP, 0.05);
 
         let code = ds.display(showcase.next(), DISPLAY_STYLE_QR_CODE);
         // A QR code is square, and fills the width it's offered: its class, in

@@ -1,4 +1,4 @@
-iface: booleanInput
+iface: boolean
 module_doc: "Switches: [`<wa-switch>`](https://webawesome.com/docs/components/switch)."
 doc: |-
   Renders a Boolean input as a `<wa-switch>`: a switch, which is on when its element's

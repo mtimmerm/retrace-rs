@@ -7,41 +7,41 @@ use std::sync::Arc;
 
 use dioxus::prelude::*;
 
-/// The values of the first part of a `stringInput` style, separated from the others by `-`.
+/// The values of the first part of a `string` style, separated from the others by `-`.
 pub const INPUT_TYPES: [&str; 6] = ["text", "password", "email", "url", "tel", "search"];
 
-/// The `stringInput` style `text`.
-pub const STRING_INPUT_STYLE_TEXT: &str = "text";
+/// The `string` style `text`.
+pub const STRING_STYLE_TEXT: &str = "text";
 
-/// The `stringInput` style `password`.
-pub const STRING_INPUT_STYLE_PASSWORD: &str = "password";
+/// The `string` style `password`.
+pub const STRING_STYLE_PASSWORD: &str = "password";
 
-/// The `stringInput` style `email`.
-pub const STRING_INPUT_STYLE_EMAIL: &str = "email";
+/// The `string` style `email`.
+pub const STRING_STYLE_EMAIL: &str = "email";
 
-/// The `stringInput` style `url`.
-pub const STRING_INPUT_STYLE_URL: &str = "url";
+/// The `string` style `url`.
+pub const STRING_STYLE_URL: &str = "url";
 
-/// The `stringInput` style `tel`.
-pub const STRING_INPUT_STYLE_TEL: &str = "tel";
+/// The `string` style `tel`.
+pub const STRING_STYLE_TEL: &str = "tel";
 
-/// The `stringInput` style `search`.
-pub const STRING_INPUT_STYLE_SEARCH: &str = "search";
+/// The `string` style `search`.
+pub const STRING_STYLE_SEARCH: &str = "search";
 
 /// Every style that the widget is registered for.
 pub const INPUT_STYLES: [&str; 6] = [
-    STRING_INPUT_STYLE_TEXT,
-    STRING_INPUT_STYLE_PASSWORD,
-    STRING_INPUT_STYLE_EMAIL,
-    STRING_INPUT_STYLE_URL,
-    STRING_INPUT_STYLE_TEL,
-    STRING_INPUT_STYLE_SEARCH,
+    STRING_STYLE_TEXT,
+    STRING_STYLE_PASSWORD,
+    STRING_STYLE_EMAIL,
+    STRING_STYLE_URL,
+    STRING_STYLE_TEL,
+    STRING_STYLE_SEARCH,
 ];
 
-/// The property `value` of a `stringInput` widget.
+/// The property `value` of a `string` widget.
 pub const INPUT_PROP_VALUE: &str = retrace_core::PROP_VALUE;
 
-/// The property `required` of a `stringInput` widget.
+/// The property `required` of a `string` widget.
 pub const INPUT_PROP_REQUIRED: &str = retrace_core::PROP_REQUIRED;
 
 /// The property for an input's size: `small`, `normal` (the default), `medium`, or
@@ -54,7 +54,7 @@ pub const INPUT_PROP_ROUNDED: &str = "rounded";
 /// Renders a string input as a native `<input>`, with Bulma's `input` class, in a
 /// Bulma field: a single line of text.
 ///
-/// The style is the input's type: `text` ([`STRING_INPUT_STYLE_TEXT`]), `password`,
+/// The style is the input's type: `text` ([`STRING_STYLE_TEXT`]), `password`,
 /// `email`, `url`, `tel`, or `search`: see [`INPUT_TYPES`].  The element's label slot is
 /// the field's label, above the input, and its help and error slots are below it, the
 /// error after the help.  An input with an error is in Bulma's danger color.  The text
@@ -155,10 +155,6 @@ pub(crate) fn register(registration: &mut dyn retrace_dioxus::DioxusAppRegistrat
     crate::design_system::install_asset(registration, "bulma/form/input-textarea.scss");
     crate::design_system::install_asset(registration, "bulma/form/tools.scss");
     for style in INPUT_STYLES {
-        registration.register(
-            retrace_core::IFACE_STRING_INPUT,
-            style,
-            Arc::new(render_input),
-        );
+        registration.register(retrace_core::IFACE_STRING, style, Arc::new(render_input));
     }
 }

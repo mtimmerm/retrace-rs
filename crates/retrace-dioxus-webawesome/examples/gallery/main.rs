@@ -65,7 +65,7 @@ use retrace_dioxus::{
     PROP_GAP, PROP_JUSTIFY, PROP_SIZE, RetraceElement,
 };
 use retrace_dioxus_webawesome::{
-    BOOLEAN_INPUT_STYLE_SWITCH, CONTAINER_STYLE_PAGE, PAGE_PROP_MAX_WIDTH, PAGE_SLOT_HEADER,
+    BOOLEAN_STYLE_SWITCH, CONTAINER_STYLE_PAGE, PAGE_PROP_MAX_WIDTH, PAGE_SLOT_HEADER,
     PAGE_SLOT_NAVIGATION, register_widgets,
 };
 
@@ -133,7 +133,7 @@ fn categories(ds: &Arc<GalleryDS>) -> Vec<(&'static str, Vec<Demo>)> {
                 ("Button", Arc::new(button::ButtonDemo::new(ds()))),
             ],
         ),
-        // `booleanInput`, `numberInput`, `stringInput`, and `selection` and
+        // `boolean`, `number`, `string`, and `selection` and
         // `selection+`.
         (
             "Inputs",
@@ -230,7 +230,7 @@ impl ComponentImpl for GalleryAppInstance {
         // refresh"): changing it builds the root again.
         let dark = ds.boolean_input(
             ends.next(),
-            BOOLEAN_INPUT_STYLE_SWITCH,
+            BOOLEAN_STYLE_SWITCH,
             "dark",
             false,
             Some(*ds.dark.lock_read(None)),

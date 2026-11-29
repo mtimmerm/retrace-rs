@@ -149,7 +149,7 @@ fn string_input_tracks_user_and_application_values() {
     assert_eq!(
         h.create(),
         [
-            "create #1 stringInput/text",
+            "create #1 string/text",
             "prop #1 id=String(\"name\")",
             "prop #1 required=Bool(true)",
             "prop #1 value=String(\"\")",
@@ -547,7 +547,7 @@ fn element_design_system_offers_every_standard_control() {
             "prop #2 enabled=Bool(true)",
             "listeners #2 c",
             "slot #2 \"label\" = [\"OK\"]",
-            "create #3 stringInput/text",
+            "create #3 string/text",
             "prop #3 id=String(\"name\")",
             "prop #3 required=Bool(false)",
             "prop #3 value=String(\"\")",

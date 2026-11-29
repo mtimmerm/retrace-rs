@@ -107,10 +107,9 @@ use retrace_core::{
 };
 use retrace_dioxus::{PROP_ALIGN, PROP_CLASS, PROP_GAP, PROP_STYLE};
 use retrace_dioxus_webawesome::{
-    BOOLEAN_INPUT_STYLE_CHECKBOX, BUTTON_STYLE_NEUTRAL_S, CARD_SLOT_HEADER, CONTAINER_STYLE_CARD,
-    INPUT_PROP_SIZE, NUMBER_INPUT_PROP_SIZE, NUMBER_INPUT_STYLE_SPINNER,
-    SEGMENTED_GROUP_PROP_ORIENTATION, SEGMENTED_GROUP_PROP_SIZE, SELECTION_GROUP_STYLE_SEGMENTED,
-    STRING_INPUT_STYLE_TEXT,
+    BOOLEAN_STYLE_CHECKBOX, BUTTON_STYLE_NEUTRAL_S, CARD_SLOT_HEADER, CONTAINER_STYLE_CARD,
+    INPUT_PROP_SIZE, NUMBER_PROP_SIZE, NUMBER_STYLE_SPINNER, SEGMENTED_GROUP_PROP_ORIENTATION,
+    SEGMENTED_GROUP_PROP_SIZE, SELECTION_GROUP_STYLE_SEGMENTED, STRING_STYLE_TEXT,
 };
 
 use crate::{GalleryAppInstance, categories};
@@ -251,7 +250,7 @@ impl GalleryDS {
         label: &str,
         default_value: &str,
     ) -> Arc<dyn StringControl> {
-        let input = self.string_input(site, STRING_INPUT_STYLE_TEXT, id, false, default_value);
+        let input = self.string_input(site, STRING_STYLE_TEXT, id, false, default_value);
         input.label().text(label);
         input.init_str(INPUT_PROP_SIZE, "s");
         input
@@ -270,7 +269,7 @@ impl GalleryDS {
     ) -> Arc<dyn InputControl<f64>> {
         let input = self.number_input(
             site,
-            NUMBER_INPUT_STYLE_SPINNER,
+            NUMBER_STYLE_SPINNER,
             id,
             false,
             min,
@@ -278,7 +277,7 @@ impl GalleryDS {
             default_value,
         );
         input.label().text(label);
-        input.init_str(NUMBER_INPUT_PROP_SIZE, "s");
+        input.init_str(NUMBER_PROP_SIZE, "s");
         input
     }
 
@@ -290,13 +289,8 @@ impl GalleryDS {
         label: &str,
         default_value: bool,
     ) -> Arc<dyn InputControl<Option<bool>>> {
-        let input = self.boolean_input(
-            site,
-            BOOLEAN_INPUT_STYLE_CHECKBOX,
-            id,
-            false,
-            Some(default_value),
-        );
+        let input =
+            self.boolean_input(site, BOOLEAN_STYLE_CHECKBOX, id, false, Some(default_value));
         input.label().text(label);
         input
     }

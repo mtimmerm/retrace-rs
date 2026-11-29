@@ -8,16 +8,16 @@ use std::sync::Arc;
 
 use dioxus::prelude::*;
 
-/// The `booleanInput` style `checkbox`.
-pub const BOOLEAN_INPUT_STYLE_CHECKBOX: &str = "checkbox";
+/// The `boolean` style `checkbox`.
+pub const BOOLEAN_STYLE_CHECKBOX: &str = "checkbox";
 
 /// Every style that the widget is registered for.
-pub const CHECKBOX_STYLES: [&str; 1] = [BOOLEAN_INPUT_STYLE_CHECKBOX];
+pub const CHECKBOX_STYLES: [&str; 1] = [BOOLEAN_STYLE_CHECKBOX];
 
-/// The property `value` of a `booleanInput` widget.
+/// The property `value` of a `boolean` widget.
 pub const CHECKBOX_PROP_VALUE: &str = retrace_core::PROP_VALUE;
 
-/// The property `required` of a `booleanInput` widget.
+/// The property `required` of a `boolean` widget.
 pub const CHECKBOX_PROP_REQUIRED: &str = retrace_core::PROP_REQUIRED;
 
 /// The property for a check box's size: `xs`, `s`, `m` (the default), `l`, or `xl`.
@@ -109,7 +109,7 @@ pub fn render_checkbox(
 pub(crate) fn register(registration: &mut dyn retrace_dioxus::DioxusAppRegistration) {
     for style in CHECKBOX_STYLES {
         registration.register(
-            retrace_core::IFACE_BOOLEAN_INPUT,
+            retrace_core::IFACE_BOOLEAN,
             style,
             Arc::new(render_checkbox),
         );

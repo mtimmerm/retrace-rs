@@ -101,7 +101,7 @@ impl Toggle {
             },
             |ctx| {
                 let node = Arc::new_cyclic(|weak: &Weak<ToggleNode>| ToggleNode {
-                    base: ElementNodeBase::new(ctx.clone(), "booleanInput", "switch", weak.clone()),
+                    base: ElementNodeBase::new(ctx.clone(), "boolean", "switch", weak.clone()),
                     value: AtomicBool::new(false),
                     changed: AtomicBool::new(false),
                 });
@@ -196,7 +196,7 @@ fn create_builds_elements_and_root_content() {
         log,
         [
             "create #1 container/panel",
-            "create #2 booleanInput/switch",
+            "create #2 boolean/switch",
             "prop #2 value=Bool(false)",
             "listeners #2 =",
             "slot #2 \"label\" = [\"Enabled?\"]",

@@ -22,9 +22,9 @@
 //! | `pagenum` | `pager`, `dots` | [`PageNum`] |
 //! | `expander` | `section` | [`Expander`] |
 //! | `button` | `primary`, `secondary`, `bare`, `link` | [`Button`] |
-//! | `booleanInput` | `checkbox`, `switch`, `toggle` | [`BooleanInput`] |
-//! | `numberInput` | `field`, `spinner`, `slider` | [`NumberInput`] |
-//! | `stringInput` | `text`, `password`, `multiline` | [`StringInput`] |
+//! | `boolean` | `checkbox`, `switch`, `toggle` | [`BooleanInput`] |
+//! | `number` | `field`, `spinner`, `slider` | [`NumberInput`] |
+//! | `string` | `text`, `password`, `multiline` | [`StringInput`] |
 //! | `selection+`, `selection` | `radio`, `checklist`, `tabs`, `segmented` | [`SelectionGroup`], [`SelectionOption`] |
 //!
 //! The widgets share a [`Theme`] for their styles and symbols, the input widgets a

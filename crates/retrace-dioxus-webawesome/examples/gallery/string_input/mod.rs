@@ -10,8 +10,8 @@ use retrace_core::{
     DisplayControlExt, EncapsulatedComponent, SelectionControlExt, SiteRef, StandardDS,
 };
 use retrace_dioxus_webawesome::{
-    INPUT_PROP_APPEARANCE, INPUT_PROP_PILL, INPUT_PROP_SIZE, INPUT_STYLES,
-    STRING_INPUT_STYLE_MULTILINE, TEXTAREA_PROP_APPEARANCE, TEXTAREA_PROP_SIZE,
+    INPUT_PROP_APPEARANCE, INPUT_PROP_PILL, INPUT_PROP_SIZE, INPUT_STYLES, STRING_STYLE_MULTILINE,
+    TEXTAREA_PROP_APPEARANCE, TEXTAREA_PROP_SIZE,
 };
 
 use crate::common::GalleryDS;
@@ -43,7 +43,7 @@ impl EncapsulatedComponent for StringInputDemo {
 
         let props = ds.section(column.next(), "Properties");
         let mut styles = INPUT_STYLES.to_vec();
-        styles.push(STRING_INPUT_STYLE_MULTILINE);
+        styles.push(STRING_STYLE_MULTILINE);
         let style = ds.choice_field(props.next(), "style", "Style", &styles, "text");
         let row = ds.row(props.next(), 16.0);
         let label = ds.text_field(row.next(), "label", "Label", "Name");
@@ -106,7 +106,7 @@ impl EncapsulatedComponent for StringInputDemo {
         input.set_enabled(enabled.value() == Some(true));
         // The text area and the input have properties of their own, with constants of
         // their own, even where they have the same names.
-        if style == STRING_INPUT_STYLE_MULTILINE {
+        if style == STRING_STYLE_MULTILINE {
             input.set_str(TEXTAREA_PROP_APPEARANCE, appearance);
             input.set_str(TEXTAREA_PROP_SIZE, size);
         } else {

@@ -1,4 +1,4 @@
-iface: booleanInput
+iface: boolean
 module_doc: "Checkboxes: native `<input type=\"checkbox\">`s, in [Bulma's checkbox](https://bulma.io/documentation/form/checkbox/) style."
 doc: |-
   Renders a Boolean input as a native `<input type="checkbox">`, in a `<label>` with

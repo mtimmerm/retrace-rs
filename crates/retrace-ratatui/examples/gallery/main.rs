@@ -71,15 +71,15 @@ fn demos(ds: &Arc<GalleryDS>) -> Vec<(&'static str, Arc<dyn EncapsulatedComponen
     vec![
         ("button", Arc::new(button::ButtonDemo::new(ds.clone()))),
         (
-            "booleanInput",
+            "boolean",
             Arc::new(boolean_input::BooleanInputDemo::new(ds.clone())),
         ),
         (
-            "stringInput",
+            "string",
             Arc::new(string_input::StringInputDemo::new(ds.clone())),
         ),
         (
-            "numberInput",
+            "number",
             Arc::new(number_input::NumberInputDemo::new(ds.clone())),
         ),
         (

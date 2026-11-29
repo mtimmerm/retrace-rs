@@ -1,4 +1,4 @@
-iface: numberInput
+iface: number
 module_doc: |-
   Sliders: native `<input type="range">`s, which Web Awesome's native styles give the
   look of its [`<wa-slider>`](https://webawesome.com/docs/components/slider).

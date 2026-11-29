@@ -4,7 +4,7 @@
 //! An app has three parts:
 //!
 //! 1. Its *design system*, [`AppDS`], in `design_system/mod.rs`: the app's composition
-//!    root, which holds the app's shared state, [`AppState`], from `app_state.rs`, and
+//!    root, which holds the app's shared state, [`AppState`](app_state::AppState), from `app_state.rs`, and
 //!    offers the components that the app is built with; and the widgets that present
 //!    them, which it registers with the presenter.
 //! 2. Its *app component*, [`AppInstance`](app::AppInstance), in `app.rs`, which the
@@ -31,7 +31,6 @@ use retrace_core::{
 };
 use retrace_dioxus::{DioxusAppUiHost, PROP_CLASS};
 
-use crate::app_state::AppState;
 use crate::design_system::AppDS;
 
 fn main() {

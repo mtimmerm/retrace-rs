@@ -1,4 +1,4 @@
-iface: stringInput
+iface: string
 module_doc: |-
   Text inputs: native `<input>`s, which Web Awesome's native styles give the look of its
   [`<wa-input>`](https://webawesome.com/docs/components/input).
@@ -6,7 +6,7 @@ doc: |-
   Renders a string input as a native `<input>`, which Web Awesome's native styles give
   the look of its `<wa-input>`: a single line of text.
 
-  The style is the input's type: `text` ([`STRING_INPUT_STYLE_TEXT`]), `password`,
+  The style is the input's type: `text` ([`STRING_STYLE_TEXT`]), `password`,
   `email`, `url`, `tel`, or `search`: see [`INPUT_TYPES`].  The input is in a field,
   with the element's label slot in a `<label>` above it, and its help and error slots
   below it, as its hint, the error after the help.  An input with an error is invalid,

@@ -1,4 +1,4 @@
-iface: numberInput
+iface: number
 module_doc: |-
   Number inputs: native `<input type="number">`s, which Web Awesome's native styles give
   the look of its [`<wa-number-input>`](https://webawesome.com/docs/components/number-input).
@@ -13,11 +13,11 @@ doc: |-
   description slot is the input's title, which assistive technologies read as its
   description (and which shows as a tooltip): elements in the slot are left out.  A
   number input has no placeholder slot: the placeholder is the
-  [`NUMBER_INPUT_PROP_PLACEHOLDER`] property.
+  [`NUMBER_PROP_PLACEHOLDER`] property.
 
-  The [`NUMBER_INPUT_PROP_APPEARANCE`], [`NUMBER_INPUT_PROP_SIZE`], and
-  [`NUMBER_INPUT_PROP_PILL`] properties are Web Awesome's classes for them, the
-  [`NUMBER_INPUT_PROP_STEP`] property is passed on when it is set, and the
+  The [`NUMBER_PROP_APPEARANCE`], [`NUMBER_PROP_SIZE`], and
+  [`NUMBER_PROP_PILL`] properties are Web Awesome's classes for them, the
+  [`NUMBER_PROP_STEP`] property is passed on when it is set, and the
   [`class`](retrace_dioxus::PROP_CLASS) is the field's.
 
   The input shows its element's value, and reports the user's changes to it, when the
@@ -27,7 +27,7 @@ doc: |-
 focusable: true
 styles:
   - spinner
-prefix: NUMBER_INPUT
+prefix: NUMBER
 props:
   PROP_CLASS:
     name: class

@@ -1,4 +1,4 @@
-iface: booleanInput
+iface: boolean
 module_doc: |-
   Checkboxes: native `<input type="checkbox">`s, which Web Awesome's native styles give
   the look of its [`<wa-checkbox>`](https://webawesome.com/docs/components/checkbox).

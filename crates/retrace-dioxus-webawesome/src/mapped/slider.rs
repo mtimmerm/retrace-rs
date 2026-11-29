@@ -8,19 +8,19 @@ use std::sync::Arc;
 
 use dioxus::prelude::*;
 
-/// The `numberInput` style `slider`.
-pub const NUMBER_INPUT_STYLE_SLIDER: &str = "slider";
+/// The `number` style `slider`.
+pub const NUMBER_STYLE_SLIDER: &str = "slider";
 
 /// Every style that the widget is registered for.
-pub const SLIDER_STYLES: [&str; 1] = [NUMBER_INPUT_STYLE_SLIDER];
+pub const SLIDER_STYLES: [&str; 1] = [NUMBER_STYLE_SLIDER];
 
-/// The property `value` of a `numberInput` widget.
+/// The property `value` of a `number` widget.
 pub const SLIDER_PROP_VALUE: &str = retrace_core::PROP_VALUE;
 
-/// The property `minValue` of a `numberInput` widget.
+/// The property `minValue` of a `number` widget.
 pub const SLIDER_PROP_MIN_VALUE: &str = retrace_core::PROP_MIN_VALUE;
 
-/// The property `maxValue` of a `numberInput` widget.
+/// The property `maxValue` of a `number` widget.
 pub const SLIDER_PROP_MAX_VALUE: &str = retrace_core::PROP_MAX_VALUE;
 
 /// The property for the amount a slider steps by: 1 by default.
@@ -124,10 +124,6 @@ pub fn render_slider(
 /// Register the widget for each style in [`SLIDER_STYLES`], with `registration`.
 pub(crate) fn register(registration: &mut dyn retrace_dioxus::DioxusAppRegistration) {
     for style in SLIDER_STYLES {
-        registration.register(
-            retrace_core::IFACE_NUMBER_INPUT,
-            style,
-            Arc::new(render_slider),
-        );
+        registration.register(retrace_core::IFACE_NUMBER, style, Arc::new(render_slider));
     }
 }

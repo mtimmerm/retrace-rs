@@ -1,4 +1,4 @@
-//! The `booleanInput` interface: `checkbox`, `switch`, and `toggle`.
+//! The `boolean` interface: `checkbox`, `switch`, and `toggle`.
 //!
 //! Shows the three styles, each with its own value, with buttons that set the values
 //! from the application's side.  The inputs hold their own values, so the demo needs

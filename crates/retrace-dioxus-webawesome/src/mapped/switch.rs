@@ -7,16 +7,16 @@ use std::sync::Arc;
 
 use dioxus::prelude::*;
 
-/// The `booleanInput` style `switch`.
-pub const BOOLEAN_INPUT_STYLE_SWITCH: &str = "switch";
+/// The `boolean` style `switch`.
+pub const BOOLEAN_STYLE_SWITCH: &str = "switch";
 
 /// Every style that the widget is registered for.
-pub const SWITCH_STYLES: [&str; 1] = [BOOLEAN_INPUT_STYLE_SWITCH];
+pub const SWITCH_STYLES: [&str; 1] = [BOOLEAN_STYLE_SWITCH];
 
-/// The property `value` of a `booleanInput` widget, passed on to the `checked` attribute.
+/// The property `value` of a `boolean` widget, passed on to the `checked` attribute.
 pub const SWITCH_PROP_VALUE: &str = retrace_core::PROP_VALUE;
 
-/// The property `required` of a `booleanInput` widget, passed on to the `required` attribute.
+/// The property `required` of a `boolean` widget, passed on to the `required` attribute.
 pub const SWITCH_PROP_REQUIRED: &str = retrace_core::PROP_REQUIRED;
 
 /// The property for a switch's size: `xs`, `s`, `m` (the default), `l`, or `xl`.
@@ -104,10 +104,6 @@ pub fn render_switch(
 pub(crate) fn register(registration: &mut dyn retrace_dioxus::DioxusAppRegistration) {
     crate::assets::install_component(registration, "switch");
     for style in SWITCH_STYLES {
-        registration.register(
-            retrace_core::IFACE_BOOLEAN_INPUT,
-            style,
-            Arc::new(render_switch),
-        );
+        registration.register(retrace_core::IFACE_BOOLEAN, style, Arc::new(render_switch));
     }
 }

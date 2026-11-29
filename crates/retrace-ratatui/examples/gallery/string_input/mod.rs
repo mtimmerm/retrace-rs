@@ -1,4 +1,4 @@
-//! The `stringInput` interface: `text`, `password`, and `multiline`.
+//! The `string` interface: `text`, `password`, and `multiline`.
 //!
 //! Each style edits its own text, which is echoed below as it is typed.  The inputs
 //! hold their own text, so the demo needs no state.

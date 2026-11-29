@@ -47,7 +47,7 @@ pub fn categories(ds: &Arc<AppDS>) -> Vec<(&'static str, Vec<Demo>)> {
                 component: Arc::new(button::ButtonDemo::new(ds.clone())),
             }],
         ),
-        // `booleanInput`, `numberInput`, `stringInput`, and `selection` and
+        // `boolean`, `number`, `string`, and `selection` and
         // `selection+`.
         ("Inputs", vec![]),
         // `expander` and `expander+`.

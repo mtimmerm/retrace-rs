@@ -1,10 +1,10 @@
-iface: stringInput
+iface: string
 module_doc: "Text inputs: native `<input>`s, in [Bulma's input](https://bulma.io/documentation/form/input/) style."
 doc: |-
   Renders a string input as a native `<input>`, with Bulma's `input` class, in a
   Bulma field: a single line of text.
 
-  The style is the input's type: `text` ([`STRING_INPUT_STYLE_TEXT`]), `password`,
+  The style is the input's type: `text` ([`STRING_STYLE_TEXT`]), `password`,
   `email`, `url`, `tel`, or `search`: see [`INPUT_TYPES`].  The element's label slot is
   the field's label, above the input, and its help and error slots are below it, the
   error after the help.  An input with an error is in Bulma's danger color.  The text

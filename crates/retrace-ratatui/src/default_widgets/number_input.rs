@@ -9,8 +9,8 @@ use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, MouseEvent};
 use ratatui::layout::{Position, Rect};
 use retrace_core::{
-    ElementId, ErrorReporter, IFACE_NUMBER_INPUT, INPUT_VALUE, MSG_FOCUS, PROP_MAX_VALUE,
-    PROP_MIN_VALUE, PROP_VALUE, PropValue,
+    ElementId, ErrorReporter, IFACE_NUMBER, INPUT_VALUE, MSG_FOCUS, PROP_MAX_VALUE, PROP_MIN_VALUE,
+    PROP_VALUE, PropValue,
 };
 
 use super::control::{Control, is_enabled, is_focusable};
@@ -512,7 +512,7 @@ pub(crate) fn register(host: &mut RatatuiUiHost, theme: &Arc<Theme>) {
     ] {
         let theme = theme.clone();
         host.register(
-            IFACE_NUMBER_INPUT,
+            IFACE_NUMBER,
             style,
             move |id: ElementId, iface: &str, style: &str, errors: Arc<dyn ErrorReporter>| {
                 NumberInput::new(id, iface, style, errors, theme.clone(), variant)

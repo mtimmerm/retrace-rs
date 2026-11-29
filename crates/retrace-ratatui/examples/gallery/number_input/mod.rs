@@ -1,4 +1,4 @@
-//! The `numberInput` interface: `field`, `spinner`, and `slider`.
+//! The `number` interface: `field`, `spinner`, and `slider`.
 //!
 //! The three styles edit the same value, so changing one changes them all; buttons
 //! change it from the application's side, and the range and step can be set.
