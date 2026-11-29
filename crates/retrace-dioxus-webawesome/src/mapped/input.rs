@@ -83,8 +83,15 @@ pub fn render_input(
 ) -> Element {
     let element = element();
     retrace_dioxus::take_focus_on_request(&element);
-    let mut parts = style.split('-');
-    let types = parts.next().unwrap_or_default();
+    let types = match style {
+        "text" => "text",
+        "password" => "password",
+        "email" => "email",
+        "url" => "url",
+        "tel" => "tel",
+        "search" => "search",
+        _ => "",
+    };
     let enabled = element
         .prop(retrace_core::PROP_ENABLED)
         .as_bool()

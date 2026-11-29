@@ -58,15 +58,14 @@ pub fn render_title(
     element: ReadSignal<retrace_dioxus::ElementRef>,
 ) -> Element {
     let element = element();
-    let mut parts = style.split('-');
-    let levels = match parts.next().unwrap_or_default() {
+    let levels = match style {
         "h1" => "1",
         "h2" => "2",
         "h3" => "3",
         "h4" => "4",
         "h5" => "5",
         "h6" => "6",
-        other => other,
+        _ => "",
     };
     rsx! {
         p {

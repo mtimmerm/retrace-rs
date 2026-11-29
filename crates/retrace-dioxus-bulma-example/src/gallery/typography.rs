@@ -66,7 +66,11 @@ impl EncapsulatedComponent for TypographyDemo {
         // A heading of each level: the styles `h1` to `h6`, in order.
         for style in TITLE_STYLES {
             let heading = ds.container(headings.next(), style);
-            heading_text.with_value(&mut |text| heading.content().text(format!("{}: {}", style, text).as_str()));
+            heading_text.with_value(&mut |text| {
+                heading
+                    .content()
+                    .text(format!("{}: {}", style, text).as_str())
+            });
         }
 
         self.text(text.next());

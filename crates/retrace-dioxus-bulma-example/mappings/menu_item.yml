@@ -62,10 +62,6 @@ root:
         blur:
           send_event: "f-"
       content:
-        - tag: span
-          when: [has, icon]
-          attributes:
-            class: icon
-          content:
-            - slot: icon
+        # The icon is Bulma's `icon` box, as the design system's icons are.
+        - slot: icon
         - slot: label

@@ -158,9 +158,34 @@ pub fn render_badge(
     element: ReadSignal<retrace_dioxus::ElementRef>,
 ) -> Element {
     let element = element();
-    let mut parts = style.split('-').skip(1);
-    let variants = parts.next().unwrap_or_default();
-    let sizes = parts.next().unwrap_or_default();
+    let (variants, sizes) = match style {
+        "badge-neutral-xs" => ("neutral", "xs"),
+        "badge-neutral-s" => ("neutral", "s"),
+        "badge-neutral-m" => ("neutral", "m"),
+        "badge-neutral-l" => ("neutral", "l"),
+        "badge-neutral-xl" => ("neutral", "xl"),
+        "badge-brand-xs" => ("brand", "xs"),
+        "badge-brand-s" => ("brand", "s"),
+        "badge-brand-m" => ("brand", "m"),
+        "badge-brand-l" => ("brand", "l"),
+        "badge-brand-xl" => ("brand", "xl"),
+        "badge-success-xs" => ("success", "xs"),
+        "badge-success-s" => ("success", "s"),
+        "badge-success-m" => ("success", "m"),
+        "badge-success-l" => ("success", "l"),
+        "badge-success-xl" => ("success", "xl"),
+        "badge-warning-xs" => ("warning", "xs"),
+        "badge-warning-s" => ("warning", "s"),
+        "badge-warning-m" => ("warning", "m"),
+        "badge-warning-l" => ("warning", "l"),
+        "badge-warning-xl" => ("warning", "xl"),
+        "badge-danger-xs" => ("danger", "xs"),
+        "badge-danger-s" => ("danger", "s"),
+        "badge-danger-m" => ("danger", "m"),
+        "badge-danger-l" => ("danger", "l"),
+        "badge-danger-xl" => ("danger", "xl"),
+        _ => ("", ""),
+    };
     rsx! {
         wa-badge {
             "class": retrace_dioxus::attribute(retrace_dioxus::join_words(&[retrace_dioxus::concat(&[retrace_core::PropValue::from("wa-size-"), retrace_core::PropValue::from(sizes)]), element.prop(retrace_dioxus::PROP_CLASS)])),

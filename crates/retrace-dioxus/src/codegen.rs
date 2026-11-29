@@ -114,11 +114,46 @@ pub enum DimensionValues {
 impl DimensionValues {
     /// The values, as they are in styles.
     fn values(&self) -> Vec<&str> {
+        self.entries().into_iter().map(|(value, _)| value).collect()
+    }
+
+    /// The values, as they are in styles, each with the attribute value it stands for.
+    fn entries(&self) -> Vec<(&str, &str)> {
         match self {
-            Self::List(values) => values.iter().map(String::as_str).collect(),
-            Self::Map(values) => values.keys().map(String::as_str).collect(),
+            Self::List(values) => values.iter().map(|v| (v.as_str(), v.as_str())).collect(),
+            Self::Map(values) => values
+                .iter()
+                .map(|(v, a)| (v.as_str(), a.as_str()))
+                .collect(),
         }
     }
+}
+
+/// The styles of `mapping`'s [`style_dimensions`](WidgetMapping::style_dimensions): every
+/// combination of their values, in order, joined by `-` after the
+/// [`style_prefix`](WidgetMapping::style_prefix), each with the attribute values that its
+/// values stand for, one for each dimension.
+fn dimension_styles(mapping: &WidgetMapping) -> Vec<(String, Vec<&str>)> {
+    let mut combinations = vec![(mapping.style_prefix.clone().unwrap_or_default(), Vec::new())];
+    for values in mapping.style_dimensions.values() {
+        let entries = values.entries();
+        combinations = combinations
+            .iter()
+            .flat_map(|(prefix, attributes)| {
+                entries.iter().map(move |(value, attribute)| {
+                    let style = if prefix.is_empty() {
+                        (*value).to_owned()
+                    } else {
+                        format!("{prefix}-{value}")
+                    };
+                    let mut attributes = attributes.clone();
+                    attributes.push(*attribute);
+                    (style, attributes)
+                })
+            })
+            .collect();
+    }
+    combinations
 }
 
 /// A property that a widget passes on: see [`WidgetMapping::props`].
@@ -661,7 +696,6 @@ impl<'a> Generator<'a> {
         let m = self.mapping;
         let iface = &m.iface;
         let mut styles: Vec<String> = m.styles.clone();
-        let mut combinations = vec![m.style_prefix.clone().unwrap_or_default()];
         let after = match &m.style_prefix {
             Some(prefix) => format!(", after `{prefix}-`"),
             None => String::new(),
@@ -689,21 +723,9 @@ impl<'a> Generator<'a> {
                 self.constant(key),
                 values.len()
             );
-            combinations = combinations
-                .iter()
-                .flat_map(|prefix| {
-                    values.iter().map(move |value| {
-                        if prefix.is_empty() {
-                            (*value).to_owned()
-                        } else {
-                            format!("{prefix}-{value}")
-                        }
-                    })
-                })
-                .collect();
         }
         if !m.style_dimensions.is_empty() {
-            styles.extend(combinations);
+            styles.extend(dimension_styles(m).into_iter().map(|(style, _)| style));
         }
         for style in &styles {
             self.out.push('\n');
@@ -1050,41 +1072,35 @@ impl<'a> Generator<'a> {
         }
         self.out.push_str(&reports);
         if !m.style_dimensions.is_empty() {
-            match &m.style_prefix {
-                Some(prefix) => {
-                    let _ = writeln!(
-                        self.out,
-                        "    let mut parts = style.split('-').skip({});",
-                        prefix.split('-').count()
-                    );
+            // The values of the style's dimensions, found by the whole style, rather than
+            // by splitting it at `-`, which a value may contain, as an icon's name does:
+            // empty for a style that isn't one of their combinations.
+            let variables: Vec<String> = m
+                .style_dimensions
+                .keys()
+                .map(|k| k.to_lowercase())
+                .collect();
+            let tuple = |items: Vec<String>| {
+                if items.len() == 1 {
+                    items.into_iter().next().unwrap_or_default()
+                } else {
+                    format!("({})", items.join(", "))
                 }
-                None => self.out.push_str("    let mut parts = style.split('-');\n"),
+            };
+            let _ = writeln!(
+                self.out,
+                "    let {} = match {style} {{",
+                tuple(variables.clone())
+            );
+            for (name, attributes) in dimension_styles(m) {
+                let values = attributes.iter().map(|a| format!("{a:?}")).collect();
+                let _ = writeln!(self.out, "        {name:?} => {},", tuple(values));
             }
-            for (key, values) in &m.style_dimensions {
-                let variable = key.to_lowercase();
-                match values {
-                    DimensionValues::List(_) => {
-                        let _ = writeln!(
-                            self.out,
-                            "    let {variable} = parts.next().unwrap_or_default();"
-                        );
-                    }
-                    DimensionValues::Map(values) => {
-                        let _ = writeln!(
-                            self.out,
-                            "    let {variable} = match parts.next().unwrap_or_default() {{"
-                        );
-                        for (value, attribute) in values {
-                            let _ = writeln!(self.out, "        {value:?} => {attribute:?},");
-                        }
-                        self.out.push_str(
-                            "        other => other,
-    };
-",
-                        );
-                    }
-                }
-            }
+            let _ = writeln!(
+                self.out,
+                "        _ => {},\n    }};",
+                tuple(variables.iter().map(|_| "\"\"".to_owned()).collect())
+            );
         }
         if self.uses_enabled {
             let mut conditions = Vec::new();
@@ -1449,7 +1465,7 @@ mod tests {
     #[test]
     fn literals_are_as_they_are_and_style_dimensions_are_their_values() {
         let yaml = "iface: container\nmodule_doc: X.\ndoc: X.\nprefix: X\n\
-                    style_prefix: x\nstyle_dimensions:\n  SIZES: [s, m]\nroot:\n  tag: div\n\
+                    style_prefix: x\nstyle_dimensions:\n  SIZES: [s, m-l]\nroot:\n  tag: div\n\
                     \x20 attributes:\n    style: \"a {b} c\"\n\
                     \x20   size: [concat, \"size-\", [dimension, SIZES]]\n";
         let source = generate_widget(yaml, "x", "install").unwrap();
@@ -1462,8 +1478,15 @@ mod tests {
             ),
             "{source}"
         );
-        assert!(source.contains("style.split('-').skip(1)"), "{source}");
-        assert!(source.contains("\"x-s\""), "{source}");
+        // Each style's values are found by the whole style, so that a value can have a
+        // `-` in it.
+        assert!(
+            source.contains(
+                "    let sizes = match style {\n        \"x-s\" => \"s\",\n        \
+                 \"x-m-l\" => \"m-l\",\n        _ => \"\",\n    };"
+            ),
+            "{source}"
+        );
     }
 
     #[test]

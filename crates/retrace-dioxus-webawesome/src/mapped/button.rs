@@ -147,9 +147,34 @@ pub fn render_button(
 ) -> Element {
     let element = element();
     retrace_dioxus::take_focus_on_request(&element);
-    let mut parts = style.split('-');
-    let variants = parts.next().unwrap_or_default();
-    let sizes = parts.next().unwrap_or_default();
+    let (variants, sizes) = match style {
+        "neutral-xs" => ("neutral", "xs"),
+        "neutral-s" => ("neutral", "s"),
+        "neutral-m" => ("neutral", "m"),
+        "neutral-l" => ("neutral", "l"),
+        "neutral-xl" => ("neutral", "xl"),
+        "brand-xs" => ("brand", "xs"),
+        "brand-s" => ("brand", "s"),
+        "brand-m" => ("brand", "m"),
+        "brand-l" => ("brand", "l"),
+        "brand-xl" => ("brand", "xl"),
+        "success-xs" => ("success", "xs"),
+        "success-s" => ("success", "s"),
+        "success-m" => ("success", "m"),
+        "success-l" => ("success", "l"),
+        "success-xl" => ("success", "xl"),
+        "warning-xs" => ("warning", "xs"),
+        "warning-s" => ("warning", "s"),
+        "warning-m" => ("warning", "m"),
+        "warning-l" => ("warning", "l"),
+        "warning-xl" => ("warning", "xl"),
+        "danger-xs" => ("danger", "xs"),
+        "danger-s" => ("danger", "s"),
+        "danger-m" => ("danger", "m"),
+        "danger-l" => ("danger", "l"),
+        "danger-xl" => ("danger", "xl"),
+        _ => ("", ""),
+    };
     let enabled = element
         .prop(retrace_core::PROP_ENABLED)
         .as_bool()

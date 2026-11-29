@@ -39,8 +39,8 @@ pub const LINK_BUTTON_PROP_LOADING: &str = "loading";
 /// `link-normal` ([`BUTTON_STYLE_LINK_NORMAL`]): see [`LINK_BUTTON_STYLES`].  The sizes
 /// are those of Bulma's [buttons](crate::design_system::render_button).
 ///
-/// The button shows its icon slot, in Bulma's `icon` box, and then its label slot; its
-/// badge and description slots aren't shown.  While its
+/// The button shows its icon slot, and then its label slot; its badge and description
+/// slots aren't shown.  While its
 /// [`loading`](LINK_BUTTON_PROP_LOADING) property is set, it shows Bulma's loader
 /// instead.  The look is the app's `link_button.scss`, and the
 /// [`class`](retrace_dioxus::PROP_CLASS) is the `<a>`'s.
@@ -59,13 +59,12 @@ pub fn render_link_button(
 ) -> Element {
     let element = element();
     retrace_dioxus::take_focus_on_request(&element);
-    let mut parts = style.split('-').skip(1);
-    let sizes = match parts.next().unwrap_or_default() {
-        "small" => "is-small",
-        "normal" => "is-normal",
-        "medium" => "is-medium",
-        "large" => "is-large",
-        other => other,
+    let sizes = match style {
+        "link-small" => "is-small",
+        "link-normal" => "is-normal",
+        "link-medium" => "is-medium",
+        "link-large" => "is-large",
+        _ => "",
     };
     let enabled = element
         .prop(retrace_core::PROP_ENABLED)
@@ -112,12 +111,7 @@ pub fn render_link_button(
                     on_blur.send_event(retrace_core::INPUT_BLUR);
                 }
             },
-            if !element.slot(retrace_core::SLOT_ICON).is_empty() {
-                span {
-                    "class": "icon",
-                    {element.slot(retrace_core::SLOT_ICON).render()}
-                }
-            }
+            {element.slot(retrace_core::SLOT_ICON).render()}
             if !element.slot(retrace_core::SLOT_LABEL).is_empty() {
                 span {
                     {element.slot(retrace_core::SLOT_LABEL).render()}

@@ -6,8 +6,8 @@ doc: |-
   `link-normal` ([`BUTTON_STYLE_LINK_NORMAL`]): see [`LINK_BUTTON_STYLES`].  The sizes
   are those of Bulma's [buttons](crate::design_system::render_button).
 
-  The button shows its icon slot, in Bulma's `icon` box, and then its label slot; its
-  badge and description slots aren't shown.  While its
+  The button shows its icon slot, and then its label slot; its badge and description
+  slots aren't shown.  While its
   [`loading`](LINK_BUTTON_PROP_LOADING) property is set, it shows Bulma's loader
   instead.  The look is the app's `link_button.scss`, and the
   [`class`](retrace_dioxus::PROP_CLASS) is the `<a>`'s.
@@ -74,12 +74,8 @@ root:
     blur:
       send_event: "f-"
   content:
-    - tag: span
-      when: [has, icon]
-      attributes:
-        class: icon
-      content:
-        - slot: icon
+    # The icon is Bulma's `icon` box, as the design system's icons are.
+    - slot: icon
     - tag: span
       when: [has, label]
       content:

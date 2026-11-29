@@ -88,14 +88,25 @@ impl AppDS {
     }
 }
 
+/// Font Awesome Free's stylesheets and fonts, as a folder asset, which is served as it
+/// is: each stylesheet finds its family's font by its path relative to it, in
+/// `webfonts`.
+const FONTAWESOME: Asset = asset!("/assets/fontawesome", AssetOptions::folder());
+
 /// Register the app's widgets with the presenter, `registration`, and install what they
 /// need: Bulma's base styles (its reset, and the styles of HTML's own elements) and its
 /// themes (the CSS variables that its parts are styled with, in its light and dark
-/// themes), then each widget, which installs the assets it uses, and then the app's own
-/// stylesheet, last, so that it can adjust Bulma's styles.
+/// themes); Font Awesome Free's icon font, in each of its free families (`solid`,
+/// `regular`, and `brands`), which Bulma's icons show; then each widget, which installs
+/// the assets it uses; and then the app's own stylesheet, last, so that it can adjust
+/// Bulma's styles.
 pub fn register(registration: &mut dyn DioxusAppRegistration) {
     install_asset(registration, "bulma/base/_index.scss");
     install_asset(registration, "bulma/themes/_index.scss");
+    install_asset(registration, "fontawesome/css/fontawesome.min.css");
+    install_asset(registration, "fontawesome/css/solid.min.css");
+    install_asset(registration, "fontawesome/css/regular.min.css");
+    install_asset(registration, "fontawesome/css/brands.min.css");
     mapped::register(registration);
     install_asset(registration, "app.css");
 }
@@ -107,31 +118,38 @@ pub fn register(registration: &mut dyn DioxusAppRegistration) {
 /// Installing an asset twice installs it once.
 ///
 /// An asset's path must be written out, so each asset that is installed has its own
-/// line here.
+/// line here, but for the files in `fontawesome`, which is a [folder asset](FONTAWESOME)
+/// whose files find each other by their relative paths.
 ///
 /// # Panics
 ///
 /// If the asset isn't one of those here: add it.
 pub(crate) fn install_asset(registration: &mut dyn DioxusAppRegistration, path: &str) {
-    let asset = match path {
-        "app.css" => asset!("/assets/app.css"),
-        "link_button.scss" => asset!("/assets/link_button.scss"),
-        "slider.scss" => asset!("/assets/slider.scss"),
-        "bulma/base/_index.scss" => asset!("/assets/bulma/base/_index.scss"),
-        "bulma/components/card.scss" => asset!("/assets/bulma/components/card.scss"),
-        "bulma/components/menu.scss" => asset!("/assets/bulma/components/menu.scss"),
-        "bulma/elements/content.scss" => asset!("/assets/bulma/elements/content.scss"),
-        "bulma/elements/button.scss" => asset!("/assets/bulma/elements/button.scss"),
-        "bulma/elements/title.scss" => asset!("/assets/bulma/elements/title.scss"),
-        "bulma/form/checkbox-radio.scss" => asset!("/assets/bulma/form/checkbox-radio.scss"),
-        "bulma/form/input-textarea.scss" => asset!("/assets/bulma/form/input-textarea.scss"),
-        "bulma/form/tools.scss" => asset!("/assets/bulma/form/tools.scss"),
-        "bulma/themes/_index.scss" => asset!("/assets/bulma/themes/_index.scss"),
-        _ => panic!("no asset {path:?} in `install_asset`: add it"),
+    let url = if let Some(file) = path.strip_prefix("fontawesome/") {
+        format!("{FONTAWESOME}/{file}")
+    } else {
+        let asset = match path {
+            "app.css" => asset!("/assets/app.css"),
+            "link_button.scss" => asset!("/assets/link_button.scss"),
+            "slider.scss" => asset!("/assets/slider.scss"),
+            "bulma/base/_index.scss" => asset!("/assets/bulma/base/_index.scss"),
+            "bulma/components/card.scss" => asset!("/assets/bulma/components/card.scss"),
+            "bulma/components/menu.scss" => asset!("/assets/bulma/components/menu.scss"),
+            "bulma/elements/button.scss" => asset!("/assets/bulma/elements/button.scss"),
+            "bulma/elements/content.scss" => asset!("/assets/bulma/elements/content.scss"),
+            "bulma/elements/icon.scss" => asset!("/assets/bulma/elements/icon.scss"),
+            "bulma/elements/title.scss" => asset!("/assets/bulma/elements/title.scss"),
+            "bulma/form/checkbox-radio.scss" => asset!("/assets/bulma/form/checkbox-radio.scss"),
+            "bulma/form/input-textarea.scss" => asset!("/assets/bulma/form/input-textarea.scss"),
+            "bulma/form/tools.scss" => asset!("/assets/bulma/form/tools.scss"),
+            "bulma/themes/_index.scss" => asset!("/assets/bulma/themes/_index.scss"),
+            _ => panic!("no asset {path:?} in `install_asset`: add it"),
+        };
+        asset.to_string()
     };
     if path.ends_with(".js") {
-        registration.install_script(&asset.to_string(), true);
+        registration.install_script(&url, true);
     } else {
-        registration.install_stylesheet(&asset.to_string());
+        registration.install_stylesheet(&url);
     }
 }

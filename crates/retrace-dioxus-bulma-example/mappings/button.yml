@@ -6,8 +6,8 @@ doc: |-
   The style is the button's color and size, separated by a hyphen, as in
   `primary-normal` ([`BUTTON_STYLE_PRIMARY_NORMAL`]): see [`BUTTON_STYLES`].  The color
   `default` is Bulma's button without a color, and the size `normal` is Bulma's
-  button without a size.  The button shows its icon slot, in Bulma's `icon` box, and
-  then its label slot; its badge slot isn't shown.  The
+  button without a size.  The button shows its icon slot, and then its label slot;
+  its badge slot isn't shown.  The
   [`outlined`](BUTTON_PROP_OUTLINED), [`inverted`](BUTTON_PROP_INVERTED),
   [`rounded`](BUTTON_PROP_ROUNDED), [`loading`](BUTTON_PROP_LOADING), and
   [`fullWidth`](BUTTON_PROP_FULL_WIDTH) properties are Bulma's classes for them, and
@@ -96,12 +96,8 @@ root:
     blur:
       send_event: "f-"
   content:
-    - tag: span
-      when: [has, icon]
-      attributes:
-        class: icon
-      content:
-        - slot: icon
+    # The icon is Bulma's `icon` box, as the design system's icons are.
+    - slot: icon
     - tag: span
       when: [has, label]
       content:

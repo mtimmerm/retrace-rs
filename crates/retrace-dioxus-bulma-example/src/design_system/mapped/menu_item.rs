@@ -86,12 +86,7 @@ pub fn render_menu_item(
                         on_blur.send_event(retrace_core::INPUT_BLUR);
                     }
                 },
-                if !element.slot(retrace_core::SLOT_ICON).is_empty() {
-                    span {
-                        "class": "icon",
-                        {element.slot(retrace_core::SLOT_ICON).render()}
-                    }
-                }
+                {element.slot(retrace_core::SLOT_ICON).render()}
                 {element.slot(retrace_core::SLOT_LABEL).render()}
             }
         }

@@ -40,11 +40,10 @@ pub fn render_divider(
     element: ReadSignal<retrace_dioxus::ElementRef>,
 ) -> Element {
     let element = element();
-    let mut parts = style.split('-').skip(1);
-    let orientations = match parts.next().unwrap_or_default() {
-        "h" => "horizontal",
-        "v" => "vertical",
-        other => other,
+    let orientations = match style {
+        "divider-h" => "horizontal",
+        "divider-v" => "vertical",
+        _ => "",
     };
     rsx! {
         wa-divider {

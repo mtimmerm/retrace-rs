@@ -234,8 +234,8 @@ pub const BUTTON_PROP_FULL_WIDTH: &str = "fullWidth";
 /// The style is the button's color and size, separated by a hyphen, as in
 /// `primary-normal` ([`BUTTON_STYLE_PRIMARY_NORMAL`]): see [`BUTTON_STYLES`].  The color
 /// `default` is Bulma's button without a color, and the size `normal` is Bulma's
-/// button without a size.  The button shows its icon slot, in Bulma's `icon` box, and
-/// then its label slot; its badge slot isn't shown.  The
+/// button without a size.  The button shows its icon slot, and then its label slot;
+/// its badge slot isn't shown.  The
 /// [`outlined`](BUTTON_PROP_OUTLINED), [`inverted`](BUTTON_PROP_INVERTED),
 /// [`rounded`](BUTTON_PROP_ROUNDED), [`loading`](BUTTON_PROP_LOADING), and
 /// [`fullWidth`](BUTTON_PROP_FULL_WIDTH) properties are Bulma's classes for them, and
@@ -252,28 +252,56 @@ pub fn render_button(
 ) -> Element {
     let element = element();
     retrace_dioxus::take_focus_on_request(&element);
-    let mut parts = style.split('-');
-    let colors = match parts.next().unwrap_or_default() {
-        "default" => "",
-        "white" => "is-white",
-        "light" => "is-light",
-        "dark" => "is-dark",
-        "black" => "is-black",
-        "text" => "is-text",
-        "ghost" => "is-ghost",
-        "primary" => "is-primary",
-        "info" => "is-info",
-        "success" => "is-success",
-        "warning" => "is-warning",
-        "danger" => "is-danger",
-        other => other,
-    };
-    let sizes = match parts.next().unwrap_or_default() {
-        "small" => "is-small",
-        "normal" => "",
-        "medium" => "is-medium",
-        "large" => "is-large",
-        other => other,
+    let (colors, sizes) = match style {
+        "default-small" => ("", "is-small"),
+        "default-normal" => ("", ""),
+        "default-medium" => ("", "is-medium"),
+        "default-large" => ("", "is-large"),
+        "white-small" => ("is-white", "is-small"),
+        "white-normal" => ("is-white", ""),
+        "white-medium" => ("is-white", "is-medium"),
+        "white-large" => ("is-white", "is-large"),
+        "light-small" => ("is-light", "is-small"),
+        "light-normal" => ("is-light", ""),
+        "light-medium" => ("is-light", "is-medium"),
+        "light-large" => ("is-light", "is-large"),
+        "dark-small" => ("is-dark", "is-small"),
+        "dark-normal" => ("is-dark", ""),
+        "dark-medium" => ("is-dark", "is-medium"),
+        "dark-large" => ("is-dark", "is-large"),
+        "black-small" => ("is-black", "is-small"),
+        "black-normal" => ("is-black", ""),
+        "black-medium" => ("is-black", "is-medium"),
+        "black-large" => ("is-black", "is-large"),
+        "text-small" => ("is-text", "is-small"),
+        "text-normal" => ("is-text", ""),
+        "text-medium" => ("is-text", "is-medium"),
+        "text-large" => ("is-text", "is-large"),
+        "ghost-small" => ("is-ghost", "is-small"),
+        "ghost-normal" => ("is-ghost", ""),
+        "ghost-medium" => ("is-ghost", "is-medium"),
+        "ghost-large" => ("is-ghost", "is-large"),
+        "primary-small" => ("is-primary", "is-small"),
+        "primary-normal" => ("is-primary", ""),
+        "primary-medium" => ("is-primary", "is-medium"),
+        "primary-large" => ("is-primary", "is-large"),
+        "info-small" => ("is-info", "is-small"),
+        "info-normal" => ("is-info", ""),
+        "info-medium" => ("is-info", "is-medium"),
+        "info-large" => ("is-info", "is-large"),
+        "success-small" => ("is-success", "is-small"),
+        "success-normal" => ("is-success", ""),
+        "success-medium" => ("is-success", "is-medium"),
+        "success-large" => ("is-success", "is-large"),
+        "warning-small" => ("is-warning", "is-small"),
+        "warning-normal" => ("is-warning", ""),
+        "warning-medium" => ("is-warning", "is-medium"),
+        "warning-large" => ("is-warning", "is-large"),
+        "danger-small" => ("is-danger", "is-small"),
+        "danger-normal" => ("is-danger", ""),
+        "danger-medium" => ("is-danger", "is-medium"),
+        "danger-large" => ("is-danger", "is-large"),
+        _ => ("", ""),
     };
     let enabled = element
         .prop(retrace_core::PROP_ENABLED)
@@ -306,12 +334,7 @@ pub fn render_button(
                     on_blur.send_event(retrace_core::INPUT_BLUR);
                 }
             },
-            if !element.slot(retrace_core::SLOT_ICON).is_empty() {
-                span {
-                    "class": "icon",
-                    {element.slot(retrace_core::SLOT_ICON).render()}
-                }
-            }
+            {element.slot(retrace_core::SLOT_ICON).render()}
             if !element.slot(retrace_core::SLOT_LABEL).is_empty() {
                 span {
                     {element.slot(retrace_core::SLOT_LABEL).render()}

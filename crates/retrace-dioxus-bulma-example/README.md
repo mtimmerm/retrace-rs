@@ -13,7 +13,8 @@ retrace-dioxus-bulma-example/
 │  ├─ app.css             the app's own styles: its page's layout, and its components' classes
 │  ├─ link_button.scss    the look of the link buttons, made of Bulma's variables and mixins
 │  ├─ slider.scss         the look of the sliders, which Bulma has none of its own for
-│  └─ bulma/              Bulma's Sass sources
+│  ├─ bulma/              Bulma's Sass sources
+│  └─ fontawesome/        Font Awesome Free's icon font, and its stylesheets
 ├─ mappings/              the mappings of the design system's widgets, one per widget
 ├─ examples/
 │  └─ generate_mapped.rs  generates the widgets' code from their mappings
@@ -101,11 +102,23 @@ app calls no color "link": the word is for links, and buttons that look like lin
 `assets/app.css` gives Bulma's primary color variables the link color's values, in
 both themes, so Bulma's `primary` classes are blue, and the app has no `link` color.
 
+## Font Awesome
+
+Bulma's icons are drawn with an icon font, and `assets/fontawesome` has Font Awesome
+Free 7.3.0's, from its npm package, `@fortawesome/fontawesome-free`: its core
+stylesheet, `css/fontawesome.min.css`, and each of its free families' stylesheet and
+font, `solid`, `regular`, and `brands`, in `css` and `webfonts`, with its license.  The
+design system installs all of them, so the icon mapping, `mappings/icon.yml`, can be
+given any of Font Awesome Free's icons: it maps about a hundred, as
+`retrace-dioxus-webawesome` does.
+
 ## License
 
 The app's own code is licensed under either of the Apache License, Version 2.0, or the
 MIT license, at your option.  Bulma's files are under the MIT license, in
-`assets/bulma/LICENSE`.
+`assets/bulma/LICENSE`.  Font Awesome Free's fonts are under the SIL OFL 1.1 license,
+its stylesheets under the MIT license, and its icons under the CC BY 4.0 license, in
+`assets/fontawesome/LICENSE.txt`.
 
 [Retrace]: https://github.com/mtimmerm/retrace-rs
 [Dioxus]: https://dioxuslabs.com

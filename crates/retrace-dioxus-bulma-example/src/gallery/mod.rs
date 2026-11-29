@@ -8,6 +8,7 @@
 //! the state, like the [`button`] demo's click counts.
 
 mod button;
+mod icon;
 mod number_input;
 mod text_input;
 mod typography;
@@ -38,7 +39,14 @@ pub struct Demo {
 pub fn categories(ds: &Arc<AppDS>) -> Vec<(&'static str, Vec<Demo>)> {
     vec![
         // `display`, `icon`, `image`, and the formatters, which show what they're given.
-        ("Displays", vec![]),
+        (
+            "Displays",
+            vec![Demo {
+                key: "icon",
+                name: "Icon",
+                component: Arc::new(icon::IconDemo::new(ds.clone())),
+            }],
+        ),
         // `container`, `container+`, and `list`.
         (
             "Containers",

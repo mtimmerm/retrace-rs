@@ -146,9 +146,34 @@ pub fn render_callout(
     element: ReadSignal<retrace_dioxus::ElementRef>,
 ) -> Element {
     let element = element();
-    let mut parts = style.split('-').skip(1);
-    let variants = parts.next().unwrap_or_default();
-    let sizes = parts.next().unwrap_or_default();
+    let (variants, sizes) = match style {
+        "callout-neutral-xs" => ("neutral", "xs"),
+        "callout-neutral-s" => ("neutral", "s"),
+        "callout-neutral-m" => ("neutral", "m"),
+        "callout-neutral-l" => ("neutral", "l"),
+        "callout-neutral-xl" => ("neutral", "xl"),
+        "callout-brand-xs" => ("brand", "xs"),
+        "callout-brand-s" => ("brand", "s"),
+        "callout-brand-m" => ("brand", "m"),
+        "callout-brand-l" => ("brand", "l"),
+        "callout-brand-xl" => ("brand", "xl"),
+        "callout-success-xs" => ("success", "xs"),
+        "callout-success-s" => ("success", "s"),
+        "callout-success-m" => ("success", "m"),
+        "callout-success-l" => ("success", "l"),
+        "callout-success-xl" => ("success", "xl"),
+        "callout-warning-xs" => ("warning", "xs"),
+        "callout-warning-s" => ("warning", "s"),
+        "callout-warning-m" => ("warning", "m"),
+        "callout-warning-l" => ("warning", "l"),
+        "callout-warning-xl" => ("warning", "xl"),
+        "callout-danger-xs" => ("danger", "xs"),
+        "callout-danger-s" => ("danger", "s"),
+        "callout-danger-m" => ("danger", "m"),
+        "callout-danger-l" => ("danger", "l"),
+        "callout-danger-xl" => ("danger", "xl"),
+        _ => ("", ""),
+    };
     rsx! {
         wa-callout {
             "class": retrace_dioxus::attribute(element.prop(retrace_dioxus::PROP_CLASS)),

@@ -122,6 +122,13 @@
   flex-wrap: wrap;
 }
 
+/* A cell of the icon gallery's grid: the icon above its name. */
+.app-icon-cell {
+  width: 7rem;
+  font-size: var(--bulma-size-7);
+  text-align: center;
+}
+
 /* A paragraph of secondary text, in the theme's weak text color. */
 .app-note {
   color: var(--bulma-text-weak);

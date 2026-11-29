@@ -1,0 +1,195 @@
+iface: icon
+module_doc: "Icons: [Bulma's icon](https://bulma.io/documentation/elements/icon/)s, drawn with Font Awesome Free's icon font."
+doc: |-
+  Renders an icon as Bulma's `icon`, a box of the icon's size, with Font Awesome Free's
+  icon of the element's style's name in it, drawn with its icon font, as in `house`
+  ([`ICON_STYLE_HOUSE`]): see [`ICON_NAMES`].  The design system installs the font, in
+  each of Font Awesome Free's families, `solid`, `regular`, and `brands`.
+
+  The icon is hidden from assistive technologies, as decoration, unless its
+  [`label`](ICON_PROP_LABEL) is set, which they read as what it shows.  The
+  [`ICON_PROP_SIZE`], [`ICON_PROP_ANIMATION`], [`ICON_PROP_ROTATE`], and
+  [`ICON_PROP_FLIP`] properties are Bulma's and Font Awesome's classes for them, and the
+  [`class`](retrace_dioxus::PROP_CLASS) is the icon's box's.
+install:
+  - bulma/elements/icon.scss
+style_dimensions:
+  # Each icon's name, which is its style, with Font Awesome's classes for it: its
+  # family's, `fa-solid`, `fa-regular`, or `fa-brands`, and its own, `fa-` and its name.
+  # They are the icons most likely to be needed in a messaging app, a document editor,
+  # or an IDE, as in `retrace-dioxus-webawesome`.
+  #
+  # The list can be expanded to include any of the icons that Font Awesome Free
+  # provides, in any of its free families (https://fontawesome.com/search?ic=free): add
+  # its name, with its classes, and generate the widgets again.  The design system
+  # installs the font for all of them.
+  NAMES:
+    # The app's frame, and navigation.
+    house: "fa-solid fa-house"
+    bars: "fa-solid fa-bars"
+    ellipsis: "fa-solid fa-ellipsis"
+    ellipsis-vertical: "fa-solid fa-ellipsis-vertical"
+    xmark: "fa-solid fa-xmark"
+    check: "fa-solid fa-check"
+    plus: "fa-solid fa-plus"
+    minus: "fa-solid fa-minus"
+    magnifying-glass: "fa-solid fa-magnifying-glass"
+    gear: "fa-solid fa-gear"
+    sliders: "fa-solid fa-sliders"
+    filter: "fa-solid fa-filter"
+    arrow-left: "fa-solid fa-arrow-left"
+    arrow-right: "fa-solid fa-arrow-right"
+    arrow-up: "fa-solid fa-arrow-up"
+    arrow-down: "fa-solid fa-arrow-down"
+    chevron-left: "fa-solid fa-chevron-left"
+    chevron-right: "fa-solid fa-chevron-right"
+    chevron-up: "fa-solid fa-chevron-up"
+    chevron-down: "fa-solid fa-chevron-down"
+    arrow-rotate-left: "fa-solid fa-arrow-rotate-left"
+    arrow-rotate-right: "fa-solid fa-arrow-rotate-right"
+    arrow-up-right-from-square: "fa-solid fa-arrow-up-right-from-square"
+    expand: "fa-solid fa-expand"
+    compress: "fa-solid fa-compress"
+    # Status and feedback.
+    bell: "fa-solid fa-bell"
+    bell-slash: "fa-solid fa-bell-slash"
+    circle-info: "fa-solid fa-circle-info"
+    circle-question: "fa-solid fa-circle-question"
+    circle-exclamation: "fa-solid fa-circle-exclamation"
+    triangle-exclamation: "fa-solid fa-triangle-exclamation"
+    circle-check: "fa-solid fa-circle-check"
+    circle-xmark: "fa-solid fa-circle-xmark"
+    lock: "fa-solid fa-lock"
+    lock-open: "fa-solid fa-lock-open"
+    eye: "fa-solid fa-eye"
+    eye-slash: "fa-solid fa-eye-slash"
+    star: "fa-solid fa-star"
+    thumbs-up: "fa-solid fa-thumbs-up"
+    bookmark: "fa-solid fa-bookmark"
+    thumbtack: "fa-solid fa-thumbtack"
+    # Files and editing.
+    link: "fa-solid fa-link"
+    paperclip: "fa-solid fa-paperclip"
+    share-nodes: "fa-solid fa-share-nodes"
+    download: "fa-solid fa-download"
+    upload: "fa-solid fa-upload"
+    cloud: "fa-solid fa-cloud"
+    trash: "fa-solid fa-trash"
+    pen: "fa-solid fa-pen"
+    pen-to-square: "fa-solid fa-pen-to-square"
+    copy: "fa-solid fa-copy"
+    paste: "fa-solid fa-paste"
+    scissors: "fa-solid fa-scissors"
+    floppy-disk: "fa-solid fa-floppy-disk"
+    file: "fa-solid fa-file"
+    file-lines: "fa-solid fa-file-lines"
+    file-code: "fa-solid fa-file-code"
+    folder: "fa-solid fa-folder"
+    folder-open: "fa-solid fa-folder-open"
+    image: "fa-solid fa-image"
+    calendar: "fa-solid fa-calendar"
+    calendar-days: "fa-solid fa-calendar-days"
+    clock: "fa-solid fa-clock"
+    # People and messaging.
+    user: "fa-solid fa-user"
+    users: "fa-solid fa-users"
+    circle-user: "fa-solid fa-circle-user"
+    right-from-bracket: "fa-solid fa-right-from-bracket"
+    right-to-bracket: "fa-solid fa-right-to-bracket"
+    envelope: "fa-solid fa-envelope"
+    inbox: "fa-solid fa-inbox"
+    paper-plane: "fa-solid fa-paper-plane"
+    comment: "fa-solid fa-comment"
+    comments: "fa-solid fa-comments"
+    message: "fa-solid fa-message"
+    at: "fa-solid fa-at"
+    phone: "fa-solid fa-phone"
+    video: "fa-solid fa-video"
+    microphone: "fa-solid fa-microphone"
+    microphone-slash: "fa-solid fa-microphone-slash"
+    face-smile: "fa-solid fa-face-smile"
+    reply: "fa-solid fa-reply"
+    reply-all: "fa-solid fa-reply-all"
+    share: "fa-solid fa-share"
+    hashtag: "fa-solid fa-hashtag"
+    # Text formatting.
+    bold: "fa-solid fa-bold"
+    italic: "fa-solid fa-italic"
+    underline: "fa-solid fa-underline"
+    strikethrough: "fa-solid fa-strikethrough"
+    heading: "fa-solid fa-heading"
+    list: "fa-solid fa-list"
+    list-ul: "fa-solid fa-list-ul"
+    list-ol: "fa-solid fa-list-ol"
+    list-check: "fa-solid fa-list-check"
+    align-left: "fa-solid fa-align-left"
+    align-center: "fa-solid fa-align-center"
+    align-right: "fa-solid fa-align-right"
+    align-justify: "fa-solid fa-align-justify"
+    indent: "fa-solid fa-indent"
+    outdent: "fa-solid fa-outdent"
+    quote-left: "fa-solid fa-quote-left"
+    code: "fa-solid fa-code"
+    table: "fa-solid fa-table"
+    # Development.
+    terminal: "fa-solid fa-terminal"
+    code-branch: "fa-solid fa-code-branch"
+    code-merge: "fa-solid fa-code-merge"
+    code-commit: "fa-solid fa-code-commit"
+    code-pull-request: "fa-solid fa-code-pull-request"
+    bug: "fa-solid fa-bug"
+    play: "fa-solid fa-play"
+    pause: "fa-solid fa-pause"
+    stop: "fa-solid fa-stop"
+    database: "fa-solid fa-database"
+    wrench: "fa-solid fa-wrench"
+    github: "fa-brands fa-github"
+    git-alt: "fa-brands fa-git-alt"
+prefix: ICON
+props:
+  PROP_CLASS:
+    name: class
+  PROP_LABEL:
+    name: label
+    doc: |-
+      The property for the text that assistive technologies read as what an icon
+      shows.  An icon without one is hidden from them, as decoration.
+  PROP_SIZE:
+    name: size
+    doc: |-
+      The property for an icon's size: `small`, `normal` (the default), `medium`, or
+      `large`.
+  PROP_ANIMATION:
+    name: animation
+    doc: |-
+      The property for an icon's animation: one of Font Awesome's, `spin`,
+      `spin-pulse`, `beat`, `fade`, `beat-fade`, `bounce`, `flip`, or `shake`.
+  PROP_ROTATE:
+    name: rotate
+    doc: "The property for how far an icon is turned, clockwise: `90`, `180`, or `270`."
+  PROP_FLIP:
+    name: flip
+    doc: |-
+      The property for how an icon is mirrored: `horizontal`, `vertical`, or `both`.
+root:
+  tag: span
+  attributes:
+    class:
+      - "..."
+      - icon
+      - [match, [prop, PROP_SIZE], small, is-small, medium, is-medium, large, is-large]
+      - [prop, PROP_CLASS]
+    role: [if, [prop, PROP_LABEL], img]
+    aria-label: [prop, PROP_LABEL]
+    aria-hidden: [if, [not, [prop, PROP_LABEL]], "true"]
+  content:
+    - tag: i
+      attributes:
+        class:
+          - "..."
+          - [dimension, NAMES]
+          # Font Awesome's sizes that suit Bulma's boxes, as in Bulma's examples.
+          - [match, [prop, PROP_SIZE], medium, fa-lg, large, fa-2x]
+          - [if, [prop, PROP_ANIMATION], [concat, "fa-", [prop, PROP_ANIMATION]]]
+          - [if, [prop, PROP_ROTATE], [concat, "fa-rotate-", [prop, PROP_ROTATE]]]
+          - [if, [prop, PROP_FLIP], [concat, "fa-flip-", [prop, PROP_FLIP]]]
