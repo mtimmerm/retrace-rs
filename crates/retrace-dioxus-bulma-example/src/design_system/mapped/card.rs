@@ -54,9 +54,9 @@ pub fn render_card(
 }
 
 /// Register the widget for each style in [`CARD_STYLES`], with `registration`, and install
-/// what it is made of: `components/card`.
+/// what it is made of: `bulma/components/card.scss`.
 pub(crate) fn register(registration: &mut dyn retrace_dioxus::DioxusAppRegistration) {
-    crate::design_system::install_bulma(registration, "components/card");
+    crate::design_system::install_asset(registration, "bulma/components/card.scss");
     for style in CARD_STYLES {
         registration.register(retrace_core::IFACE_CONTAINER, style, Arc::new(render_card));
     }

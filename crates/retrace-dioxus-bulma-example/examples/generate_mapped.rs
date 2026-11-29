@@ -11,8 +11,8 @@
 //! declares them, re-exports everything in them, and registers them all, with
 //! [`generate_widgets_module`].  It formats each file with `rustfmt`.  The design system
 //! re-exports everything in `mapped`, and registers its widgets in its `register`
-//! function, so a new mapping needs nothing more, unless it installs a part of Bulma
-//! that the design system's `install_bulma` doesn't know yet.
+//! function, so a new mapping needs nothing more, unless it installs an asset that the
+//! design system's `install_asset` doesn't know yet.
 
 use std::error::Error;
 use std::fs;
@@ -21,9 +21,10 @@ use std::process::Command;
 
 use retrace_dioxus::{generate_widget, generate_widgets_module};
 
-/// The function of the app that installs what a widget is made of: a part of Bulma,
-/// named in the mapping's `install` list.
-const INSTALL_FN: &str = "crate::design_system::install_bulma";
+/// The function of the app that installs what a widget is made of: the assets named in
+/// the mapping's `install` list, by their paths in the `assets` folder, like the parts
+/// of Bulma.
+const INSTALL_FN: &str = "crate::design_system::install_asset";
 
 fn main() -> Result<(), Box<dyn Error>> {
     let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"));

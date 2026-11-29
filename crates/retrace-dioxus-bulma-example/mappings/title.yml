@@ -12,7 +12,7 @@ doc: |-
   [`size`](TITLE_PROP_SIZE) property is set.  The
   [`class`](retrace_dioxus::PROP_CLASS) is the heading's.
 install:
-  - elements/title
+  - bulma/elements/title.scss
 style_dimensions:
   # Each heading's style, with its level.
   LEVELS:

@@ -17,8 +17,8 @@ doc: |-
   application asks it to.
 focusable: true
 install:
-  - form/checkbox-radio
-  - form/tools
+  - bulma/form/checkbox-radio.scss
+  - bulma/form/tools.scss
 styles:
   - checkbox
 prefix: CHECKBOX

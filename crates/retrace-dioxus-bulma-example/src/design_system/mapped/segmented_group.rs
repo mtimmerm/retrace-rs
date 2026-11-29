@@ -52,10 +52,10 @@ pub fn render_segmented_group(
 }
 
 /// Register the widget for each style in [`SEGMENTED_GROUP_STYLES`], with `registration`, and install
-/// what it is made of: `elements/button`, `form/tools`.
+/// what it is made of: `bulma/elements/button.scss`, `bulma/form/tools.scss`.
 pub(crate) fn register(registration: &mut dyn retrace_dioxus::DioxusAppRegistration) {
-    crate::design_system::install_bulma(registration, "elements/button");
-    crate::design_system::install_bulma(registration, "form/tools");
+    crate::design_system::install_asset(registration, "bulma/elements/button.scss");
+    crate::design_system::install_asset(registration, "bulma/form/tools.scss");
     for style in SEGMENTED_GROUP_STYLES {
         registration.register(
             retrace_core::IFACE_SELECTION_GROUP,

@@ -3,9 +3,9 @@
 //!
 //! The widgets are *mapped*: their code, in `mapped`, is generated from their mappings,
 //! in the crate's `mappings` folder, by the `generate_mapped` example.  Each widget
-//! renders its elements as HTML elements, styled with Bulma, and installs the parts of
-//! Bulma that it uses, with [`install_bulma`], so that the app only includes the parts
-//! of Bulma it needs.
+//! renders its elements as HTML elements, styled with Bulma, and installs the assets it
+//! uses, like the parts of Bulma, with [`install_asset`], so that the app only includes
+//! the parts of Bulma it needs.
 
 // The mapped widgets define constants for all of their styles and properties, of which
 // an app uses only some.
@@ -88,48 +88,47 @@ impl AppDS {
     }
 }
 
-/// Bulma's base styles: its reset, and the styles of HTML's own elements.
-const BULMA_BASE: Asset = asset!("/assets/bulma/base/_index.scss");
-
-/// Bulma's themes: the CSS variables that its parts are styled with, in its light and
-/// dark themes.
-const BULMA_THEMES: Asset = asset!("/assets/bulma/themes/_index.scss");
-
-/// The app's own stylesheet: the layout of its page, and the classes of the design
-/// system's components, in Bulma's colors.
-const APP_STYLESHEET: Asset = asset!("/assets/app.css");
-
 /// Register the app's widgets with the presenter, `registration`, and install what they
-/// need: Bulma's base styles and themes, then each widget, which installs the parts of
-/// Bulma that it uses, and then the app's stylesheet, last, so that it can adjust
-/// Bulma's styles.
+/// need: Bulma's base styles (its reset, and the styles of HTML's own elements) and its
+/// themes (the CSS variables that its parts are styled with, in its light and dark
+/// themes), then each widget, which installs the assets it uses, and then the app's own
+/// stylesheet, last, so that it can adjust Bulma's styles.
 pub fn register(registration: &mut dyn DioxusAppRegistration) {
-    registration.install_stylesheet(&BULMA_BASE.to_string());
-    registration.install_stylesheet(&BULMA_THEMES.to_string());
+    install_asset(registration, "bulma/base/_index.scss");
+    install_asset(registration, "bulma/themes/_index.scss");
     mapped::register(registration);
-    registration.install_stylesheet(&APP_STYLESHEET.to_string());
+    install_asset(registration, "app.css");
 }
 
-/// Install the part of Bulma named `name`, as in `elements/button`: its Sass source, in
-/// `assets/bulma`, as a stylesheet.  The mapped widgets install the parts they use,
-/// which are named in their mappings' `install` lists.
+/// Install the asset at `path` in the crate's `assets` folder, as in
+/// `bulma/elements/button.scss`: a script, as an ES module, if its name ends with
+/// `.js`, and otherwise a stylesheet (a Sass source is compiled into one).  The mapped
+/// widgets install the assets they use, which their mappings' `install` lists name.
+/// Installing an asset twice installs it once.
 ///
-/// An asset's path must be written out, so each part that a widget uses has its own
+/// An asset's path must be written out, so each asset that is installed has its own
 /// line here.
 ///
 /// # Panics
 ///
-/// If the part isn't one of those here: add it.
-pub(crate) fn install_bulma(registration: &mut dyn DioxusAppRegistration, name: &str) {
-    let stylesheet = match name {
-        "components/card" => asset!("/assets/bulma/components/card.scss"),
-        "components/menu" => asset!("/assets/bulma/components/menu.scss"),
-        "elements/button" => asset!("/assets/bulma/elements/button.scss"),
-        "elements/title" => asset!("/assets/bulma/elements/title.scss"),
-        "form/checkbox-radio" => asset!("/assets/bulma/form/checkbox-radio.scss"),
-        "form/input-textarea" => asset!("/assets/bulma/form/input-textarea.scss"),
-        "form/tools" => asset!("/assets/bulma/form/tools.scss"),
-        _ => panic!("no Bulma part {name:?} in `install_bulma`: add it"),
+/// If the asset isn't one of those here: add it.
+pub(crate) fn install_asset(registration: &mut dyn DioxusAppRegistration, path: &str) {
+    let asset = match path {
+        "app.css" => asset!("/assets/app.css"),
+        "bulma/base/_index.scss" => asset!("/assets/bulma/base/_index.scss"),
+        "bulma/components/card.scss" => asset!("/assets/bulma/components/card.scss"),
+        "bulma/components/menu.scss" => asset!("/assets/bulma/components/menu.scss"),
+        "bulma/elements/button.scss" => asset!("/assets/bulma/elements/button.scss"),
+        "bulma/elements/title.scss" => asset!("/assets/bulma/elements/title.scss"),
+        "bulma/form/checkbox-radio.scss" => asset!("/assets/bulma/form/checkbox-radio.scss"),
+        "bulma/form/input-textarea.scss" => asset!("/assets/bulma/form/input-textarea.scss"),
+        "bulma/form/tools.scss" => asset!("/assets/bulma/form/tools.scss"),
+        "bulma/themes/_index.scss" => asset!("/assets/bulma/themes/_index.scss"),
+        _ => panic!("no asset {path:?} in `install_asset`: add it"),
     };
-    registration.install_stylesheet(&stylesheet.to_string());
+    if path.ends_with(".js") {
+        registration.install_script(&asset.to_string(), true);
+    } else {
+        registration.install_stylesheet(&asset.to_string());
+    }
 }

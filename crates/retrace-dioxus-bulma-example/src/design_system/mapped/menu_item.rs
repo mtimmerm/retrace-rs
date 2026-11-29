@@ -81,9 +81,9 @@ pub fn render_menu_item(
 }
 
 /// Register the widget for each style in [`MENU_ITEM_STYLES`], with `registration`, and install
-/// what it is made of: `components/menu`.
+/// what it is made of: `bulma/components/menu.scss`.
 pub(crate) fn register(registration: &mut dyn retrace_dioxus::DioxusAppRegistration) {
-    crate::design_system::install_bulma(registration, "components/menu");
+    crate::design_system::install_asset(registration, "bulma/components/menu.scss");
     for style in MENU_ITEM_STYLES {
         registration.register(
             retrace_core::IFACE_BUTTON,

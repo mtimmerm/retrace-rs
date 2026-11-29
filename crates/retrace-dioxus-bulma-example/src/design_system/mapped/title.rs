@@ -79,9 +79,9 @@ pub fn render_title(
 }
 
 /// Register the widget for each style in [`TITLE_STYLES`], with `registration`, and install
-/// what it is made of: `elements/title`.
+/// what it is made of: `bulma/elements/title.scss`.
 pub(crate) fn register(registration: &mut dyn retrace_dioxus::DioxusAppRegistration) {
-    crate::design_system::install_bulma(registration, "elements/title");
+    crate::design_system::install_asset(registration, "bulma/elements/title.scss");
     for style in TITLE_STYLES {
         registration.register(retrace_core::IFACE_CONTAINER, style, Arc::new(render_title));
     }

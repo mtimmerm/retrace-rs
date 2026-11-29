@@ -9,7 +9,7 @@ doc: |-
   icon and description slots aren't shown.  The [`class`](retrace_dioxus::PROP_CLASS)
   is the `<div>`'s that holds the label and the list.
 install:
-  - components/menu
+  - bulma/components/menu.scss
 styles:
   - menu
 prefix: MENU_LIST

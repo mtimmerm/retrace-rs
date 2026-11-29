@@ -20,7 +20,7 @@ retrace-dioxus-bulma-example/
 │  ├─ app_state.rs        the app's shared state, which the design system holds
 │  ├─ design_system/
 │  │  ├─ mod.rs           the design system: the app's composition root, its components, and the
-│  │  │                   registration of its widgets and the parts of Bulma they use
+│  │  │                   registration of its widgets and the assets they use
 │  │  ├─ components.rs    the design system's own components: layouts and controls
 │  │  └─ mapped/          the widgets' code, generated from their mappings
 │  ├─ app.rs              the app component: the gallery's page and navigation
@@ -47,17 +47,20 @@ its Sass isn't compiled, so it isn't styled.
 
 The design system's elements are shown by widgets that are generated from mappings,
 in `mappings`: each describes how a widget renders its elements as HTML elements,
-with Bulma's classes, and which parts of Bulma it uses.  After changing a mapping, or
+with Bulma's classes, and which assets it uses, like the parts of Bulma.  After changing a mapping, or
 adding or removing one, generate the widgets' code again:
 
 ```sh
 cargo run -p retrace-dioxus-bulma-example --example generate_mapped
 ```
 
-The app installs only the parts of Bulma that its widgets use: its base styles and
-themes, and then the parts that each widget names in its mapping's `install` list.
-Each part is an asset of the app, so `install_bulma`, in `src/design_system/mod.rs`,
-has a line for each: a widget that uses a new part needs a new line there.
+The app installs only the assets that its widgets use: Bulma's base styles and themes,
+and then the assets that each widget names in its mapping's `install` list, by their
+paths in the `assets` folder, like `bulma/elements/button.scss`.  An asset whose name
+ends with `.js` is installed as a script (an ES module), and any other as a stylesheet.
+An asset's path must be written out in the app's code, so `install_asset`, in
+`src/design_system/mod.rs`, has a line for each: a widget that uses a new asset needs
+a new line there.
 
 ## Bulma
 

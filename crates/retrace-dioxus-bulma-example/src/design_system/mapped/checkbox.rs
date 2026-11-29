@@ -109,10 +109,10 @@ pub fn render_checkbox(
 }
 
 /// Register the widget for each style in [`CHECKBOX_STYLES`], with `registration`, and install
-/// what it is made of: `form/checkbox-radio`, `form/tools`.
+/// what it is made of: `bulma/form/checkbox-radio.scss`, `bulma/form/tools.scss`.
 pub(crate) fn register(registration: &mut dyn retrace_dioxus::DioxusAppRegistration) {
-    crate::design_system::install_bulma(registration, "form/checkbox-radio");
-    crate::design_system::install_bulma(registration, "form/tools");
+    crate::design_system::install_asset(registration, "bulma/form/checkbox-radio.scss");
+    crate::design_system::install_asset(registration, "bulma/form/tools.scss");
     for style in CHECKBOX_STYLES {
         registration.register(
             retrace_core::IFACE_BOOLEAN_INPUT,

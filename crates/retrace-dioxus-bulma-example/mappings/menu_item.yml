@@ -15,7 +15,7 @@ doc: |-
   it to.
 focusable: true
 install:
-  - components/menu
+  - bulma/components/menu.scss
 styles:
   - menu
 prefix: MENU_ITEM

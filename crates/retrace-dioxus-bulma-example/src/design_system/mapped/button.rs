@@ -339,9 +339,9 @@ pub fn render_button(
 }
 
 /// Register the widget for each style in [`BUTTON_STYLES`], with `registration`, and install
-/// what it is made of: `elements/button`.
+/// what it is made of: `bulma/elements/button.scss`.
 pub(crate) fn register(registration: &mut dyn retrace_dioxus::DioxusAppRegistration) {
-    crate::design_system::install_bulma(registration, "elements/button");
+    crate::design_system::install_asset(registration, "bulma/elements/button.scss");
     for style in BUTTON_STYLES {
         registration.register(retrace_core::IFACE_BUTTON, style, Arc::new(render_button));
     }

@@ -150,10 +150,10 @@ pub fn render_input(
 }
 
 /// Register the widget for each style in [`INPUT_STYLES`], with `registration`, and install
-/// what it is made of: `form/input-textarea`, `form/tools`.
+/// what it is made of: `bulma/form/input-textarea.scss`, `bulma/form/tools.scss`.
 pub(crate) fn register(registration: &mut dyn retrace_dioxus::DioxusAppRegistration) {
-    crate::design_system::install_bulma(registration, "form/input-textarea");
-    crate::design_system::install_bulma(registration, "form/tools");
+    crate::design_system::install_asset(registration, "bulma/form/input-textarea.scss");
+    crate::design_system::install_asset(registration, "bulma/form/tools.scss");
     for style in INPUT_STYLES {
         registration.register(
             retrace_core::IFACE_STRING_INPUT,

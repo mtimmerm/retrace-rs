@@ -19,7 +19,7 @@ doc: |-
   application asks it to.
 focusable: true
 install:
-  - elements/button
+  - bulma/elements/button.scss
 styles:
   - segmented
 prefix: SEGMENTED

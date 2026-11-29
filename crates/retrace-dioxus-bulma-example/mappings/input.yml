@@ -21,8 +21,8 @@ doc: |-
   them, and takes the focus when the application asks it to.
 focusable: true
 install:
-  - form/input-textarea
-  - form/tools
+  - bulma/form/input-textarea.scss
+  - bulma/form/tools.scss
 style_dimensions:
   TYPES:
     - text

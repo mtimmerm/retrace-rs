@@ -11,8 +11,8 @@ doc: |-
   size of the group's buttons, and the [`class`](retrace_dioxus::PROP_CLASS) is the
   field's.
 install:
-  - elements/button
-  - form/tools
+  - bulma/elements/button.scss
+  - bulma/form/tools.scss
 styles:
   - segmented
 prefix: SEGMENTED_GROUP

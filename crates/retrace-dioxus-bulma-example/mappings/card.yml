@@ -6,7 +6,7 @@ doc: |-
   shown when it has no content.  The [`class`](retrace_dioxus::PROP_CLASS) is the
   card's.
 install:
-  - components/card
+  - bulma/components/card.scss
 styles:
   - card
 prefix: CARD

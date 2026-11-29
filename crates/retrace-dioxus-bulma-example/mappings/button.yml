@@ -19,7 +19,7 @@ doc: |-
   it to.
 focusable: true
 install:
-  - elements/button
+  - bulma/elements/button.scss
 style_dimensions:
   # Each color, with its Bulma class.
   COLORS:

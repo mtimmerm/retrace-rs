@@ -7,7 +7,7 @@ doc: |-
   [items](crate::design_system::render_menu_item).  The
   [`class`](retrace_dioxus::PROP_CLASS) is the menu's.
 install:
-  - components/menu
+  - bulma/components/menu.scss
 styles:
   - menu
 prefix: MENU
