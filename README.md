@@ -161,8 +161,37 @@ app is as small as possible, though, so at least read the ratatui counter exampl
 should be built.  You should also be somewhat familiar with Dioxus before you start layering
 Retrace on top of it.
 
+### Start Something Big or Real
+
+If you're making a real, significant app, then your design system is going to have a lot of requirements. It's
+honestly not a good idea for you to depend on the Retrace project for your component library in the long term.
+This project is all about the retrace controller technology, and its mission isn't really to provide a component
+library that meets your needs.
+
+That's why we provide [retrace-dioxus-bulma-example](crates/retrace-dioxus-bulma-example/README.md).  This
+is an example app that is put together in a way
+appropriate for a *real* app that's going to have a real life.  If you want to make a real app with
+retrace, and [Dioxus](https://dioxuslabs.com/) is a good presentation technology for you, then you should
+probably start by *forking* this example app.
+
 <details>
-<summary>more...</summary>
+<summary>why...</summary>
+
+The bulma example uses the [Bulma CSS framework](https://bulma.io/) in an extensive way:
+- Bulma Sass files are copied into the source tree. Only components you use need to be bundled into
+  the app.  Dioxus supports [Sass](https://sass-lang.com/guide/) directly, but its compiler is a little old,
+  so we (Claude, actually) patched them to work in dioxus.
+- Code generation from [`retrace-dioxus`](crates/retrace-dioxus) is used to generate retrace elements
+  for many Bulma constructs.  The example app is a **component gallery**, so there are lots.  The mappings
+  are in the source, so you can modify, add, or remove them to suit your app's requirements.  This makes
+  your component library *yours*, which is much better than having it be *ours*.
+- The example app has a composition root, shared app state, a design system, and a configuration, all put
+  together in an exemplary, architecturally sound way that will be easy to adapt to your own needs.  It's
+  a good template for a real app. 
+</details>
+
+<details>
+<summary>other how-tos...</summary>
 
 ### Create Components
 

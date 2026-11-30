@@ -1,12 +1,35 @@
 # retrace-dioxus-bulma-example
 
-A multi-platform [Retrace] app on [Dioxus], styled with [Bulma]: a starting point for
-new apps, to fork.
+A multi-platform [Retrace] app on [Dioxus], styled with [Bulma]: the starting point for a
+real app, to fork.
 
-It is a gallery of the widgets of its design system, put together the way a Retrace
-app should be: Bulma's elements, components, form controls, and layouts, mapped onto
-Retrace's standard elements, with a demo of each, in categories, by the kind of element
-they show.
+A real, significant app has a design system with a lot of requirements, and its
+component library is a part of it that it shouldn't depend on the Retrace project for:
+Retrace's mission is its controller technology, not a component library that meets
+every app's needs.  So rather than giving you a component library to depend on, this
+crate gives you one to own.  If Dioxus is a good presentation technology for your
+app, fork this crate, and make it yours.
+
+It is put together the way a real app, which will have a real life, should be:
+
+- **Your component library is yours.**  Its widgets are generated, by
+  [`retrace-dioxus`](../retrace-dioxus)'s code generator, from mappings in this crate's
+  source, `mappings`: one for each widget, describing how it renders Retrace's
+  standard elements as HTML elements, with Bulma's classes.  Modify them, add to them,
+  or remove the ones you don't need, to suit your app's requirements.
+- **Bulma is yours too.**  Bulma's Sass sources are in the source tree, in
+  `assets/bulma`, and only the parts of Bulma that the app's widgets use are bundled
+  into the app.  Dioxus compiles Sass itself; its compiler is a little old, so the
+  sources are patched to work with it (see [Bulma](#bulma), below).
+- **It is architecturally sound.**  It has a composition root, the design system,
+  which holds the app's shared state and offers the components the app is built with;
+  an app component; and a configuration, with the platforms as features.  Each is in a
+  place of its own, and easy to adapt to your app's needs, with no globals.
+
+The app is a **component gallery**: Bulma's elements, components, form controls, and
+layouts, mapped onto Retrace's standard elements, with a demo of each, in categories, by
+the kind of element they show.  So there are a lot of mappings to start from, and an
+example of using each.
 
 ```
 retrace-dioxus-bulma-example/
@@ -46,6 +69,20 @@ dx serve --platform web    # in the browser
 The Dioxus CLI compiles Bulma's Sass into the app's stylesheets.  The app also runs
 on the desktop with `cargo run -p retrace-dioxus-bulma-example`, but without the CLI,
 its Sass isn't compiled, so it isn't styled.
+
+## Making it yours
+
+Once you have forked it:
+
+- Follow the `TODO`s in `Cargo.toml`: give the app its own name, and depend on the
+  Retrace crates from crates.io, rather than from the Retrace workspace.
+- Replace the gallery, `src/app.rs` and `src/gallery`, with your app's UI, and its
+  state, in `src/app_state.rs`, with your app's.
+- Keep the mappings you use, change them as your design system needs, and remove the
+  others, with their lines in `install_asset`, so that the app bundles only the parts of
+  Bulma it uses.  Map only the icons you use, in `mappings/icon.yml`.
+- Give the app its own look, in `assets/app.css`: its primary color, say, or its
+  page's layout.
 
 ## Widgets
 
