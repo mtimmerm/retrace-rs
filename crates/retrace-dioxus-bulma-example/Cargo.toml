@@ -35,8 +35,8 @@ mobile = ["dioxus/mobile"]
 # the workspace (`workspace = true`) with their versions from crates.io, like these.
 # Dioxus's own default features include `devtools` and `logger`, so it needs no others:
 #
-# retrace-core = "0.0.2"
-# retrace-dioxus = "0.0.2"
+# retrace-core = "0.0.3"
+# retrace-dioxus = "0.0.3"
 # dioxus = "0.7"
 # delegate-trait = "1.0.0"
 # parking_lot = "0.12"
@@ -53,7 +53,7 @@ parking_lot.workspace = true
 [dev-dependencies]
 # TODO: when you fork the app on its own, replace this with the version from crates.io:
 #
-# retrace-dioxus = { version = "0.0.2", features = ["codegen"] }
+# retrace-dioxus = { version = "0.0.3", features = ["codegen"] }
 #
 # The `generate_mapped` example generates the mapped elements' code from their mappings.
 retrace-dioxus = { workspace = true, features = ["codegen"] }
