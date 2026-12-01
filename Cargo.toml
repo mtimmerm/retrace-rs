@@ -2,8 +2,9 @@
 resolver = "3"
 members = ["crates/*"]
 
-# Fields shared by every crate in the workspace; a crate inherits one with
-# `field.workspace = true`.
+# Fields shared by the crates in the workspace; a crate inherits one with
+# `field.workspace = true`.  `retrace-core` and `retrace-dioxus` have versions of their
+# own, and the shared version is the other crates'.
 [workspace.package]
 version = "0.0.4"
 edition = "2024"
@@ -14,8 +15,8 @@ rust-version = "1.88"
 
 # Dependency versions shared by the crates, so that they stay consistent.
 [workspace.dependencies]
-retrace-core = { path = "crates/retrace-core", version = "0.0.4" }
-retrace-dioxus = { path = "crates/retrace-dioxus", version = "0.0.4" }
+retrace-core = { path = "crates/retrace-core", version = "1.0.0" }
+retrace-dioxus = { path = "crates/retrace-dioxus", version = "0.0.5" }
 delegate-trait = "1.0.0"
 # Small, non-poisoning mutexes for the interior mutability of nodes and sites.
 parking_lot = "0.12"

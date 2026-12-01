@@ -4905,7 +4905,7 @@ dependencies = [
 
 [[package]]
 name = "retrace-core"
-version = "0.0.4"
+version = "1.0.0"
 dependencies = [
  "bytemuck",
  "delegate-trait",
@@ -4914,7 +4914,7 @@ dependencies = [
 
 [[package]]
 name = "retrace-dioxus"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "delegate-trait",
  "dioxus",
