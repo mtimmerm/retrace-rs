@@ -12,6 +12,7 @@ mod breadcrumb;
 mod button;
 mod checkbox;
 mod columns;
+mod div_span_button;
 mod hero;
 mod icon;
 mod level;
@@ -169,6 +170,11 @@ pub fn categories(ds: &Arc<AppDS>) -> Vec<(&'static str, Vec<Demo>)> {
                     key: "button",
                     name: "Button",
                     component: Arc::new(button::ButtonDemo::new(ds.clone())),
+                },
+                Demo {
+                    key: "div-span-button",
+                    name: "Div and span button",
+                    component: Arc::new(div_span_button::DivSpanButtonDemo::new(ds.clone())),
                 },
                 Demo {
                     key: "panel",

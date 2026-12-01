@@ -64,7 +64,7 @@ pub fn render_navbar_link(
                 }
             },
             onkeydown: move |event: KeyboardEvent| {
-                if event.key().to_string() != " " {
+                if !matches!(event.key().to_string().as_str(), " ") {
                     return;
                 }
                 event.prevent_default();

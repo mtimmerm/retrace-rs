@@ -149,6 +149,39 @@
   overflow: hidden;
 }
 
+/*
+ * The div and span button demo's buttons, which have no look of their own: a tile that
+ * lifts as the pointer is over it, and a word, underlined, in the link color.  Each
+ * looks disabled while it is, and shows the focus.
+ */
+.app-tile {
+  cursor: pointer;
+  transition: box-shadow 0.2s;
+
+  &:hover {
+    box-shadow: var(--bulma-shadow), 0 0 0 1px var(--bulma-link);
+  }
+}
+
+.app-word-button {
+  color: var(--bulma-link-text);
+  text-decoration: underline dotted;
+  cursor: pointer;
+}
+
+.app-tile,
+.app-word-button {
+  &:focus-visible {
+    outline: 2px solid var(--bulma-link);
+    outline-offset: 2px;
+  }
+
+  &.disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+}
+
 /* A paragraph of secondary text, in the theme's weak text color. */
 .app-note {
   color: var(--bulma-text-weak);

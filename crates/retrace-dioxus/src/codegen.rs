@@ -244,9 +244,10 @@ pub struct EventMapping {
     #[serde(default)]
     pub prevent: bool,
     /// For a keyboard event: the key it must be for, as Dioxus names it, as in `" "` for
-    /// the space bar, or `Enter`.  The event is ignored, and its default action isn't
-    /// prevented, for any other key.
-    pub key: Option<String>,
+    /// the space bar, or `Enter`, or a list of them, as in `[" ", Enter]`, for any of
+    /// them.  The event is ignored, and its default action isn't prevented, for any other
+    /// key.
+    pub key: Option<Keys>,
     /// What the event's value is: for an HTML event, the HTML element's, which only a
     /// form event (`input` or `change`) has, unless the value is
     /// [`checked`](EventValue::Checked); for a reported DOM event, the value reported.
@@ -272,6 +273,26 @@ pub struct EventMapping {
     /// [`WidgetMapping`]).  The event records it (see `ElementRef::set_user_prop`),
     /// whether or not the application listens for it.
     pub set_prop: Option<String>,
+}
+
+/// The keys that a keyboard event must be for: see [`EventMapping::key`].
+#[derive(Debug, Deserialize)]
+#[serde(untagged)]
+pub enum Keys {
+    /// One key.
+    One(String),
+    /// Any of these keys.
+    Any(Vec<String>),
+}
+
+impl Keys {
+    /// The keys.
+    fn keys(&self) -> Vec<&str> {
+        match self {
+            Self::One(key) => vec![key.as_str()],
+            Self::Any(keys) => keys.iter().map(String::as_str).collect(),
+        }
+    }
 }
 
 /// What an event's value is: see [`EventMapping::value`].
@@ -1400,10 +1421,19 @@ impl<'a> Generator<'a> {
             let uses_event = mapping.stop || mapping.prevent || mapping.key.is_some() || reads;
             let parameter = if uses_event { "event" } else { "_" };
             let _ = writeln!(out, "{attributes}on{event}: move |{parameter}: {kind}| {{");
-            if let Some(key) = &mapping.key {
+            if let Some(keys) = &mapping.key {
+                let keys = keys.keys();
+                if keys.is_empty() {
+                    return Err(self.error(&format!("reports `{event}` for no keys")));
+                }
+                let pattern = keys
+                    .iter()
+                    .map(|key| format!("{key:?}"))
+                    .collect::<Vec<_>>()
+                    .join(" | ");
                 let _ = writeln!(
                     out,
-                    "{attributes}    if event.key().to_string() != {key:?} {{\n\
+                    "{attributes}    if !matches!(event.key().to_string().as_str(), {pattern}) {{\n\
                      {attributes}        return;\n{attributes}    }}"
                 );
             }
@@ -1723,7 +1753,7 @@ mod tests {
         let source = generate_widget(yaml, "x", "install").unwrap();
         for line in [
             "onkeydown: move |event: KeyboardEvent| {",
-            "if event.key().to_string() != \" \" {",
+            "if !matches!(event.key().to_string().as_str(), \" \") {",
             "event.prevent_default();",
             "on_keydown.send_event(retrace_core::INPUT_CLICK);",
         ] {
@@ -1732,6 +1762,13 @@ mod tests {
         // Only a keyboard event is for a key.
         let click = yaml.replace("keydown", "click");
         assert!(generate_widget(&click, "x", "install").is_err());
+        // An event can be for any of a list of keys.
+        let either = yaml.replace("key: \" \"", "key: [\" \", Enter]");
+        let source = generate_widget(&either, "x", "install").unwrap();
+        assert!(
+            source.contains("if !matches!(event.key().to_string().as_str(), \" \" | \"Enter\") {"),
+            "{source}"
+        );
     }
 
     #[test]

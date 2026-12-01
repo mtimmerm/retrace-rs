@@ -1,0 +1,65 @@
+iface: button
+module_doc: "Div buttons: `<div>`s that report clicks on their content like buttons."
+doc: |-
+  Renders a button as a `<div>` that acts as a button (`role="button"`), with the
+  element's label slot as its content: the `div` style ([`BUTTON_STYLE_DIV`]).
+  It is a block, like a tile, or a card.  Its icon, badge, and description slots aren't shown.
+
+  The div button has no look of its own: it is a building block for button-like
+  elements with a look of their own, which its [`class`](retrace_dioxus::PROP_CLASS)
+  gives it, from the app's stylesheet.  The `<div>`'s class is the element's, and
+  `disabled` while the button is disabled.
+
+  The [`DIV_BUTTON_PROP_TABINDEX`] property is the `<div>`'s `tabindex` attribute when
+  it is set: `0` makes the button take the focus, in its place in the tab order, and
+  `-1` only when it is clicked.  Without it, the button doesn't take the focus, so the
+  keyboard can't press it.
+
+  A click, or Enter or Space while it has the focus, reports a click, when the
+  application listens for clicks.  The button is disabled when its element isn't
+  enabled, or when the application doesn't listen for its clicks: it is then
+  `aria-disabled`, and ignores clicks.  It reports the focus coming and going when the
+  application listens for them, and takes the focus when the application asks it to.
+focusable: true
+install: []
+styles: [div]
+prefix: DIV_BUTTON
+props:
+  PROP_CLASS:
+    name: class
+  PROP_TABINDEX:
+    name: tabindex
+    doc: |-
+      The property for the `tabindex` attribute of a div button: `0` makes it take the
+      focus, in its place in the tab order, and `-1` only when it is clicked.  Without
+      it, the button doesn't take the focus.
+enable_prop: enabled
+enable_listeners:
+  - c
+root:
+  tag: div
+  attributes:
+    data-retrace-id: [id]
+    role: button
+    aria-disabled: [if, [not, [enabled]], "true"]
+    class: ["...", [prop, PROP_CLASS], [if, [not, [enabled]], disabled]]
+    # A number, or nothing, when the property isn't set.
+    tabindex: [add, [prop, PROP_TABINDEX], 0]
+  events:
+    click:
+      when: [enabled]
+      stop: true
+      send_event: c
+    # A button is clicked by Enter and by Space; Space would scroll the page too.
+    keydown:
+      key: [" ", Enter]
+      prevent: true
+      when: [enabled]
+      stop: true
+      send_event: c
+    focus:
+      send_event: "f+"
+    blur:
+      send_event: "f-"
+  content:
+    - slot: label
