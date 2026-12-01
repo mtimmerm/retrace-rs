@@ -4905,7 +4905,7 @@ dependencies = [
 
 [[package]]
 name = "retrace-core"
-version = "0.0.3"
+version = "0.0.4"
 dependencies = [
  "bytemuck",
  "delegate-trait",
@@ -4914,7 +4914,7 @@ dependencies = [
 
 [[package]]
 name = "retrace-dioxus"
-version = "0.0.3"
+version = "0.0.4"
 dependencies = [
  "delegate-trait",
  "dioxus",
@@ -4932,7 +4932,7 @@ dependencies = [
 
 [[package]]
 name = "retrace-dioxus-bulma-example"
-version = "0.0.3"
+version = "0.0.4"
 dependencies = [
  "delegate-trait",
  "dioxus",
@@ -4943,7 +4943,7 @@ dependencies = [
 
 [[package]]
 name = "retrace-dioxus-webawesome"
-version = "0.0.3"
+version = "0.0.4"
 dependencies = [
  "delegate-trait",
  "dioxus",
@@ -4955,7 +4955,7 @@ dependencies = [
 
 [[package]]
 name = "retrace-ratatui"
-version = "0.0.3"
+version = "0.0.4"
 dependencies = [
  "delegate-trait",
  "parking_lot",
