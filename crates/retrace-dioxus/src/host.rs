@@ -84,6 +84,26 @@ impl DioxusAppUiHost {
         self.on_close = Some(Arc::new(on_close));
     }
 
+    /// Launch Dioxus on the desktop, like [`run`](ElementUiHost::run), but with Dioxus's
+    /// desktop configuration `config`, and the window builder `window`, rather than
+    /// Dioxus's defaults: to give the window no menu bar, say, or start it maximized.
+    /// This never returns.  It needs this crate's `desktop` feature.
+    ///
+    /// The root's initial properties configure the window as they do for `run`, on top
+    /// of `window`: the root's [`title`](retrace_core::PROP_TITLE), if it has one, is the
+    /// window's, and its [`size`](crate::PROP_SIZE), if it has one, is the initial size
+    /// of the window's content area.  Otherwise, they are `window`'s.  `config`'s own
+    /// window builder isn't used: `window` replaces it.
+    #[cfg(feature = "desktop")]
+    pub fn run_desktop(
+        &self,
+        app_handler: Box<dyn ElementAppHandler>,
+        config: dioxus::desktop::Config,
+        window: dioxus::desktop::WindowBuilder,
+    ) -> ! {
+        crate::desktop::launch(self.session(app_handler), Some((config, window)))
+    }
+
     /// Make a session for `app_handler`, to present with [`AppView`].  It must be made
     /// on the thread that runs Dioxus.
     pub fn session(&self, app_handler: Box<dyn ElementAppHandler>) -> AppSession {
@@ -152,9 +172,14 @@ impl ElementUiHost for DioxusAppUiHost {
     /// [`LayoutArea`](retrace_core::LayoutArea) is 800 by 600 pixels; it is resized as soon
     /// as the real size is known.  Dioxus's `logger` isn't initialized, as Dioxus's own
     /// launch would: an app that uses it initializes it first.
+    ///
+    /// The window is otherwise Dioxus's default.  To launch with a Dioxus desktop
+    /// configuration and a window builder of the application's, as for a window
+    /// without a menu bar, use `DioxusAppUiHost::run_desktop` instead, with the
+    /// `desktop` feature.
     fn run(&self, app_handler: Box<dyn ElementAppHandler>) {
         #[cfg(feature = "desktop")]
-        crate::desktop::launch(self.session(app_handler));
+        crate::desktop::launch(self.session(app_handler), None);
         #[cfg(not(feature = "desktop"))]
         {
             let launch = Launch {

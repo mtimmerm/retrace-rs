@@ -19,8 +19,12 @@
 //! [`DioxusAppUiHost`] is the [`ElementUiHost`](retrace_core::ElementUiHost) of this crate.
 //! Register a [`DioxusRetraceRenderer`] for each `iface`/`style` combination that the
 //! application uses, and [`run`](retrace_core::ElementUiHost::run) launches Dioxus with the
-//! app filling the window.  The application's binary chooses the platform, by enabling
-//! its feature (`desktop`, `web`, and so on) in its own `dioxus` dependency.
+//! app filling the window.  On the desktop, with this crate's `desktop` feature,
+//! `DioxusAppUiHost::run_desktop` does too, with a Dioxus desktop configuration and a
+//! window builder of the application's, to give the window no menu bar, say, or start it
+//! maximized; the root's title and size, if it has them, still configure the window.  The
+//! application's binary chooses the platform, by enabling its feature (`desktop`, `web`,
+//! and so on) in its own `dioxus` dependency.
 //!
 //! A host can also make an [`AppSession`] for an app handler, which [`AppView`]
 //! presents inside any Dioxus UI.  The view creates the app once it knows the size of

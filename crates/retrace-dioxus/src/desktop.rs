@@ -29,31 +29,49 @@ use crate::host::{WindowedApp, WindowedAppProps};
 use crate::session::AppSession;
 use crate::windows::{PROP_SIZE, layer, title};
 
-/// Launch `session`'s app in the main window, which runs until the app exits.
+/// Launch `session`'s app in the main window, which runs until the app exits, with the
+/// application's Dioxus desktop configuration and window builder, from
+/// [`run_desktop`](crate::DioxusAppUiHost::run_desktop), or Dioxus's defaults.
 ///
 /// The app is created first, with [`INITIAL_LAYOUT_AREA`], so that the root's initial
-/// properties configure the window: its title is the window's from the start, and its
-/// [`size`](PROP_SIZE), if it has one, is the initial size of the window's content area.
+/// properties configure the window: its title, if it has one, is the window's from the
+/// start, and its [`size`](PROP_SIZE), if it has one, is the initial size of the
+/// window's content area.  Whatever the root doesn't configure is the window builder's.
 /// The app's view reports the real size as soon as the window opens.
-pub(crate) fn launch(session: AppSession) -> ! {
+pub(crate) fn launch(session: AppSession, desktop: Option<(Config, WindowBuilder)>) -> ! {
     session.create(None);
     let root = session.root();
-    // What Dioxus's default configuration gives the window, but the root's title, and
-    // its size.  Without a size, Dioxus gives the window its default size, or, in debug
-    // builds, the size it had when the app was last closed.
-    let title = Some(title(&root))
-        .filter(|title| !title.is_empty())
-        .or_else(dioxus::cli_config::app_title)
-        .unwrap_or_else(|| "Untitled".to_owned());
+    let (config, window) = desktop.unwrap_or_else(|| (Config::new(), default_window()));
+    let config = config.with_window(root_window(&root, window));
+    let dom = VirtualDom::new_with_props(WindowedApp, WindowedAppProps { session });
+    dioxus::desktop::launch::launch_virtual_dom(dom, config)
+}
+
+/// The window that Dioxus's default configuration gives an app: titled with the app's
+/// name, from the Dioxus CLI, or "Untitled", and, in debug builds, always on top, unless
+/// the CLI says otherwise.  Its size is Dioxus's default, or, in debug builds, the size
+/// it had when the app was last closed.
+fn default_window() -> WindowBuilder {
+    let title = dioxus::cli_config::app_title().unwrap_or_else(|| "Untitled".to_owned());
     let mut window = WindowBuilder::new().with_title(title);
     if cfg!(debug_assertions) {
         window = window.with_always_on_top(dioxus::cli_config::always_on_top().unwrap_or(true));
     }
+    window
+}
+
+/// The main window, `window`, configured by the root: with the root's title, if it has
+/// one, and its size, if it has one, as the window's initial content size.
+fn root_window(root: &ElementRef, window: WindowBuilder) -> WindowBuilder {
+    let mut window = window;
+    let title = title(root);
+    if !title.is_empty() {
+        window = window.with_title(title);
+    }
     if let Some((width, height)) = root.prop(PROP_SIZE).as_coords() {
         window = window.with_inner_size(LogicalSize::new(width, height));
     }
-    let dom = VirtualDom::new_with_props(WindowedApp, WindowedAppProps { session });
-    dioxus::desktop::launch::launch_virtual_dom(dom, Config::new().with_window(window))
+    window
 }
 
 /// A popup's window: opened when the popup is first rendered, closed when its component

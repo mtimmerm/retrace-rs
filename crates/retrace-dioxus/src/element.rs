@@ -9,7 +9,7 @@ use std::ops::Deref;
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
-use dioxus::core::{DynamicNode, Template, TemplateNode, VComponent, VText};
+use dioxus::core::{DynamicNode, Runtime, Template, TemplateNode, VComponent, VText};
 use dioxus::prelude::*;
 use retrace_core::{ElementAppHandler, ElementAppUpdateSink, ElementId, ErrorReporter, PropValue};
 
@@ -176,6 +176,13 @@ struct ElementState {
     slots: Vec<(Rc<str>, Slot)>,
 }
 
+/// The signal that an element's component made, while the component is mounted, with
+/// the runtime of the virtual DOM that it renders in.
+struct ElementSignal {
+    signal: Signal<ElementRef>,
+    runtime: Weak<Runtime>,
+}
+
 /// The presenter's record of an element: its identity, its renderer, and the state that
 /// the application set through the protocol.
 ///
@@ -197,7 +204,7 @@ pub struct DioxusElement {
     dom_handlers: RefCell<Vec<(&'static str, DomEventHandler)>>,
     /// The signal of the element that its component gives the renderer, while the
     /// component is mounted: notified whenever the element changes.
-    signal: Cell<Option<Signal<ElementRef>>>,
+    signal: RefCell<Option<ElementSignal>>,
     /// The element itself, for the component that renders it.
     this: Weak<DioxusElement>,
 }
@@ -345,10 +352,26 @@ impl DioxusElement {
 
     /// Notify the element's signal, so that whatever read it renders again.  The
     /// presenter does whenever the element changes.
+    ///
+    /// The signal is written in the scope of the component that owns it, in the runtime
+    /// of the virtual DOM it renders in (a desktop popup's is its own), rather than in
+    /// whatever scope is current: the presenter changes elements while it handles input
+    /// from any of them, and Dioxus warns about writes to a signal from outside its
+    /// scope's subtree.  The signal is only here while its component is mounted, so its
+    /// scope is alive.
     pub fn invalidate(&self) {
-        if let Some(mut signal) = self.signal.get() {
-            // The value is the same element: writing it only notifies the readers.
-            signal.write();
+        let Some((mut signal, runtime)) = self
+            .signal
+            .borrow()
+            .as_ref()
+            .map(|owned| (owned.signal, owned.runtime.upgrade()))
+        else {
+            return;
+        };
+        // The value is the same element: writing it only notifies the readers.
+        match runtime {
+            Some(runtime) => runtime.in_scope(signal.origin_scope(), || drop(signal.write())),
+            None => drop(signal.write()),
         }
     }
 
@@ -479,7 +502,7 @@ impl ElementRef {
             detached: Cell::new(false),
             messages: RefCell::default(),
             dom_handlers: RefCell::default(),
-            signal: Cell::new(None),
+            signal: RefCell::new(None),
             this: this.clone(),
         }))
     }
@@ -542,11 +565,14 @@ impl fmt::Debug for ElementRef {
 pub fn RetraceElement(element: ElementRef) -> Element {
     let signal = use_hook(|| {
         let signal = Signal::new(element.clone());
-        element.signal.set(Some(signal));
+        *element.signal.borrow_mut() = Some(ElementSignal {
+            signal,
+            runtime: Rc::downgrade(&Runtime::current()),
+        });
         ReadSignal::from(signal)
     });
     let mounted = element.clone();
-    use_drop(move || mounted.signal.set(None));
+    use_drop(move || *mounted.signal.borrow_mut() = None);
     element.registration.clone().render(signal)
 }
 
@@ -633,7 +659,7 @@ mod tests {
         let button = Rc::downgrade(&session.element(1).unwrap().0);
         // Mounted: its component, its signal, the root's slot, and the index hold it.
         assert!(button.upgrade().is_some());
-        assert!(button.upgrade().unwrap().signal.get().is_some());
+        assert!(button.upgrade().unwrap().signal.borrow().is_some());
 
         // Removed from the root, and its ID given to a new element: once Dioxus renders,
         // its component unmounts, and nothing holds it any more.
